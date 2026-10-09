@@ -1,5 +1,4 @@
 #include "fmod.h"
-#include "ben_debug.h"
 
 #include <stdio.h>
 #include <SDL2/SDL_mixer.h>
@@ -110,16 +109,6 @@ signed char FSOUND_Stream_Close(FSOUND_STREAM* stream) {
 signed char FSOUND_Init(int mixrate,
                         int maxsoftwarechannels,
                         unsigned int flags) {
-#ifdef BLIP_PSP
-    // Startup stopped inside this SDL_mixer path on PSP hardware. Audio is
-    // optional for booting the game: returning failure makes InitApp disable
-    // both sound and music, and the bank loaders already honor those flags.
-    (void)mixrate;
-    (void)maxsoftwarechannels;
-    (void)flags;
-    debug << "FSOUND_Init: bypassing SDL_mixer initialization on PSP; audio disabled\n";
-    return 0;
-#else
     (void)flags;
     const int requestedCodecs =
         MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
@@ -140,7 +129,6 @@ signed char FSOUND_Init(int mixrate,
     audioDeviceOpen = true;
     Mix_AllocateChannels(maxsoftwarechannels > 0 ? maxsoftwarechannels : 8);
     return 1;
-#endif
 }
 void FSOUND_Close() {
     if (audioDeviceOpen) {
