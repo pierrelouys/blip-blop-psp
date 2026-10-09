@@ -1,0 +1,72 @@
+name: PSP-1000 build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-psp:
+    name: Compile EBOOT.PBP (PSPDEV)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Locate project and prepare data directory
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -f "vc-projects/Blip_n_Blop_3/CMakeLists.txt" ]]; then
+            project_dir="vc-projects/Blip_n_Blop_3"
+          elif [[ -f "Blip_n_Blop_3/CMakeLists.txt" ]]; then
+            project_dir="Blip_n_Blop_3"
+          else
+            echo "Could not find Blip_n_Blop_3/CMakeLists.txt." >&2
+            echo "Expected either ./Blip_n_Blop_3 or ./vc-projects/Blip_n_Blop_3." >&2
+            exit 1
+          fi
+
+          echo "project_dir=${project_dir}" >> "$GITHUB_OUTPUT"
+          echo "PSP_PROJECT_DIR=${project_dir}" >> "$GITHUB_ENV"
+
+          # The source archive does not include the original game assets.
+          # CMake's install(DIRECTORY data ...) expects this directory to exist.
+          if [[ ! -d "$project_dir/data" ]]; then
+            echo "::warning::No data/ directory found. Creating an empty directory for the compile check; this will not make the game playable."
+            mkdir -p "$project_dir/data"
+          fi
+
+      - name: Build with PSPDEV
+        shell: bash
+        env:
+          PSPDEV_IMAGE: pspdev/pspdev:v20261001
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/workspace" \
+            --workdir "/workspace/${{ steps.locate.outputs.project_dir }}" \
+            "$PSPDEV_IMAGE" \
+            sh -eu -c '
+              psp-pacman -Sy --noconfirm
+              psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
+              psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
+              cmake --build build-psp --parallel 2
+              test -s build-psp/EBOOT.PBP
+              echo "Build succeeded: build-psp/EBOOT.PBP"
+            '
+
+      - name: Upload EBOOT.PBP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Blip-Blop-PSP1000-EBOOT
+          path: ${{ env.PSP_PROJECT_DIR }}/build-psp/EBOOT.PBP
+          if-no-files-found: error
+          retention-days: 14
