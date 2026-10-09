@@ -29,23 +29,28 @@
 PictureBank::PictureBank() : flag_fic(0) {}
 
 bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
+    debug << "PictureBank::loadGFX: enter file=" << file << " flag=" << flag << " trans=" << trans << "\n";
     SDL::Surface* surf;
     int xspot;
     int yspot;
     int version;
 
     std::ifstream fic(file, std::ios::binary);
+    debug << "PictureBank::loadGFX: open good=" << fic.good() << "\n";
     if (!fic.good()) {
         debug << "PictureBank::loadGFX() - Impossible de charger le fichier "
               << file << "\n";
         return false;
     }
 
-    int nb_pic;
+    int nb_pic = 0;
     fic.read(reinterpret_cast<char*>(&nb_pic), sizeof(nb_pic));
+    debug << "PictureBank::loadGFX: declared picture count=" << nb_pic << " readBytes=" << fic.gcount() << "\n";
+    if (!fic || nb_pic < 0 || nb_pic > 100000) { debug << "PictureBank::loadGFX: invalid picture count/read\n"; return false; }
     tab_.resize(nb_pic);
 
     for (int i = 0; i < nb_pic; i++) {
+        if (i < 5 || (i % 100) == 0) debug << "PictureBank::loadGFX: image " << i << "/" << nb_pic << "\n";
         int size;
         // Coordonnées du point chaud
         fic.read(reinterpret_cast<char*>(&xspot), sizeof(xspot));
@@ -83,6 +88,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     filename_ = file;
     flag_fic = flag;
     trans_fic = trans;
+    debug << "PictureBank::loadGFX: success " << file << " pictures=" << nb_pic << "\n";
     return true;
 }
 

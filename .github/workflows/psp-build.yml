@@ -1,4 +1,4 @@
-name: PSP-1000 build
+name: PSP-1000 diagnostic build
 
 on:
   push:
@@ -10,188 +10,58 @@ permissions:
 
 jobs:
   build-psp:
-    name: Compile EBOOT.PBP (official PSPDEV toolchain)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Locate project and prepare data directory
+      - uses: actions/checkout@v4
+      - name: Locate project and prepare missing data folder
         id: locate
         shell: bash
         run: |
           set -euo pipefail
-
-          if [[ -f "vc-projects/Blip_n_Blop_3/CMakeLists.txt" ]]; then
-            project_dir="vc-projects/Blip_n_Blop_3"
-          elif [[ -f "Blip_n_Blop_3/CMakeLists.txt" ]]; then
-            project_dir="Blip_n_Blop_3"
-          else
-            echo "Could not find Blip_n_Blop_3/CMakeLists.txt." >&2
-            exit 1
-          fi
-
-          echo "project_dir=${project_dir}" >> "$GITHUB_OUTPUT"
-          echo "PSP_PROJECT_DIR=${project_dir}" >> "$GITHUB_ENV"
-
-          # A missing data/ folder doesn't prevent compilation, but the game
-          # is not playable until the original assets are supplied.
-          if [[ ! -d "$project_dir/data" ]]; then
-            echo "::warning::No data/ folder found. Creating an empty directory for compilation only; original game assets are still required to play."
-            mkdir -p "$project_dir/data"
-          fi
-
-      - name: Fix legacy FMOD calling-convention macros for PSP GCC
+          if [[ -f vc-projects/Blip_n_Blop_3/CMakeLists.txt ]]; then project_dir=vc-projects/Blip_n_Blop_3; \
+          elif [[ -f Blip_n_Blop_3/CMakeLists.txt ]]; then project_dir=Blip_n_Blop_3; \
+          else echo "Blip_n_Blop_3/CMakeLists.txt not found" >&2; exit 1; fi
+          echo "project_dir=$project_dir" >> "$GITHUB_OUTPUT"
+          echo "PSP_PROJECT_DIR=$project_dir" >> "$GITHUB_ENV"
+          if [[ ! -d "$project_dir/data" ]]; then mkdir -p "$project_dir/data"; echo "::warning::data/ missing; only a compile check is possible"; fi
+      - name: Preserve PSP module metadata and compiler compatibility
         shell: bash
         run: |
           set -euo pipefail
-          python3 - "$PSP_PROJECT_DIR/fmod.h" <<'PY'
+          python3 - "$PSP_PROJECT_DIR/fmod.h" "$PSP_PROJECT_DIR/blip_n_blop_3.cpp" <<'PY'
           from pathlib import Path
           import sys
-          header = Path(sys.argv[1])
-          if not header.is_file():
-              raise SystemExit(f"Expected legacy FMOD header not found: {header}")
-          source = header.read_text(encoding="utf-8")
+          hp, mp = map(Path, sys.argv[1:])
+          hs = hp.read_text()
           old = "#if defined(PLATFORM_LINUX) || defined(__linux__) || (defined(__GNUC__) && defined(WIN32))"
           new = old + " || defined(BLIP_PSP) || defined(__PSP__)"
-          if new in source:
-              print("FMOD PSP calling-convention fix already present.")
-          elif old in source:
-              header.write_text(source.replace(old, new, 1), encoding="utf-8")
-              print("Applied PSP GCC calling-convention fix to fmod.h.")
-          else:
-              raise SystemExit("Could not find the expected FMOD platform conditional in fmod.h.")
+          if new not in hs:
+              if old not in hs: raise SystemExit("FMOD platform guard not found")
+              hp.write_text(hs.replace(old, new, 1))
+          ms = mp.read_text()
+          if "PSP_MODULE_INFO(BlipBlop3" not in ms:
+              block = "#ifdef BLIP_PSP\n#include <pspmoduleinfo.h>\nPSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);\n#endif\n\n"
+              if "Game game;" not in ms: raise SystemExit("Game global insertion point missing")
+              mp.write_text(ms.replace("Game game;", block + "Game game;", 1))
           PY
-
-      - name: Ensure PSP module metadata exists
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - "$PSP_PROJECT_DIR/blip_n_blop_3.cpp" <<'PY'
-          from pathlib import Path
-          import sys
-          p = Path(sys.argv[1])
-          source = p.read_text(encoding="utf-8")
-          if "PSP_MODULE_INFO(BlipBlop3" not in source:
-              block = (
-                  "#if defined(BLIP_PSP)\n"
-                  "#include <pspmoduleinfo.h>\n"
-                  "PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);\n"
-                  "#endif\n\n"
-              )
-              if "Game game;" not in source:
-                  raise SystemExit("Could not find insertion point for PSP_MODULE_INFO")
-              source = source.replace("Game game;", block + "Game game;", 1)
-              p.write_text(source, encoding="utf-8")
-              print("Added PSP_MODULE_INFO.")
-          else:
-              print("PSP_MODULE_INFO already present.")
-          PY
-
-      - name: Preserve PSP import and NID sections
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - "$PSP_PROJECT_DIR/CMakeLists.txt" <<'PY'
-          from pathlib import Path
-          import re, sys
-          p = Path(sys.argv[1])
-          source = p.read_text(encoding="utf-8")
-          before = source
-          # These are generic ELF size-optimization flags, but the PSP SDK's
-          # psp-fixup-imports needs the .lib.stub/.sceStub.text/.rodata.sceNid
-          # sections retained. Remove any CMake spelling of section GC.
-          source = re.sub(
-              r"(?m)^[ \t]*target_link_options\(blipblop PRIVATE[^\n]*--gc-sections[^\n]*\)[ \t]*\n?",
-              "",
-              source,
-          )
-          source = source.replace("-ffunction-sections -fdata-sections", "")
-          source = source.replace("-ffunction-sections", "").replace("-fdata-sections", "")
-          if "--gc-sections" in source or "-ffunction-sections" in source or "-fdata-sections" in source:
-              raise SystemExit("Could not remove all section-garbage-collection flags from CMakeLists.txt")
-          if source != before:
-              p.write_text(source, encoding="utf-8")
-              print("Removed section-GC flags so PSP import/NID sections survive post-link fixup.")
-          else:
-              print("No section-GC flags found; PSP import/NID sections will be retained by this build config.")
-          PY
-
-      - name: Use shell-safe PBP title and keep PSPSDK libraries last
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - "$PSP_PROJECT_DIR/CMakeLists.txt" "$PSP_PROJECT_DIR/menus/pause_menu.cpp" <<'PY'
-          from pathlib import Path
-          import re, sys
-          cmake_path, pause_path = map(Path, sys.argv[1:])
-          cmake = cmake_path.read_text(encoding="utf-8")
-
-          # Avoid spaces and shell metacharacters in TITLE for older CreatePBP.cmake.
-          match = re.search(r"(?ms)(create_pbp_file\s*\(.*?^\s*TITLE\s+)([^\n]+)", cmake)
-          if not match:
-              raise SystemExit("Could not find TITLE inside create_pbp_file()")
-          cmake = cmake[:match.start(2)] + '"BlipBlop"' + cmake[match.end(2):]
-
-          old_libs = """    target_link_libraries(blipblop PRIVATE
-                  PkgConfig::SDL2_MIXER
-                  PkgConfig::SDL2
-                  pspdebug pspdisplay pspge pspctrl pspsdk pspuser
-                  pspaudiolib pspaudio pspgu pspvfpu m
-              )"""
-          new_libs = """    target_link_libraries(blipblop PRIVATE
-                  PkgConfig::SDL2_MIXER
-                  PkgConfig::SDL2
-                  m
-                  # Keep PSPSDK import libraries after SDL and libm for psp-fixup-imports.
-                  pspdebug pspdisplay pspge pspctrl pspsdk
-                  pspaudiolib pspaudio pspgu pspvfpu pspuser
-              )"""
-          if old_libs in cmake:
-              cmake = cmake.replace(old_libs, new_libs, 1)
-          elif not re.search(r"(?s)PkgConfig::SDL2_MIXER.*?PkgConfig::SDL2.*?\bm\b.*?pspdebug.*?pspuser", cmake):
-              raise SystemExit("Could not verify PSP link order in CMakeLists.txt")
-          cmake_path.write_text(cmake, encoding="utf-8")
-          print('Set shell-safe PBP title and moved libm before the PSPSDK import libraries.')
-
-          # Keep the pause menu active when no menu selection was made.
-          pause = pause_path.read_text(encoding="utf-8")
-          if 'No selection was activated: remain on the pause menu.' not in pause:
-              pause, count = re.subn(
-                  r'(?s)(\s+return MenuType::Main;\s*\n\s*\}\s*)\n\}',
-                  r'\1\n    // No selection was activated: remain on the pause menu.\n    return MenuType::Main;\n}',
-                  pause, count=1)
-              if count == 0:
-                  raise SystemExit("Could not patch PauseMenu::ProcessEvent return path")
-              pause_path.write_text(pause, encoding="utf-8")
-          print('PauseMenu::ProcessEvent has a defined return value on every path.')
-          PY
-
-      - name: Build with PSPDEV's official container
+      - name: Build with PSPDEV
         shell: bash
         env:
-          PSPDEV_IMAGE: ghcr.io/pspdev/pspdev:v20261001
+          PSPDEV_IMAGE: ghcr.io/pspdev/pspdev:latest
         run: |
           set -euo pipefail
-          docker run --rm \
-            --volume "$GITHUB_WORKSPACE:/workspace" \
-            --workdir "/workspace/${{ steps.locate.outputs.project_dir }}" \
-            "$PSPDEV_IMAGE" \
-            sh -eu -c '
-              psp-pacman -Sy --noconfirm
-              psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
-              psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
-              cmake --build build-psp --parallel 2
-              test -s build-psp/EBOOT.PBP
-              echo "Build succeeded: build-psp/EBOOT.PBP"
-            '
-
-      - name: Upload EBOOT.PBP
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w "/workspace/${{ steps.locate.outputs.project_dir }}" "$PSPDEV_IMAGE" sh -eu -c '
+            psp-pacman -Sy --noconfirm
+            psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
+            psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
+            cmake --build build-psp --parallel 2
+            test -s build-psp/EBOOT.PBP
+          '
+      - name: Upload diagnostic EBOOT
         uses: actions/upload-artifact@v4
         with:
-          name: Blip-Blop-PSP1000-EBOOT
+          name: Blip-Blop-PSP1000-diagnostic-EBOOT
           path: ${{ env.PSP_PROJECT_DIR }}/build-psp/EBOOT.PBP
           if-no-files-found: error
           retention-days: 14

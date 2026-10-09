@@ -19,11 +19,13 @@ static int oldRefreshRate = -1;
 //-----------------------------------------------------------------------------
 
 void DDInitDirectDraw() {
-    if (graphicInstance != NULL) {
-        debug << "Graphic engine already initialized!\n";
-    }
+    debug << "DDInitDirectDraw: enter\n";
+    if (graphicInstance != NULL) debug << "DDInitDirectDraw: replacing existing Graphics\n";
+    debug << "DDInitDirectDraw: before new Graphics\n";
     graphicInstance = new Graphics();
+    debug << "DDInitDirectDraw: before Graphics::Init\n";
     graphicInstance->Init();
+    debug << "DDInitDirectDraw: Graphics::Init returned\n";
 }
 
 //-----------------------------------------------------------------------------
@@ -39,9 +41,10 @@ void DDCloseDirectDraw() { graphicInstance->~Graphics(); }
 //-----------------------------------------------------------------------------
 
 void DDSetGfxMode(int x, int y, int d, bool fullscreen) {
-    debug << "DDSetGfxMode (" << x << "," << y << ")"
-          << "\n";
+    debug << "DDSetGfxMode: before SetGfxMode (" << x << "," << y << "," << d
+          << ", fullscreen=" << fullscreen << ")\n";
     graphicInstance->SetGfxMode(x, y, d, fullscreen);
+    debug << "DDSetGfxMode: SetGfxMode returned\n";
 }
 
 //-----------------------------------------------------------------------------

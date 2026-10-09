@@ -9,9 +9,6 @@ aux_source_directory(. SRC)
 aux_source_directory(Engine ENGINE_SRC)
 aux_source_directory(menus MENUS_SRC)
 
-# Native PSP homebrew build. Configure with PSPDEV's toolchain, e.g.
-#   psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
-# SDL2/SDL2_mixer are provided by the PSPDEV package repository.
 if(PSP)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
@@ -19,22 +16,15 @@ if(PSP)
 
     add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})
     target_compile_definitions(blipblop PRIVATE BLIP_PSP=1)
-    target_compile_options(blipblop PRIVATE
-        -O2 -G0
-        -fno-strict-aliasing
-    )
+    # Conservative flags; retain PSPSDK import/NID stubs for fixup-imports.
+    target_compile_options(blipblop PRIVATE -O2 -G0 -fno-strict-aliasing)
     target_link_libraries(blipblop PRIVATE
         PkgConfig::SDL2_MIXER
         PkgConfig::SDL2
         m
-        # Keep the PSPSDK import libraries after SDL and libm. psp-fixup-imports
-        # expects the SDK import stubs grouped at the end of the link line.
         pspdebug pspdisplay pspge pspctrl pspsdk
         pspaudiolib pspaudio pspgu pspvfpu pspuser
     )
-
-    # MEMSIZE=1 is deliberate: keep the EBOOT compatible with the PSP-1000's
-    # 32 MiB main memory instead of assuming a later model's extra RAM.
     create_pbp_file(
         TARGET blipblop
         TITLE "BlipBlop"
@@ -54,6 +44,10 @@ find_package(SDL2 REQUIRED)
 find_library(SDL2_LIBRARIES SDL2)
 find_library(SDL2MIXER_LIBRARIES SDL2_mixer)
 find_path(SDL2_INCLUDE_DIRS SDL2/SDL.h)
+
+aux_source_directory(. SRC)
+aux_source_directory(Engine ENGINE_SRC)
+aux_source_directory(menus MENUS_SRC)
 
 if(WIN32)
     add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})

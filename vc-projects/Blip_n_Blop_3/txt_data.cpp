@@ -27,13 +27,17 @@
 std::vector<std::string> txt_data;
 
 bool loadTxtData(const char* file) {
+    debug << "loadTxtData: enter path=" << file << "\n";
     std::ifstream f(file);
-
+    debug << "loadTxtData: open returned is_open=" << f.is_open()
+          << " good=" << f.good() << "\n";
     if (!f.is_open()) {
+        debug << "loadTxtData: FAILED to open " << file << "\n";
         return false;
     }
 
     std::string buffer;
+    size_t rowsLoaded = 0;
     while (true) {
         std::getline(f, buffer, '^');
 
@@ -48,7 +52,11 @@ bool loadTxtData(const char* file) {
             txt_data.resize(num + 1);
         }
         txt_data[num] = buffer;
+        ++rowsLoaded;
+        if ((rowsLoaded % 100) == 0)
+            debug << "loadTxtData: rows=" << rowsLoaded << " currentIndex=" << num << "\n";
     }
 
+    debug << "loadTxtData: success rows=" << rowsLoaded << " vectorSize=" << txt_data.size() << "\n";
     return true;
 }

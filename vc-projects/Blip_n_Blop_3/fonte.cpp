@@ -37,6 +37,7 @@
 
 bool Fonte::load(const char * fic, int flags)
 {
+    debug << "Fonte::load: enter file=" << fic << " flags=" << flags << "\n";
         pictab_.clear();
         std::ifstream fh(fic, std::ios::binary);
 
@@ -51,6 +52,8 @@ bool Fonte::load(const char * fic, int flags)
 
         pictab_.resize(256);
         for (int i = 1; i < 256; i++) {
+            if (i <= 3 || (i % 32) == 0)
+                debug << "Fonte::load: glyph slot " << i << "/255 for " << fic << "\n";
             int taille;
             fh.read(reinterpret_cast<char*>(&taille), sizeof(taille));
 
@@ -83,6 +86,7 @@ bool Fonte::load(const char * fic, int flags)
 
         filename_ = fic;
         flag_fic = flags;
+        debug << "Fonte::load: success file=" << fic << "\n";
         return true;
 }
 

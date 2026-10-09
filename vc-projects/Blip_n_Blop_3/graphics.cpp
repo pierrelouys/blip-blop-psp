@@ -5,102 +5,114 @@
 extern SDL::Surface* backSurface;
 
 Graphics::~Graphics() {
-    if (frameTexture_) {
-        SDL_DestroyTexture(frameTexture_);
-        frameTexture_ = nullptr;
-    }
+    debug << "Graphics::~Graphics: enter\n";
     for (int i = 0; i < 6; ++i) {
-        if (frameTiles_[i]) {
-            SDL_DestroyTexture(frameTiles_[i]);
-            frameTiles_[i] = nullptr;
-        }
+        if (frameTiles_[i]) SDL_DestroyTexture(frameTiles_[i]);
+        frameTiles_[i] = nullptr;
     }
+    if (frameTexture_) SDL_DestroyTexture(frameTexture_);
+    frameTexture_ = nullptr;
     renderer_.reset();
     window_.reset();
+    debug << "Graphics::~Graphics: resources released; SDL_Quit next\n";
     SDL_Quit();
+    debug << "Graphics::~Graphics: done\n";
 }
 
 void Graphics::Init() {
+    debug << "Graphics::Init: enter\n";
 #ifdef BLIP_PSP
-    // Keep the SDL subsystem set small on the PSP-1000. Audio is shared with
-    // the legacy FMOD shim, while SDL2 supplies rendering, timers and controls.
     const Uint32 wanted = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER |
-                          SDL_INIT_EVENTS | SDL_INIT_JOYSTICK |
-                          SDL_INIT_GAMECONTROLLER;
+                          SDL_INIT_EVENTS | SDL_INIT_JOYSTICK;
 #else
     const Uint32 wanted = SDL_INIT_EVERYTHING;
 #endif
-    if (SDL_Init(wanted) == -1) {
-        throw std::runtime_error(std::string("Can't initialize SDL: ") +
-                                 SDL_GetError());
+    debug << "Graphics::Init: SDL_Init flags=" << wanted << " before call\n";
+    const int initResult = SDL_Init(wanted);
+    debug << "Graphics::Init: SDL_Init returned " << initResult
+          << ", error=\"" << SDL_GetError() << "\"\n";
+    if (initResult == -1) {
+        throw std::runtime_error(std::string("Can't initialize SDL: ") + SDL_GetError());
     }
+    debug << "Graphics::Init: video driver="
+          << (SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "(none)")
+          << ", audio driver="
+          << (SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "(none)")
+          << "\nGraphics::Init: exit\n";
 }
 
 void Graphics::ToggleFullscreen() {
 #ifdef BLIP_PSP
-    // The PSP is always fullscreen; toggling would recreate the video device.
-    return;
+    debug << "Graphics::ToggleFullscreen ignored on PSP\n";
 #else
     SetGfxMode(x_, y_, d_, !fullscreen_);
 #endif
 }
 
 void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
-    x_ = x;
-    y_ = y;
-    d_ = d;
+    debug << "Graphics::SetGfxMode: enter requested=" << x << "x" << y
+          << " depth=" << d << " fullscreen=" << fullscreen << "\n";
+    x_ = x; y_ = y; d_ = d;
 #ifdef BLIP_PSP
-    const int displayWidth = 480;
-    const int displayHeight = 272;
+    const int displayWidth = 480, displayHeight = 272;
+    const Uint32 windowFlags = 0;
     fullscreen_ = true;
-    const Uint32 windowFlags = 0; // SDL PSP uses a single full-screen display.
 #else
-    const int displayWidth = x;
-    const int displayHeight = y;
-    fullscreen_ = fullscreen;
+    const int displayWidth = x, displayHeight = y;
     const Uint32 windowFlags = SDL_WINDOW_SHOWN |
-                               (fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+        (fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+    fullscreen_ = fullscreen;
 #endif
-
-    if (frameTexture_) {
-        SDL_DestroyTexture(frameTexture_);
-        frameTexture_ = nullptr;
-    }
+    if (frameTexture_) { SDL_DestroyTexture(frameTexture_); frameTexture_ = nullptr; }
     for (int i = 0; i < 6; ++i) {
-        if (frameTiles_[i]) {
-            SDL_DestroyTexture(frameTiles_[i]);
-            frameTiles_[i] = nullptr;
-        }
+        if (frameTiles_[i]) SDL_DestroyTexture(frameTiles_[i]);
+        frameTiles_[i] = nullptr;
     }
     streamingTextureFailed_ = false;
+    flipCount_ = 0;
     renderer_.reset();
-    window_.reset(SDL_ErrWrap(SDL_CreateWindow(
-        "Blip&Blop", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-        displayWidth, displayHeight, windowFlags)));
+    window_.reset();
 
-    // SDL's PSP renderer backend varies between SDK package revisions. Prefer
-    // GE acceleration and vsync, but fall back rather than failing at startup.
-    SDL_Renderer* renderer = SDL_CreateRenderer(
-        window_.get(), -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    if (!renderer)
-        renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_ACCELERATED);
-    if (!renderer)
-        renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_SOFTWARE);
+    debug << "Graphics::SetGfxMode: before SDL_CreateWindow " << displayWidth
+          << "x" << displayHeight << " flags=" << windowFlags << "\n";
+    SDL_Window* createdWindow = SDL_CreateWindow("Blip&Blop",
+        SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+        displayWidth, displayHeight, windowFlags);
+    debug << "Graphics::SetGfxMode: SDL_CreateWindow="
+          << (createdWindow ? "ok" : "NULL") << ", error=\""
+          << SDL_GetError() << "\"\n";
+    window_.reset(SDL_ErrWrap(createdWindow));
+
+    debug << "Graphics::SetGfxMode: before accelerated+vsync SDL_CreateRenderer\n";
+    SDL_Renderer* renderer = SDL_CreateRenderer(window_.get(), -1,
+        SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    debug << "Graphics::SetGfxMode: accelerated+vsync renderer="
+          << (renderer ? "ok" : "NULL") << ", error=\"" << SDL_GetError() << "\"\n";
     if (!renderer) {
-        debug << "Graphics::SetGfxMode: all SDL renderer backends failed: "
-              << SDL_GetError() << "\n";
+        debug << "Graphics::SetGfxMode: trying accelerated renderer\n";
+        renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_ACCELERATED);
+        debug << "Graphics::SetGfxMode: accelerated renderer="
+              << (renderer ? "ok" : "NULL") << ", error=\"" << SDL_GetError() << "\"\n";
+    }
+    if (!renderer) {
+        debug << "Graphics::SetGfxMode: trying software renderer\n";
+        renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_SOFTWARE);
+        debug << "Graphics::SetGfxMode: software renderer="
+              << (renderer ? "ok" : "NULL") << ", error=\"" << SDL_GetError() << "\"\n";
     }
     renderer_.reset(SDL_ErrWrap(renderer));
     SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_NONE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-    SDL_RendererInfo rendererInfo;
-    if (SDL_GetRendererInfo(renderer_.get(), &rendererInfo) == 0) {
-        debug << "Graphics::SetGfxMode: renderer="
-              << (rendererInfo.name ? rendererInfo.name : "(unknown)")
-              << ", texture formats=" << rendererInfo.num_texture_formats
-              << "\n";
+    SDL_RendererInfo info;
+    if (SDL_GetRendererInfo(renderer_.get(), &info) == 0) {
+        debug << "Graphics::SetGfxMode: renderer name="
+              << (info.name ? info.name : "(unknown)") << " maxTexture="
+              << info.max_texture_width << "x" << info.max_texture_height
+              << " formats=" << info.num_texture_formats << "\n";
+    } else {
+        debug << "Graphics::SetGfxMode: SDL_GetRendererInfo failed: " << SDL_GetError() << "\n";
     }
-    debug << "Graphics::SetGfxMode: renderer initialized\n";
+    debug << "Graphics::SetGfxMode: exit\n";
 }
 
 SDL::Surface* Graphics::CreatePrimary() {
@@ -140,9 +152,15 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     bmask = 0x00ff0000;
     amask = 0xff000000;
 #endif
-    SDL_Surface* surf =
-        SDL_CreateRGBSurface(0, x, y, 32, rmask, gmask, bmask, amask);
-
+    debug << "Graphics::CreateSurface: SDL_CreateRGBSurface " << x << "x" << y << " bpp=32 before\n";
+    SDL_Surface* surf = SDL_CreateRGBSurface(0, x, y, 32, rmask, gmask, bmask, amask);
+    if (!surf) {
+        debug << "Graphics::CreateSurface: FAILED " << x << "x" << y << ": " << SDL_GetError() << "\n";
+        return nullptr;
+    }
+    debug << "Graphics::CreateSurface: OK pitch=" << surf->pitch << " format="
+          << SDL_GetPixelFormatName(surf->format->format) << " bytesPerPixel="
+          << static_cast<int>(surf->format->BytesPerPixel) << "\n";
     SDL::Surface* tmp = new SDL::Surface(surf);
     tmp->FillRect(0, 0xFF000000);
     return tmp;
@@ -162,9 +180,11 @@ SDL_Surface* Graphics::CreateSDLSurface(int x, int y) {
     bmask = 0x00ff0000;
     amask = 0xff000000;
 #endif
-    SDL_Surface* surf =
-        SDL_CreateRGBSurface(0, x, y, 32, rmask, gmask, bmask, amask);
-    return (surf);
+    debug << "Graphics::CreateSDLSurface: SDL_CreateRGBSurface " << x << "x" << y << " before\n";
+    SDL_Surface* surf = SDL_CreateRGBSurface(0, x, y, 32, rmask, gmask, bmask, amask);
+    debug << "Graphics::CreateSDLSurface: result=" << (surf ? "ok" : "NULL")
+          << ", error=\"" << SDL_GetError() << "\"\n";
+    return surf;
 }
 
 SDL::Surface* Graphics::LoadBMP(char* file) { return this->LoadBMP(file, 0); }
@@ -201,106 +221,95 @@ bool Graphics::SetColorKey(SDL::Surface* surf, Pixel rgb) {
 }
 
 void Graphics::Flip() {
-    if (!renderer_ || !backSurface || !backSurface->Get())
+    ++flipCount_;
+    const bool traceFrame = flipCount_ <= 10 || (flipCount_ % 120 == 0);
+    if (traceFrame) debug << "Graphics::Flip[" << flipCount_ << "]: enter\n";
+    if (!renderer_) {
+        if (traceFrame) debug << "Graphics::Flip: no renderer\n";
         return;
-
+    }
+    if (!backSurface || !backSurface->Get()) {
+        if (traceFrame) debug << "Graphics::Flip: no backSurface\n";
+        return;
+    }
     SDL_Surface* frame = backSurface->Get();
+    if (traceFrame) debug << "Graphics::Flip: source=" << frame->w << "x" << frame->h
+                          << " pitch=" << frame->pitch << " format="
+                          << SDL_GetPixelFormatName(frame->format->format) << "\n";
 #ifdef BLIP_PSP
-    // The original game renders into 640x480, wider than a native PSP GE
-    // texture. Upload fixed 256x256 chunks and composite them at 480x272.
-    // Keeping tiles power-of-two also avoids backend-specific NPOT handling.
     const int tileSize = 256;
     const int columns = (frame->w + tileSize - 1) / tileSize;
     const int rows = (frame->h + tileSize - 1) / tileSize;
     if (columns * rows > 6) {
-        debug << "Frame larger than PSP tile cache supports\n";
+        debug << "Graphics::Flip: frame needs " << columns * rows << " tiles; max=6\n";
         return;
     }
-
-    SDL_Rect source;
-    SDL_Rect destination;
+    SDL_RenderClear(renderer_.get());
+    SDL_Rect source, destination;
     for (int row = 0; row < rows; ++row) {
         for (int col = 0; col < columns; ++col) {
             const int index = row * columns + col;
-            const int srcX = col * tileSize;
-            const int srcY = row * tileSize;
+            const int srcX = col * tileSize, srcY = row * tileSize;
             const int tileW = (srcX + tileSize <= frame->w) ? tileSize : frame->w - srcX;
             const int tileH = (srcY + tileSize <= frame->h) ? tileSize : frame->h - srcY;
             if (!frameTiles_[index]) {
-                frameTiles_[index] = SDL_CreateTexture(
-                    renderer_.get(), frame->format->format,
+                if (traceFrame) debug << "Graphics::Flip: create tile " << index << " before\n";
+                frameTiles_[index] = SDL_CreateTexture(renderer_.get(), frame->format->format,
                     SDL_TEXTUREACCESS_STREAMING, tileSize, tileSize);
                 if (!frameTiles_[index]) {
-                    debug << "Cannot create PSP frame tile: " << SDL_GetError() << "\n";
-                    for (int i = 0; i < 6; ++i) {
-                        if (frameTiles_[i]) {
-                            SDL_DestroyTexture(frameTiles_[i]);
-                            frameTiles_[i] = nullptr;
-                        }
-                    }
+                    debug << "Graphics::Flip: SDL_CreateTexture tile " << index << " failed: " << SDL_GetError() << "\n";
                     return;
                 }
                 SDL_SetTextureBlendMode(frameTiles_[index], SDL_BLENDMODE_NONE);
+                if (traceFrame) debug << "Graphics::Flip: create tile " << index << " OK\n";
             }
-
-            source.x = 0;
-            source.y = 0;
-            source.w = tileW;
-            source.h = tileH;
+            source.x = 0; source.y = 0; source.w = tileW; source.h = tileH;
             const Uint8* pixels = static_cast<const Uint8*>(frame->pixels) +
-                                  srcY * frame->pitch +
-                                  srcX * frame->format->BytesPerPixel;
+                srcY * frame->pitch + srcX * frame->format->BytesPerPixel;
+            if (traceFrame) debug << "Graphics::Flip: update tile " << index << " " << tileW << "x" << tileH << " before\n";
             if (SDL_UpdateTexture(frameTiles_[index], &source, pixels, frame->pitch) != 0) {
-                debug << "PSP frame tile upload failed: " << SDL_GetError() << "\n";
+                debug << "Graphics::Flip: SDL_UpdateTexture tile " << index << " failed: " << SDL_GetError() << "\n";
                 return;
             }
-
             destination.x = srcX * 480 / frame->w;
             destination.y = srcY * 272 / frame->h;
             destination.w = (srcX + tileW) * 480 / frame->w - destination.x;
             destination.h = (srcY + tileH) * 272 / frame->h - destination.y;
+            if (traceFrame) debug << "Graphics::Flip: RenderCopy tile " << index << " before dest="
+                                  << destination.x << "," << destination.y << " " << destination.w << "x" << destination.h << "\n";
             if (SDL_RenderCopy(renderer_.get(), frameTiles_[index], &source, &destination) != 0) {
-                debug << "PSP frame tile draw failed: " << SDL_GetError() << "\n";
+                debug << "Graphics::Flip: SDL_RenderCopy tile " << index << " failed: " << SDL_GetError() << "\n";
                 return;
             }
         }
     }
+    if (traceFrame) debug << "Graphics::Flip: SDL_RenderPresent before\n";
     SDL_RenderPresent(renderer_.get());
+    if (traceFrame) debug << "Graphics::Flip: SDL_RenderPresent done\n";
 #else
     if (!frameTexture_ && !streamingTextureFailed_) {
-        frameTexture_ = SDL_CreateTexture(
-            renderer_.get(), frame->format->format, SDL_TEXTUREACCESS_STREAMING,
-            frame->w, frame->h);
-        if (!frameTexture_) {
-            // Some renderers do not implement streaming textures. Retain a
-            // compatibility fallback, although it is intentionally slower.
-            streamingTextureFailed_ = true;
-            debug << "Streaming frame texture unavailable: " << SDL_GetError()
-                  << "\n";
-        } else {
-            SDL_SetTextureBlendMode(frameTexture_, SDL_BLENDMODE_NONE);
-        }
+        debug << "Graphics::Flip: create streaming texture " << frame->w << "x" << frame->h << " before\n";
+        frameTexture_ = SDL_CreateTexture(renderer_.get(), frame->format->format,
+            SDL_TEXTUREACCESS_STREAMING, frame->w, frame->h);
+        debug << "Graphics::Flip: create streaming texture " << (frameTexture_ ? "OK" : "failed")
+              << ", error=\\\"" << SDL_GetError() << "\\\"\n";
+        if (!frameTexture_) streamingTextureFailed_ = true;
+        else SDL_SetTextureBlendMode(frameTexture_, SDL_BLENDMODE_NONE);
     }
-
     SDL_RenderClear(renderer_.get());
-    if (frameTexture_ &&
-        SDL_UpdateTexture(frameTexture_, NULL, frame->pixels, frame->pitch) == 0) {
+    if (frameTexture_ && SDL_UpdateTexture(frameTexture_, NULL, frame->pixels, frame->pitch) == 0) {
         SDL_RenderCopy(renderer_.get(), frameTexture_, NULL, NULL);
     } else {
-        if (frameTexture_) {
-            SDL_DestroyTexture(frameTexture_);
-            frameTexture_ = nullptr;
-            streamingTextureFailed_ = true;
-        }
+        debug << "Graphics::Flip: streaming upload failed: " << SDL_GetError() << "\n";
+        if (frameTexture_) { SDL_DestroyTexture(frameTexture_); frameTexture_ = nullptr; }
+        streamingTextureFailed_ = true;
         SDL_Texture* fallback = SDL_CreateTextureFromSurface(renderer_.get(), frame);
-        if (fallback) {
-            SDL_RenderCopy(renderer_.get(), fallback, NULL, NULL);
-            SDL_DestroyTexture(fallback);
-        } else {
-            debug << "Frame upload failed: " << SDL_GetError() << "\n";
-        }
+        debug << "Graphics::Flip: fallback texture=" << (fallback ? "OK" : "failed")
+              << ", error=\\\"" << SDL_GetError() << "\\\"\n";
+        if (fallback) { SDL_RenderCopy(renderer_.get(), fallback, NULL, NULL); SDL_DestroyTexture(fallback); }
     }
     SDL_RenderPresent(renderer_.get());
+    if (traceFrame) debug << "Graphics::Flip: present done\n";
 #endif
 }
 

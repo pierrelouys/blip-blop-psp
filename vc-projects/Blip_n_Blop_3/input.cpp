@@ -46,14 +46,14 @@ Input		in;
 
 Input::Input() : n_joy(0)
 {
-	memset(buffer, 0, sizeof(buffer));
-	memset(specialsbuffer, 0, sizeof(specialsbuffer));
-	memset(js, 0, sizeof(js));
+    memset(js, 0, sizeof(js));
+	memset(buffer, 0, 256);
+	memset(specialsbuffer, 0, 0xFFF);
 }
 
 Input::~Input()
 {
-    close();
+
 }
 
 
@@ -62,122 +62,191 @@ Input::~Input()
 // Nom: Input::open(HWND, HINSTANCE, int, int)
 // Desc: Ouvre BINPUT
 //-----------------------------------------------------------------------------
-// PSP-safe SDL2 input setup and event translation.
-//-----------------------------------------------------------------------------
 
 bool Input::open(int flags)
 {
-    (void)flags; // SDL keyboard support is always available; joy is optional.
+    debug << "Input::open: entered flags=" << flags << "\n";
+    (void)flags;
+    debug << "Input::open: before SDL_JoystickEventState\n";
     SDL_JoystickEventState(SDL_ENABLE);
-
+    debug << "Input::open: SDL_JoystickEventState returned\n";
+    debug << "Input::open: before SDL_NumJoysticks\n";
     int count = SDL_NumJoysticks();
-    if (count < 0)
-        count = 0;
-    if (count > MAX_JOY)
-        count = MAX_JOY;
+    debug << "Input::open: SDL_NumJoysticks returned " << count
+          << " error=\"" << SDL_GetError() << "\"\n";
+    if (count < 0) count = 0;
+    if (count > MAX_JOY) count = MAX_JOY;
     n_joy = count;
 
     for (int i = 0; i < MAX_JOY; ++i) {
-        if (js[i].handle) {
-            SDL_JoystickClose(js[i].handle);
-            js[i].handle = NULL;
-        }
+        js[i].handle = NULL;
         memset(js[i].name, 0, sizeof(js[i].name));
         memset(js[i].buttons, 0, sizeof(js[i].buttons));
         memset(&js[i].directions, 0, sizeof(js[i].directions));
     }
 
     for (int i = 0; i < n_joy; ++i) {
+        debug << "Input::open: before SDL_JoystickOpen index=" << i << "\n";
         js[i].handle = SDL_JoystickOpen(i);
+        debug << "Input::open: SDL_JoystickOpen index=" << i << " returned "
+              << (js[i].handle ? "handle" : "NULL") << " error=\""
+              << SDL_GetError() << "\"\n";
         const char* name = js[i].handle ? SDL_JoystickName(js[i].handle) : NULL;
-        if (!name || !*name)
-            name = "PSP controls";
+        if (!name) name = "PSP controls";
         std::strncpy(js[i].name, name, sizeof(js[i].name) - 1);
         js[i].name[sizeof(js[i].name) - 1] = '\0';
     }
+    debug << "Input::open: exit n_joy=" << n_joy << "\n";
     return true;
 }
 
 //-----------------------------------------------------------------------------
 // Nom: Input::update()
-// Desc: Polls SDL2 keyboard/joystick events and updates legacy aliases.
+// Desc: Met à jour les entrées
+//-----------------------------------------------------------------------------
+
+// Nom: Input::update()
+// Desc: Met à jour les entrées
 //-----------------------------------------------------------------------------
 
 void Input::update()
 {
-    SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) {
-            app_killed = true;
-        }
+    static unsigned long updateCount = 0;
+    ++updateCount;
+    const bool traceUpdate = updateCount <= 10 || (updateCount % 600) == 0;
+    if (traceUpdate) debug << "Input::update[" << updateCount << "]: poll events enter\n";
+    unsigned int polledEvents = 0;
+	SDL_Event e;
+	while (SDL_PollEvent(&e)){
+        ++polledEvents;
+        if (polledEvents <= 5 && traceUpdate)
+            debug << "Input::update: event #" << polledEvents << " type=" << e.type << "\n";
 
-        if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
-            const int down = (e.type == SDL_KEYDOWN) ? 1 : 0;
-            const SDL_Keycode key = e.key.keysym.sym;
-            if (key >= 0 && key < 255) {
-                buffer[key] = static_cast<char>(down);
-            } else if (key >= 0 && (static_cast<unsigned int>(key) & 0xFFFu) < sizeof(specialsbuffer)) {
-                specialsbuffer[static_cast<unsigned int>(key) & 0xFFFu] = static_cast<char>(down);
-            }
-        }
+		if (e.type == SDL_QUIT)
+		{
+			app_killed = true;
+			//exit(0);
+		}	
 
-        SDL_JoystickID eventWhich = -1;
-        if (e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP)
-            eventWhich = e.jbutton.which;
-        else if (e.type == SDL_JOYHATMOTION)
-            eventWhich = e.jhat.which;
-        else if (e.type == SDL_JOYAXISMOTION)
-            eventWhich = e.jaxis.which;
+		if (e.type == SDL_KEYDOWN)
+		{
+			if (e.key.keysym.sym < 255)
+			{
+				buffer[e.key.keysym.sym] = 1;
+			}
+			else
+				specialsbuffer[e.key.keysym.sym & 0xFFF] = 1;
+		}
+		if (e.type == SDL_KEYUP)
+		{
+			if (e.key.keysym.sym < 255)
+			{
+				buffer[e.key.keysym.sym] = 0;
+			}
+			else
+				specialsbuffer[e.key.keysym.sym & 0xFFF] = 0;
+		}
 
-        int slot = -1;
-        if (eventWhich >= 0) {
-            for (int i = 0; i < n_joy; ++i) {
-                if (js[i].handle && SDL_JoystickInstanceID(js[i].handle) == eventWhich) {
-                    slot = i;
-                    break;
-                }
-            }
-            // A few older SDL PSP backends use the device index as `which`.
-            if (slot < 0 && eventWhich < n_joy)
-                slot = static_cast<int>(eventWhich);
-        }
+		if (e.type == SDL_MOUSEBUTTONDOWN)
+		{
 
-        if ((e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP) &&
-            slot >= 0 && slot < n_joy) {
-            const int down = (e.type == SDL_JOYBUTTONDOWN) ? 1 : 0;
-            const int button = e.jbutton.button;
-            if (button >= 0 && button < static_cast<int>(sizeof(js[slot].buttons)))
-                js[slot].buttons[button] = static_cast<unsigned char>(down);
+		}
 
+		if (e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP) {
+            int slot = e.jbutton.which;
+            if (slot >= 0 && slot < n_joy && e.jbutton.button < 128) {
+                unsigned char down = (e.type == SDL_JOYBUTTONDOWN) ? 1 : 0;
+                js[slot].buttons[e.jbutton.button] = down;
 #ifdef BLIP_PSP
-            // PSPDEV SDL joystick layout: Triangle=0, Circle=1, Cross=2,
-            // Square=3, Down=6, Left=7, Up=8, Right=9, Start=11.
-            if (button == 2) buffer[SDLK_RETURN] = static_cast<char>(down); // Cross
-            if (button == 11) buffer[SDLK_ESCAPE] = static_cast<char>(down); // Start
-            if (button == 6) js[slot].directions.down = down != 0;
-            if (button == 7) js[slot].directions.left = down != 0;
-            if (button == 8) js[slot].directions.up = down != 0;
-            if (button == 9) js[slot].directions.right = down != 0;
+                if (e.jbutton.button == 2) buffer[SDLK_RETURN] = down; // Cross
+                if (e.jbutton.button == 11) buffer[SDLK_ESCAPE] = down; // Start
+                if (e.jbutton.button == 6) js[slot].directions.down = down;
+                if (e.jbutton.button == 7) js[slot].directions.left = down;
+                if (e.jbutton.button == 8) js[slot].directions.up = down;
+                if (e.jbutton.button == 9) js[slot].directions.right = down;
 #endif
-        }
-
-        if (e.type == SDL_JOYHATMOTION && slot >= 0 && slot < n_joy) {
-            js[slot].directions.down = (e.jhat.value & SDL_HAT_DOWN) != 0;
-            js[slot].directions.right = (e.jhat.value & SDL_HAT_RIGHT) != 0;
-            js[slot].directions.left = (e.jhat.value & SDL_HAT_LEFT) != 0;
-            js[slot].directions.up = (e.jhat.value & SDL_HAT_UP) != 0;
-        }
-
-        if (e.type == SDL_JOYAXISMOTION && slot >= 0 && slot < n_joy) {
-            if (e.jaxis.axis == 0) {
-                js[slot].directions.left = e.jaxis.value < -DEAD_ZONE;
-                js[slot].directions.right = e.jaxis.value > DEAD_ZONE;
-            } else if (e.jaxis.axis == 1) {
-                js[slot].directions.up = e.jaxis.value < -DEAD_ZONE;
-                js[slot].directions.down = e.jaxis.value > DEAD_ZONE;
+            } else {
+                debug << "Input::update: ignored button event which=" << slot << " button=" << static_cast<int>(e.jbutton.button) << " n_joy=" << n_joy << "\n";
             }
         }
-    }
+		if (e.type == SDL_JOYHATMOTION && e.jhat.which >= 0 && e.jhat.which < n_joy)
+		{
+			js[e.jhat.which].directions.down = false;
+			js[e.jhat.which].directions.right = false;
+			js[e.jhat.which].directions.left = false;
+			js[e.jhat.which].directions.up = false;
+
+			if (e.jhat.hat & SDL_HAT_UP)
+				js[e.jhat.which].directions.up = true;
+			if (e.jhat.hat & SDL_HAT_LEFT)
+				js[e.jhat.which].directions.left = true;
+			if (e.jhat.hat & SDL_HAT_RIGHT)
+				js[e.jhat.which].directions.right = true;
+			if (e.jhat.hat & SDL_HAT_DOWN)
+				js[e.jhat.which].directions.down = true;
+		}
+
+		if (e.type == SDL_JOYAXISMOTION && e.jaxis.which >= 0 && e.jaxis.which < n_joy)
+		{
+		
+			/* Horizontal movement */
+
+			if (e.jaxis.axis == 0)
+			{
+				if (e.jaxis.value < -DEAD_ZONE)
+				{
+					js[e.jaxis.which].directions.left = 1;
+					js[e.jaxis.which].directions.right = 0;
+				}
+
+				else if (e.jaxis.value > DEAD_ZONE)
+				{
+					js[e.jaxis.which].directions.right = 1;
+					js[e.jaxis.which].directions.left = 0;
+				}
+
+				else
+				{
+					js[e.jaxis.which].directions.left = 0;
+					js[e.jaxis.which].directions.right = 0;
+				}
+			}
+
+			/* Vertical movement */
+
+			if (e.jaxis.axis == 1)
+			{
+				if (e.jaxis.value < -DEAD_ZONE)
+				{
+					js[e.jaxis.which].directions.up = 1;
+					js[e.jaxis.which].directions.down = 0;
+				}
+
+				else if (e.jaxis.value > DEAD_ZONE)
+				{
+					js[e.jaxis.which].directions.down = 1;
+					js[e.jaxis.which].directions.up = 0;
+				}
+
+				else
+				{
+					js[e.jaxis.which].directions.up = 0;
+					js[e.jaxis.which].directions.down = 0;
+				}
+			}
+		}
+
+	}
+    if (traceUpdate) debug << "Input::update[" << updateCount << "]: poll events exit count=" << polledEvents << "\n";
+	/*if (dikeyb != NULL)
+		dikeyb->GetDeviceState(sizeof(buffer), (void *)&buffer);
+
+	for (int i = 0; i < n_joy; i++) {
+		if (dijoy[i] != NULL) {
+			dijoy[i]->Poll();
+			dijoy[i]->GetDeviceState(sizeof(DIJOYSTATE), (void*) &js[i]);
+		}
+	}*/
 }
 
 //-----------------------------------------------------------------------------
@@ -187,10 +256,14 @@ void Input::update()
 
 unsigned int Input::waitKey()
 {
+    debug << "Input::waitKey: entered; waiting for a control\n";
 	unsigned int	key = 0;
-
+    unsigned long waitLoops = 0;
 	while (1)
 	{
+        ++waitLoops;
+        if (waitLoops <= 3 || (waitLoops % 600) == 0)
+            debug << "Input::waitKey: loop=" << waitLoops << "\n";
 		update();
 		for (int i = 0; i < 255; i++)
 		{
@@ -275,9 +348,13 @@ unsigned int Input::waitKey()
 
 void Input::waitClean()
 {
-	//Waits for all keys to be released?
+    debug << "Input::waitClean: entered\n";
+    unsigned long cleanLoops = 0;
 	while (1)
 	{
+        ++cleanLoops;
+        if (cleanLoops <= 3 || (cleanLoops % 600) == 0)
+            debug << "Input::waitClean: loop=" << cleanLoops << "\n";
 		bool j = false;
 		update();
 		for (int i = 0; i < 255; i++)
@@ -312,8 +389,10 @@ void Input::waitClean()
 			j = true;
 		}
 
-		if (!j)
+		if (!j) {
+            debug << "Input::waitClean: done after loops=" << cleanLoops << "\n";
 			return;
+        }
 	}
 	/*unsigned int		i, j = 1;		// Bcoz si j = 0 alors on sort tout de suite!
 
@@ -349,15 +428,31 @@ void Input::setAlias(int a, unsigned int val)
 
 void Input::close()
 {
+    debug << "Input::close: enter n_joy=" << n_joy << "\n";
     for (int i = 0; i < MAX_JOY; ++i) {
-        if (js[i].handle) {
-            SDL_JoystickClose(js[i].handle);
-            js[i].handle = NULL;
-        }
-        memset(js[i].buttons, 0, sizeof(js[i].buttons));
-        memset(&js[i].directions, 0, sizeof(js[i].directions));
+        if (js[i].handle) SDL_JoystickClose(js[i].handle);
+        js[i].handle = NULL;
     }
     n_joy = 0;
+	/*if (dikeyb != NULL) {
+		dikeyb->Unacquire();
+		dikeyb->Release();
+		dikeyb = NULL;
+	}
+
+	if (dinput != NULL) {
+		dinput->Release();
+		dinput = NULL;
+	}
+
+	for (int i = 0; i < n_joy; i++) {
+		if (dijoy[i] != NULL) {
+			dijoy[i]->Release();
+			dijoy[i] = NULL;
+		}
+	}
+
+	n_joy = 0;*/
 }
 
 
@@ -467,10 +562,9 @@ int Input::scanKey(unsigned int k) const
 		REMEMBER
 		That the joystick number starts from 1, but the array starts from 0
 		*/
-		int j = static_cast<int>((k >> 10) & 0xFFu);
-		int b = static_cast<int>(k & 0xFFu);
-        if (j < 1 || j > n_joy || b < 0 || b >= 128)
-            return 0;
+		int j = (k >> 10) & 0xFF;
+		int b = k & 0xFF;
+        if (j < 1 || j > n_joy || b >= 128) return 0;
 
 		if (b == JOY_UP)
 			return js[j - 1].directions.up;
