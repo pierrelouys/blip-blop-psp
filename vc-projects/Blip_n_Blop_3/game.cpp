@@ -2648,11 +2648,20 @@ void Game::go() {
     }
 
     CINEPlayer cine;
-
+#ifdef BLIP_PSP
+    // PSP troubleshooting build: bypass the opening cinematic completely.
+    // The intro depends on legacy cinematic/GFX/MBK code and is not needed
+    // to reach the title menu. Log before continuing so a black screen can
+    // be localized to startup or the cinematic path.
+    debug << "Game::go: PSP build skipping opening cinematic\n";
+    DDFlipV();
+#else
     cine.loadPBK("data/intro.gfx");
     mbk_interl.play(0);
     cine.playScene("data/intro.cin", primSurface, backSurface);
+#endif
 
+    debug << "Game::go: starting title menu\n";
     menu.start();
     in.waitClean();
 
