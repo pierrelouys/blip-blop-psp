@@ -22,8 +22,8 @@ coordinates in the legacy game, at the cost of some aspect-ratio distortion.
   aliases; Cross/Start also serve as Return/Escape in menus and pause.
 - Made audio initialization tolerant of optional codecs absent from a given
   SDL2_mixer build, while preserving SFX audio if the device can open.
-- Uses `-O2` as a starting point and function/data section garbage collection;
-  measure compiler flags on actual PSP hardware before changing these defaults.
+- Uses `-O2 -G0` as a conservative starting point and deliberately keeps PSP
+  import/NID sections intact for `psp-fixup-imports`; measure other flags on hardware.
 
 The renderer is still a software-surface compositor upstream of SDL2: sprites
 are blitted into a 32-bit 640×480 surface, then uploaded as six tiled chunks on

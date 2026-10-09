@@ -3,8 +3,9 @@
 The port is targeted at the PSP-1000 through PSPDEV + its SDL2 / SDL2_mixer
 packages. This file records the main source changes from the supplied archive.
 
-- `CMakeLists.txt`: adds a PSPDEV configuration path, linker garbage collection,
-  PBP generation and `MEMSIZE=1`; leaves the native desktop path available.
+- `CMakeLists.txt`: adds a PSPDEV configuration path and PBP generation with
+  `MEMSIZE=1`; avoids section garbage collection so PSP import/NID metadata remains
+  available to `psp-fixup-imports`; leaves the native desktop path available.
 - `graphics.cpp`, `graphics.h`: initializes only the SDL subsystems needed on PSP,
   uses the native 480×272 screen, reuses frame textures and tiles the legacy
   640×480 32-bit software frame into six 256×256 GE-safe textures on PSP.

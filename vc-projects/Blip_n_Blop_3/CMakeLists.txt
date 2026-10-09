@@ -20,10 +20,9 @@ if(PSP)
     add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})
     target_compile_definitions(blipblop PRIVATE BLIP_PSP=1)
     target_compile_options(blipblop PRIVATE
-        -O2 -G0 -ffunction-sections -fdata-sections
+        -O2 -G0
         -fno-strict-aliasing
     )
-    target_link_options(blipblop PRIVATE -Wl,--gc-sections)
     target_link_libraries(blipblop PRIVATE
         PkgConfig::SDL2_MIXER
         PkgConfig::SDL2

@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-psp:
-    name: Compile EBOOT.PBP (PSPDEV)
+    name: Compile EBOOT.PBP (official PSPDEV toolchain)
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -30,18 +30,16 @@ jobs:
             project_dir="Blip_n_Blop_3"
           else
             echo "Could not find Blip_n_Blop_3/CMakeLists.txt." >&2
-            echo "Expected either ./Blip_n_Blop_3 or ./vc-projects/Blip_n_Blop_3." >&2
             exit 1
           fi
 
           echo "project_dir=${project_dir}" >> "$GITHUB_OUTPUT"
           echo "PSP_PROJECT_DIR=${project_dir}" >> "$GITHUB_ENV"
 
-          # The source archive does not include the original game assets.
-          # Creating the directory allows the compile check; it does not make
-          # the resulting game playable without the real files.
+          # A missing data/ folder doesn't prevent compilation, but the game
+          # is not playable until the original assets are supplied.
           if [[ ! -d "$project_dir/data" ]]; then
-            echo "::warning::No data/ directory found. Creating an empty directory for the compile check; this will not make the game playable."
+            echo "::warning::No data/ folder found. Creating an empty directory for compilation only; original game assets are still required to play."
             mkdir -p "$project_dir/data"
           fi
 
@@ -52,53 +50,79 @@ jobs:
           python3 - "$PSP_PROJECT_DIR/fmod.h" <<'PY'
           from pathlib import Path
           import sys
-
           header = Path(sys.argv[1])
           if not header.is_file():
               raise SystemExit(f"Expected legacy FMOD header not found: {header}")
-
           source = header.read_text(encoding="utf-8")
           old = "#if defined(PLATFORM_LINUX) || defined(__linux__) || (defined(__GNUC__) && defined(WIN32))"
           new = old + " || defined(BLIP_PSP) || defined(__PSP__)"
           if new in source:
-              print("FMOD PSP calling-convention fix is already present.")
+              print("FMOD PSP calling-convention fix already present.")
           elif old in source:
               header.write_text(source.replace(old, new, 1), encoding="utf-8")
-              print("Applied PSP GCC _cdecl/_stdcall compatibility fix to fmod.h.")
+              print("Applied PSP GCC calling-convention fix to fmod.h.")
           else:
-              raise SystemExit("Could not find the expected FMOD platform conditional; inspect fmod.h before building.")
+              raise SystemExit("Could not find the expected FMOD platform conditional in fmod.h.")
           PY
 
-      - name: Add required PSP module metadata
+      - name: Ensure PSP module metadata exists
         shell: bash
         run: |
           set -euo pipefail
           python3 - "$PSP_PROJECT_DIR/blip_n_blop_3.cpp" <<'PY'
           from pathlib import Path
           import sys
-
-          source_path = Path(sys.argv[1])
-          source = source_path.read_text(encoding="utf-8")
-          if "PSP_MODULE_INFO(BlipBlop3" in source:
-              print("PSP module metadata is already present.")
-          else:
+          p = Path(sys.argv[1])
+          source = p.read_text(encoding="utf-8")
+          if "PSP_MODULE_INFO(BlipBlop3" not in source:
               block = (
                   "#if defined(BLIP_PSP)\n"
                   "#include <pspmoduleinfo.h>\n"
-                  "// Required by the PSP loader and psp-fixup-imports.\n"
                   "PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);\n"
                   "#endif\n\n"
               )
               if "Game game;" not in source:
-                  raise SystemExit("Could not find insertion point 'Game game;' in blip_n_blop_3.cpp")
-              source_path.write_text(source.replace("Game game;", block + "Game game;", 1), encoding="utf-8")
-              print("Added PSP_MODULE_INFO to blip_n_blop_3.cpp.")
+                  raise SystemExit("Could not find insertion point for PSP_MODULE_INFO")
+              source = source.replace("Game game;", block + "Game game;", 1)
+              p.write_text(source, encoding="utf-8")
+              print("Added PSP_MODULE_INFO.")
+          else:
+              print("PSP_MODULE_INFO already present.")
           PY
 
-      - name: Build with PSPDEV
+      - name: Preserve PSP import and NID sections
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$PSP_PROJECT_DIR/CMakeLists.txt" <<'PY'
+          from pathlib import Path
+          import re, sys
+          p = Path(sys.argv[1])
+          source = p.read_text(encoding="utf-8")
+          before = source
+          # These are generic ELF size-optimization flags, but the PSP SDK's
+          # psp-fixup-imports needs the .lib.stub/.sceStub.text/.rodata.sceNid
+          # sections retained. Remove any CMake spelling of section GC.
+          source = re.sub(
+              r"(?m)^[ \t]*target_link_options\(blipblop PRIVATE[^\n]*--gc-sections[^\n]*\)[ \t]*\n?",
+              "",
+              source,
+          )
+          source = source.replace("-ffunction-sections -fdata-sections", "")
+          source = source.replace("-ffunction-sections", "").replace("-fdata-sections", "")
+          if "--gc-sections" in source or "-ffunction-sections" in source or "-fdata-sections" in source:
+              raise SystemExit("Could not remove all section-garbage-collection flags from CMakeLists.txt")
+          if source != before:
+              p.write_text(source, encoding="utf-8")
+              print("Removed section-GC flags so PSP import/NID sections survive post-link fixup.")
+          else:
+              print("No section-GC flags found; PSP import/NID sections will be retained by this build config.")
+          PY
+
+      - name: Build with PSPDEV's official container
         shell: bash
         env:
-          PSPDEV_IMAGE: pspdev/pspdev:v20261001
+          PSPDEV_IMAGE: ghcr.io/pspdev/pspdev:v20261001
         run: |
           set -euo pipefail
           docker run --rm \
