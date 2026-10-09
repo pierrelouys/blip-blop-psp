@@ -14,12 +14,9 @@
 #define TYPE_MP3 1
 
 bool MusicBank::open(const char* file, bool loop) {
-    debug << "MusicBank::open: enter file=" << file << " loop=" << loop << "\n";
-    if (!music_on) { debug << "MusicBank::open: skipped because music_on=false\n"; return true; }
+    if (!music_on) return true;
 
-    debug << "MusicBank::open: before ifstream open\n";
     std::ifstream f(file, std::ios::in);
-    debug << "MusicBank::open: open returned is_open=" << f.is_open() << "\n";
 
     if (f.is_open() == 0) {
         debug << "MusicBank::load() -> Impossible d'ouvrir le fichier " << file
@@ -27,11 +24,10 @@ bool MusicBank::open(const char* file, bool loop) {
         return false;
     }
 
-    int nb_musics = 0;
+    int nb_musics;
     f >> nb_musics;
-    debug << "MusicBank::open: declared music count=" << nb_musics << " streamGood=" << f.good() << "\n";
 
-    if (nb_musics < 1 || nb_musics > 1024) {
+    if (nb_musics < 1) {
         f.close();
         debug << "MusicBank::load() -> Fichier " << file << " corrompu ("
               << nb_musics << ")\n";
@@ -41,26 +37,20 @@ bool MusicBank::open(const char* file, bool loop) {
     musics_.resize(nb_musics);
 
     for (int i = 0; i < nb_musics; i++) {
-        debug << "MusicBank::open: reading track " << i << "/" << nb_musics << "\n";
         int type;
         f >> type;
         std::string fname;
         f >> fname;
         std::replace(fname.begin(), fname.end(), '\\', '/');
 
-        debug << "MusicBank::open: track=" << i << " type=" << type << " path=" << fname << "\n";
         if (type == TYPE_MOD) {
-            debug << "MusicBank::open: before ModMusic\n";
             musics_[i].reset(new ModMusic(fname));
         } else {  // TYPE_MP3
-            debug << "MusicBank::open: before Mp3Music\n";
             musics_[i].reset(new Mp3Music(fname, loop));
         }
-        debug << "MusicBank::open: track " << i << " loaded\n";
     }
 
     f.close();
-    debug << "MusicBank::open: success file=" << file << "\n";
     return true;
 }
 

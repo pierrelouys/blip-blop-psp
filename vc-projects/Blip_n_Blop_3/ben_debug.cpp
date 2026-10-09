@@ -1,18 +1,12 @@
 #include "ben_debug.h"
 
-#include <cstdio>
-
 std::ofstream debug(FILE_LOG);
 
 namespace {
 struct DebugAutoFlush {
-    DebugAutoFlush() {
-        debug << std::unitbuf;
-        debug << "[trace] logger initialized; automatic flush enabled; is_open="
-              << debug.is_open() << "\n";
-        debug.flush();
-        if (!debug.is_open()) std::fprintf(stderr, "BlipBlop.log could not be opened\n");
-    }
+    DebugAutoFlush() { debug << std::unitbuf; }
 };
+
+// Keep startup diagnostics on disk even if the game stops making progress.
 DebugAutoFlush debugAutoFlush;
-}
+}  // namespace

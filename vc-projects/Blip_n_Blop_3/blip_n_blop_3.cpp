@@ -7,7 +7,6 @@
 #include "graphics.h"
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
-#include <exception>
 #include <string.h>
 
 #include "ben_debug.h"
@@ -27,8 +26,9 @@
 #include "sound_bank_bb.h"
 #include "txt_data.h"
 
-#ifdef BLIP_PSP
+#if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
+// Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
 #endif
 
@@ -42,22 +42,6 @@ HWND WinHandle = NULL;
 // FSOUND_SAMPLE * samp_test = NULL;
 
 static bool safeMode = false;
-
-static void traceFileProbe(const char* path) {
-    debug << "file-probe: before fopen(\"" << path << "\")\n";
-    FILE* f = fopen(path, "rb");
-    if (!f) {
-        debug << "file-probe: MISSING " << path << "\n";
-        return;
-    }
-    if (fseek(f, 0, SEEK_END) == 0) {
-        long bytes = ftell(f);
-        debug << "file-probe: PRESENT " << path << " bytes=" << bytes << "\n";
-    } else {
-        debug << "file-probe: PRESENT " << path << " (size unavailable)\n";
-    }
-    fclose(f);
-}
 
 void ReleaseAll(void) {
     if (graphicInstance != NULL) {
@@ -161,7 +145,6 @@ static void analyseCmdLine(char* cmd) {
 }
 
 static bool InitApp(int nCmdShow) {
-    debug << "InitApp: entered nCmdShow=" << nCmdShow << "\n";
     struct {
         int height;
         int width;
@@ -176,19 +159,20 @@ static bool InitApp(int nCmdShow) {
     debug << "Blip & Blop - (c) LOADED Studio - " << __DATE__ << "\n";
     debug
         << "---------------------------------------------------------------\n";
+    debug << "InitApp: beginning initialization\n";
 
-    debug << "InitApp: [01] before DDInitDirectDraw / SDL_Init\n";
+    //------------------------------------------------------------------
+    // SDL runtime first: SDL_mixer (the legacy FMOD shim) requires SDL's
+    // audio subsystem to be initialized before opening the audio device.
+    //------------------------------------------------------------------
     DDInitDirectDraw();
-    debug << "InitApp: [02] SDL video/runtime initialized\n";
+    debug << "InitApp: SDL video/runtime initialized\n";
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
-    debug << "InitApp: [03] before FSOUND_Init\n";
-    const signed char soundInitResult = FSOUND_Init(44100, CHANNEL_NUMBER, 0);
-    debug << "InitApp: [04] FSOUND_Init returned " << static_cast<int>(soundInitResult) << "\n";
-    if (!soundInitResult) {
+    if (!FSOUND_Init(44100, CHANNEL_NUMBER, 0)) {
         Warning("Cannot initialise FMOD. Sound will be turned off");
         sound_on = false;
         music_on = false;
@@ -202,62 +186,52 @@ static bool InitApp(int nCmdShow) {
     //                      Charge la configuration
     //------------------------------------------------------------------
 
-    debug << "InitApp: [05] before load_BB3_config " << CONFIG_FILE << "\n";
     load_BB3_config(CONFIG_FILE);
-    debug << "InitApp: [06] load_BB3_config returned lang_type=" << lang_type << "\n";
+    debug << "InitApp: configuration loaded; lang_type=" << lang_type << "\n";
 
     //------------------------------------------------------------------
     //                      Charge les hi scores
     //------------------------------------------------------------------
 
-    debug << "InitApp: [07] before hi_scores.init\n";
     hi_scores.init();
-    debug << "InitApp: [08] before hi_scores.load " << HISCORES_FILE << "\n";
+
     if (!hi_scores.load(HISCORES_FILE)) {
         debug << "Cannot load hi-scores file. Use default hi-scores\n";
         hi_scores.init();
     } else {
         debug << "Using " << HISCORES_FILE << " as hiscores file\n";
     }
-    debug << "InitApp: [08b] hi-score init/load stage complete\n";
 
     //------------------------------------------------------------------
     //                      Les fichiers textes
     //------------------------------------------------------------------
 
-    debug << "InitApp: [09] before localized text load\n";
     if (lang_type == LANG_UK) {
-        debug << "InitApp: [10] before loadTxtData data/uk.dat\n";
-        traceFileProbe("data/uk.dat");
+        debug << "InitApp: loading data/uk.dat\n";
         if (!loadTxtData("data/uk.dat")) {
             Bug("Cannot open the file 'data/uk.dat'");
             return false;
         }
     } else {
-        debug << "InitApp: [10] before loadTxtData data/fr.dat\n";
-        traceFileProbe("data/fr.dat");
+        debug << "InitApp: loading data/fr.dat\n";
         if (!loadTxtData("data/fr.dat")) {
             Bug("Cannot open the file 'data/fr.dat'");
             return false;
         }
     }
 
-    debug << "InitApp: [10b] localized text stage complete; count=" << txt_data.size() << "\n";
-
     //------------------------------------------------------------------
     //                      Input (SDL Events)
     //------------------------------------------------------------------
 
-    debug << "InitApp: [11] before in.open\n";
     if (!in.open()) {
         Bug("Cannot initialise DirectInput. Make sure DirectX 7 or better is "
             "installed.");
         return false;
     }
 
-    debug << "InitApp: [12] in.open returned; input ready\n";
-    debug << "InitApp: joystick count=" << in.nbJoy() << "\n";
     debug << "DI Initialized\n";
+    debug << "InitApp: input initialized\n";
 
     /*
             // -------- Mode Windows ----------
@@ -296,7 +270,6 @@ static bool InitApp(int nCmdShow) {
 
     // Mode EXCLUSIF (bourrin quoi...)
 
-    debug << "InitApp: [13] before display mode setup\n";
     active = true;  // Activate the game loop
 
     debug << "Exclusive mode set\n";
@@ -326,7 +299,6 @@ static bool InitApp(int nCmdShow) {
         debug << "Trying to create window\n";
         DDSetGfxMode(
             win_size.width, win_size.height, 16, fullscreen /* fullscreen */);
-        debug << "InitApp: [14] DDSetGfxMode returned\n";
         debug << "Window creation done\n";
         /*debug << "Using default 640x480x16 refresh rate.\n";
         vSyncOn = true;
@@ -357,7 +329,6 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     // Crée la surface primaire avec double buffer
-    debug << "InitApp: [15] before DDCreatePrimary\n";
     debug << "Creating primSurface\n";
     primSurface = DDCreatePrimary(backSurface);
 
@@ -367,13 +338,11 @@ static bool InitApp(int nCmdShow) {
             "video memory on your video card.");
         return false;
     }
-    debug << "InitApp: [16] primary/back surfaces created\n";
     debug << "primSurface created\n";
 
     //------------------------------------------------------------------
     //                      Surface système
     //------------------------------------------------------------------
-    debug << "InitApp: [17] before systemSurface allocation\n";
     debug << "Creating systemSurface\n";
     systemSurface =
         DDCreateSurface(win_size.width, win_size.height, DDSURF_SYSTEM);
@@ -383,20 +352,17 @@ static bool InitApp(int nCmdShow) {
             "close all other applications and launch Blip'n Blop again.");
         return false;
     }
-    debug << "InitApp: [18] systemSurface allocated\n";
     debug << "systemSurface created\n";
 
     //------------------------------------------------------------------
     //                      LGX paker
     //------------------------------------------------------------------
-    debug << "InitApp: [19] before LGXpaker.init\n";
     debug << "Initializing LGXpaker\n";
     if (!LGXpaker.init(primSurface)) {
         Bug("Cannot initialise LGX paker. Please get the latest drivers for "
             "your video card.");
         return false;
     }
-    debug << "InitApp: [20] LGXpaker.init returned success\n";
     debug << "LGXpaker initialized\n";
 
     //------------------------------------------------------------------
@@ -440,29 +406,22 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement des fontes
     //------------------------------------------------------------------
 
-    debug << "InitApp: [21] before font data/menu.lft\n";
-    traceFileProbe("data/menu.lft");
+    debug << "InitApp: loading fonts\n";
     if (!fnt_menu.load("data/menu.lft", mem_flag)) {
         Bug("Cannot open the file data/menu.lft");
         return false;
     }
 
-    debug << "InitApp: [22] before font data/menus.lft\n";
-    traceFileProbe("data/menus.lft");
     if (!fnt_menus.load("data/menus.lft", mem_flag)) {
         Bug("Cannot open the file data/menus.lft");
         return false;
     }
 
-    debug << "InitApp: [23] before font data/cool.lft\n";
-    traceFileProbe("data/cool.lft");
     if (!fnt_cool.load("data/cool.lft", mem_flag)) {
         Bug("Cannot open the file data/cool.lft");
         return false;
     }
 
-    debug << "InitApp: [24] before font data/rpg.lft\n";
-    traceFileProbe("data/rpg.lft");
     if (!fnt_rpg.load("data/rpg.lft", mem_flag)) {
         Bug("Cannot open the file data/rpg.lft");
         return false;
@@ -484,8 +443,7 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement de l'interface
     //------------------------------------------------------------------
 
-    debug << "InitApp: [25] before PictureBank data/inter.gfx\n";
-    traceFileProbe("data/inter.gfx");
+    debug << "InitApp: loading interface assets\n";
     if (!pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST)) {
         debug << "Cannot load interface.\n";
         return false;
@@ -493,15 +451,11 @@ static bool InitApp(int nCmdShow) {
         debug << "Successfully loaded interface.\n";
     }
 
-    debug << "InitApp: [26] before MusicBank data/inter.mbk\n";
-    traceFileProbe("data/inter.mbk");
     if (!mbk_inter.open("data/inter.mbk", false)) {
         debug << "Cannot load interface musics.\n";
         return false;
     }
 
-    debug << "InitApp: [27] before MusicBank data/interl.mbk\n";
-    traceFileProbe("data/interl.mbk");
     if (!mbk_interl.open("data/interl.mbk", true)) {
         debug << "Cannot load interface musics (p2).\n";
         return false;
@@ -516,13 +470,12 @@ static bool InitApp(int nCmdShow) {
     graphicInstance->GetAvailableVidMem(&ddscaps2dummy, &vid_mem1, &vid_mem2);
     debug << "Available video memory : " << (vid_mem2 >> 10) << " Ko\n";*/
 
-    debug << "InitApp: [99] initialization completed successfully\n";
+    debug << "InitApp: initialization complete\n";
     return true;  // C'est fini!
 }
 
 #undef main
 int main(int argc, char** argv) {
-    debug << "main: entered argc=" << argc << "\n";
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -534,47 +487,23 @@ int main(int argc, char** argv) {
     //                      Safe mode ?
     //------------------------------------------------------------------
 
-    debug << "main: before analyseCmdLine\n";
     analyseCmdLine(lpCmdLine);
-    debug << "main: analyseCmdLine returned\n";
 
     //------------------------------------------------------------------
     //                      Initialise l'application
     //------------------------------------------------------------------
 
-    debug << "main: before InitApp\n";
-    bool initOk = false;
-    try {
-        initOk = InitApp(nCmdShow);
-    } catch (const std::exception& e) {
-        debug << "main: exception in InitApp: " << e.what() << "\n";
-        debug.flush();
-        return -2;
-    } catch (...) {
-        debug << "main: unknown exception in InitApp\n";
-        debug.flush();
-        return -3;
+    if (!InitApp(nCmdShow)) {
+        return -1;
     }
-    debug << "main: InitApp returned " << initOk << "\n";
-    if (!initOk) return -1;
 
     //------------------------------------------------------------------
     //                      Joue la partie
     //------------------------------------------------------------------
 
-    debug << "main: before game.go\n";
-    try {
-        game.go();
-    } catch (const std::exception& e) {
-        debug << "main: exception in game.go: " << e.what() << "\n";
-        debug.flush();
-        return -4;
-    } catch (...) {
-        debug << "main: unknown exception in game.go\n";
-        debug.flush();
-        return -5;
-    }
-    debug << "main: game.go returned\n";
+    debug << "main: entering game.go()\n";
+    game.go();
+    debug << "main: game.go() returned\n";
 
     //------------------------------------------------------------------
     //                      On quitte plus ou moins proprement

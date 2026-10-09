@@ -46,7 +46,6 @@ void CINEPlayer::initPlayer()
 
 bool CINEPlayer::playScene(const char * file, SDL::Surface * s1, SDL::Surface * s2)
 {
-    debug << "CINEPlayer::playScene: enter file=" << file << "\n";
 	bool	skiped = false;
 	/*
 		debug<<"---------------------------------------------------------------\n";
@@ -54,16 +53,14 @@ bool CINEPlayer::playScene(const char * file, SDL::Surface * s1, SDL::Surface * 
 		debug<<"---------------------------------------------------------------\n";
 	*/
 	initPlayer();
+    debug << "CINEPlayer: starting " << file << "\n";
 
 	/*first_surf = s1;*/
 	back_surf = s2;
 
-    debug << "CINEPlayer::playScene: before Precache\n";
 	Precache(file);
-    debug << "CINEPlayer::playScene: Precache returned\n";
-    debug << "CINEPlayer::playScene: before open\n";
+
 	fic_.open(file);
-    debug << "CINEPlayer::playScene: open returned is_open=" << fic_.is_open() << "\n";
 
 	if (fic_.is_open() == 0) {
 		debug << "CINEPlayer -> Cannot open file " << file << "\n";
@@ -72,13 +69,9 @@ bool CINEPlayer::playScene(const char * file, SDL::Surface * s1, SDL::Surface * 
 
 
 	manageMsg();
-    debug << "CINEPlayer::playScene: first manageMsg done; enter playback loop\n";
-    unsigned long stateUpdates = 0;
+
 	while (!fini) {
-        if (stateUpdates < 20 || (stateUpdates % 120) == 0)
-            debug << "CINEPlayer::playScene: updateState #" << stateUpdates << "\n";
 		updateState();
-        ++stateUpdates;
                 update_regulator_.Skip();
 
 		while (frame_to_draw > 0 && !fini) {
@@ -99,9 +92,7 @@ bool CINEPlayer::playScene(const char * file, SDL::Surface * s1, SDL::Surface * 
 		}
 	}
 
-    debug << "CINEPlayer::playScene: loop ended fini=" << fini << " skipped=" << skiped << "\n";
 	closePlayer();
-    debug << "CINEPlayer::playScene: closePlayer returned\n";
 
 	return !skiped;
 
@@ -198,7 +189,8 @@ void CINEPlayer::updateState()
 
 	while (!fini && !to_draw) {
         if (!getCommand()) {
-            debug << "CINEPlayer::updateState: EOF/parse failure at line " << num_ligne << "; end cinematic\n";
+            debug << "CINEPlayer: end of script before endscene at line "
+                  << num_ligne << "; leaving cinematic\n";
             fini = true;
             break;
         }
@@ -472,8 +464,6 @@ void CINEPlayer::drawText(int n)
 
 bool CINEPlayer::getCommand()
 {
-    if (num_ligne < 5 || (num_ligne % 100) == 0)
-        debug << "CINEPlayer::getCommand: before read line=" << num_ligne << "\n";
 	static const char seps [] = ",)\n";
 
 	int		i = 0;
@@ -534,8 +524,6 @@ bool CINEPlayer::getCommand()
 	pos[0] = '\0';
 	strcpy(cmd_name, buffer2);
 	arg = pos + 1;
-    if (num_ligne <= 25 || (num_ligne % 100) == 0)
-        debug << "CINEPlayer::getCommand: parsed line=" << num_ligne << " cmd=" << cmd_name << "\n";
 
 
 	if (cmd_name[0] == '\0')

@@ -1,7 +1,5 @@
 #include "pause_menu.h"
 
-#include "../ben_debug.h"
-
 #include "../control_alias.h"
 #include "../input.h"
 #include "../txt_data.h"
@@ -29,9 +27,6 @@ int PauseMenu::ProcessEvent() {
         }
         return MenuType::Main;
     }
-    static unsigned long idleCalls = 0;
-    ++idleCalls;
-    if (idleCalls <= 3 || (idleCalls % 600) == 0)
-        debug << "PauseMenu::ProcessEvent: idle call #" << idleCalls << "; remain on pause menu\n";
+    // No selection was activated: remain on the pause menu.
     return MenuType::Main;
 }

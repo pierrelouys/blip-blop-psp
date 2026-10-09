@@ -46,9 +46,11 @@ bool fullscreen = false; // THIS IS UGLY AS FUCK. WAY TOO MANY GLOBALS
 void load_BB3_config(const char * cfg_file)
 {
 #ifdef BLIP_PSP
-    debug << "load_BB3_config: PSP defaults, ignoring desktop config " << cfg_file << "\n";
-    set_default_config(true);
-    return;
+	// PC key codes saved in bb.cfg do not map to the PSP controls. Always use
+	// the handheld defaults; saving a PSP config remains supported.
+	(void)cfg_file;
+	set_default_config(true);
+	return;
 #else
 	FILE *	fic;
 	int		a;
@@ -181,19 +183,18 @@ void save_BB3_config(const char * cfg_file)
 
 void set_default_config(bool reset_lang)
 {
-    debug << "set_default_config: enter reset_lang=" << reset_lang << "\n";
 	if (reset_lang)
 		lang_type = LANG_UK;
 
 #ifdef BLIP_PSP
-    const unsigned int pspJoy = (1u << 10);
-    in.setAlias(ALIAS_P1_UP, pspJoy | JOY_UP);
-    in.setAlias(ALIAS_P1_DOWN, pspJoy | JOY_DOWN);
-    in.setAlias(ALIAS_P1_LEFT, pspJoy | JOY_LEFT);
-    in.setAlias(ALIAS_P1_RIGHT, pspJoy | JOY_RIGHT);
-    in.setAlias(ALIAS_P1_FIRE, pspJoy | 2);   // Cross
-    in.setAlias(ALIAS_P1_JUMP, pspJoy | 1);   // Circle
-    in.setAlias(ALIAS_P1_SUPER, pspJoy | 3);  // Square
+	const unsigned int pspJoy = (1u << 10);
+	in.setAlias(ALIAS_P1_UP, pspJoy | JOY_UP);
+	in.setAlias(ALIAS_P1_DOWN, pspJoy | JOY_DOWN);
+	in.setAlias(ALIAS_P1_LEFT, pspJoy | JOY_LEFT);
+	in.setAlias(ALIAS_P1_RIGHT, pspJoy | JOY_RIGHT);
+	in.setAlias(ALIAS_P1_FIRE, pspJoy | 2);   // Cross
+	in.setAlias(ALIAS_P1_JUMP, pspJoy | 1);   // Circle
+	in.setAlias(ALIAS_P1_SUPER, pspJoy | 3);  // Square
 #else
 	in.setAlias(ALIAS_P1_UP, DIK_UP);
 	in.setAlias(ALIAS_P1_DOWN, DIK_DOWN);
@@ -211,5 +212,4 @@ void set_default_config(bool reset_lang)
 	in.setAlias(ALIAS_P2_FIRE, DIK_TAB);
 	in.setAlias(ALIAS_P2_JUMP, DIK_G);
 	in.setAlias(ALIAS_P2_SUPER, DIK_H);
-    debug << "set_default_config: exit\n";
 }

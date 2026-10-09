@@ -1,14 +1,15 @@
 #include "fmod.h"
 
-#include <cstdio>
+#include <stdio.h>
 #include <SDL2/SDL_mixer.h>
-#include "ben_debug.h"
 
 extern "C" {
-struct FMUSIC_MODULE {};
+struct FMUSIC_MODULE {
+    Mix_Music* music;
+};
 struct FSOUND_STREAM {
     Mix_Music* music;
-    int loop;
+    int loops;
 };
 struct FSOUND_SAMPLE {
     Mix_Chunk* chunk;
@@ -19,25 +20,35 @@ typedef struct FMUSIC_MODULE FMUSIC_MODULE;
 typedef struct FSOUND_STREAM FSOUND_STREAM;
 typedef struct FSOUND_SAMPLE FSOUND_SAMPLE;
 
+static bool mixerInitialized = false;
+static bool audioDeviceOpen = false;
+
 FSOUND_SAMPLE* FSOUND_Sample_Load(int index,
                                   const char* buffer,
                                   unsigned int mode,
                                   int memlength) {
-    debug << "FSOUND_Sample_Load: index=" << index << " mode=" << mode << " bytes=" << memlength << "\n";
-    if (!buffer) { debug << "FSOUND_Sample_Load: NULL source\n"; return nullptr; }
+    (void)index;
+    if (!buffer)
+        return nullptr;
+
     FSOUND_SAMPLE* sample = new FSOUND_SAMPLE;
     sample->loop = 0;
     if (mode & FSOUND_LOADMEMORY) {
+        if (memlength <= 0) {
+            delete sample;
+            return nullptr;
+        }
         SDL_RWops* rw = SDL_RWFromConstMem(buffer, memlength);
         sample->chunk = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
     } else {
+        // Ordinary FSOUND_Sample_Load calls pass a filename and length=0.
         sample->chunk = Mix_LoadWAV(buffer);
     }
     if (!sample->chunk) {
-        debug << "FSOUND_Sample_Load: failed: " << Mix_GetError() << "\n";
-        delete sample; return nullptr;
+        printf("SDL_mixer sample load failed: %s\n", Mix_GetError());
+        delete sample;
+        return nullptr;
     }
-    debug << "FSOUND_Sample_Load: success\n";
     return sample;
 }
 int FSOUND_PlaySound(int channel, FSOUND_SAMPLE* sptr) {
@@ -46,8 +57,8 @@ int FSOUND_PlaySound(int channel, FSOUND_SAMPLE* sptr) {
 }
 signed char FSOUND_Sample_SetLoopMode(FSOUND_SAMPLE* sptr,
                                       unsigned int loopmode) {
-    if (!sptr) return 0;
-    sptr->loop = (loopmode & FSOUND_LOOP_NORMAL) ? -1 : 0;
+    if (sptr)
+        sptr->loop = (loopmode & FSOUND_LOOP_NORMAL) ? -1 : 0;
     return true;
 }
 
@@ -65,28 +76,26 @@ void FSOUND_Sample_Free(FSOUND_SAMPLE* sptr) {
 FSOUND_STREAM* FSOUND_Stream_OpenFile(const char* filename,
                                       unsigned int mode,
                                       int memlength) {
-    debug << "FSOUND_Stream_OpenFile: before Mix_LoadMUS path=" << (filename ? filename : "(null)") << "\n";
-    if (!filename) return nullptr;
+    (void)memlength; // The legacy call path opens music by filename.
+    if (!filename)
+        return nullptr;
     FSOUND_STREAM* stream = new FSOUND_STREAM;
-    stream->loop = (mode & FSOUND_LOOP_NORMAL) ? 1 : 0;
     stream->music = Mix_LoadMUS(filename);
+    stream->loops = (mode & FSOUND_LOOP_NORMAL) ? -1 : 0;
     if (!stream->music) {
-        debug << "FSOUND_Stream_OpenFile: Mix_LoadMUS failed: " << Mix_GetError() << "\n";
-        delete stream; return nullptr;
+        printf("Mix_LoadMUS(\"%s\"): %s\n", filename, Mix_GetError());
+        delete stream;
+        return nullptr;
     }
-    debug << "FSOUND_Stream_OpenFile: loaded\n";
     return stream;
 }
 int FSOUND_Stream_Play(int channel, FSOUND_STREAM* stream) {
     (void)channel;
-    debug << "FSOUND_Stream_Play: entered\n";
     if (!stream || !stream->music) return false;
-    int rc = Mix_PlayMusic(stream->music, stream->loop ? -1 : 0);
-    debug << "FSOUND_Stream_Play: Mix_PlayMusic returned " << rc << "\n";
-    return rc == 0;
+    return Mix_PlayMusic(stream->music, stream->loops) == 0;
 }
 signed char FSOUND_Stream_Stop(FSOUND_STREAM* stream) {
-    debug << "FSOUND_Stream_Stop: entered\n";
+    (void)stream;
     Mix_HaltMusic();
     return true;
 }
@@ -100,44 +109,76 @@ signed char FSOUND_Stream_Close(FSOUND_STREAM* stream) {
 signed char FSOUND_Init(int mixrate,
                         int maxsoftwarechannels,
                         unsigned int flags) {
-    debug << "FSOUND_Init: entered mixrate=" << mixrate
-          << " channels=" << maxsoftwarechannels << " flags=" << flags << "\n";
-    int requested = MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
-    debug << "FSOUND_Init: before Mix_Init flags=" << requested << "\n";
-    int initted = Mix_Init(requested);
-    debug << "FSOUND_Init: Mix_Init returned flags=" << initted
-          << " error=\"" << Mix_GetError() << "\"\n";
-    // Codec support is optional; the game may continue with effects even if a
-    // packaged mixer omits a music decoder.
     (void)flags;
-    debug << "FSOUND_Init: before Mix_OpenAudio\n";
-    int audioResult = Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024);
-    debug << "FSOUND_Init: Mix_OpenAudio returned " << audioResult
-          << " error=\"" << Mix_GetError() << "\"\n";
-    if (audioResult == -1) {
-        debug << "FSOUND_Init: audio device failed; returning false\n";
+    const int requestedCodecs =
+        MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
+    const int initializedCodecs = Mix_Init(requestedCodecs);
+    mixerInitialized = true;
+    if ((initializedCodecs & requestedCodecs) != requestedCodecs) {
+        // Decoder support is optional in PSP builds; do not disable SFX merely
+        // because one music codec was omitted from the SDL2_mixer package.
+        printf("Mix_Init: optional codecs unavailable: %s\n", Mix_GetError());
+    }
+
+    if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
+        printf("Mix_OpenAudio: %s\n", Mix_GetError());
         Mix_Quit();
+        mixerInitialized = false;
         return 0;
     }
-    int channelCount = Mix_AllocateChannels(maxsoftwarechannels > 0 ? maxsoftwarechannels : 8);
-    debug << "FSOUND_Init: Mix_AllocateChannels returned " << channelCount << "\n";
-    debug << "FSOUND_Init: returning success\n";
+    audioDeviceOpen = true;
+    Mix_AllocateChannels(maxsoftwarechannels > 0 ? maxsoftwarechannels : 8);
     return 1;
 }
 void FSOUND_Close() {
-    debug << "FSOUND_Close: entered\n";
-    Mix_HaltMusic();
-    Mix_CloseAudio();
-    Mix_Quit();
-    debug << "FSOUND_Close: complete\n";
+    if (audioDeviceOpen) {
+        Mix_CloseAudio();
+        audioDeviceOpen = false;
+    }
+    if (mixerInitialized) {
+        Mix_Quit();
+        mixerInitialized = false;
+    }
 }
 int FSOUND_GetError() { return true; }
-signed char FMUSIC_PlaySong(FMUSIC_MODULE* mod) { return true; }
-FMUSIC_MODULE* FMUSIC_LoadSong(const char* name) { return nullptr; }
+signed char FMUSIC_PlaySong(FMUSIC_MODULE* mod) {
+    if (!mod || !mod->music)
+        return false;
+    return Mix_PlayMusic(mod->music, -1) == 0;
+}
+FMUSIC_MODULE* FMUSIC_LoadSong(const char* name) {
+    if (!name)
+        return nullptr;
+    FMUSIC_MODULE* mod = new FMUSIC_MODULE;
+    mod->music = Mix_LoadMUS(name);
+    if (!mod->music) {
+        printf("Mix_LoadMUS(\"%s\"): %s\n", name, Mix_GetError());
+        delete mod;
+        return nullptr;
+    }
+    return mod;
+}
 signed char FMUSIC_SetMasterVolume(FMUSIC_MODULE* mod, int volume) {
+    if (!mod || !mod->music)
+        return false;
+    if (volume < 0) volume = 0;
+    if (volume > 255) volume = 255;
+    Mix_VolumeMusic(volume * MIX_MAX_VOLUME / 255);
     return true;
 }
-signed char FMUSIC_StopSong(FMUSIC_MODULE* mod) { return true; }
-signed char FMUSIC_FreeSong(FMUSIC_MODULE* mod) { return true; }
+signed char FMUSIC_StopSong(FMUSIC_MODULE* mod) {
+    if (!mod)
+        return false;
+    Mix_HaltMusic();
+    return true;
+}
+signed char FMUSIC_FreeSong(FMUSIC_MODULE* mod) {
+    if (!mod)
+        return true;
+    if (mod->music)
+        Mix_FreeMusic(mod->music);
+    delete mod;
+    return true;
+}
 signed char FSOUND_SetPriority(int channel, int priority) { return true; }
 }

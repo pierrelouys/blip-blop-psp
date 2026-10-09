@@ -2627,7 +2627,6 @@ void Game::showHighScores() {
 //-----------------------------------------------------------------------------
 
 void Game::go() {
-    debug << "Game::go: enter\n";
     TitleScreen menu;
     int r;
     static int zob = 0;
@@ -2642,40 +2641,27 @@ void Game::go() {
         ddfx.dwFillColor = 0;
 
         backSurface->Blt(NULL, NULL, NULL, DDBLT_COLORFILL | DDBLT_WAIT, &ddfx);
-        debug << "Game::go: before print PLEASE WAIT\n";
         fnt_cool.printC(backSurface, 320, 240, "PLEASE WAIT");
-        debug << "Game::go: before presenting PLEASE WAIT\n";
+        // Present the loading message before opening/parsing the intro movie.
+        // Without this flip, an intro-script stall looks like a dead black screen.
         DDFlipV();
-        debug << "Game::go: PLEASE WAIT frame presented\n";
     }
 
     CINEPlayer cine;
-    debug << "Game::go: before cine.loadPBK data/intro.gfx\n";
-    cine.loadPBK("data/intro.gfx");
-    debug << "Game::go: cine.loadPBK returned\n";
-    debug << "Game::go: before mbk_interl.play(0)\n";
-    mbk_interl.play(0);
-    debug << "Game::go: mbk_interl.play returned\n";
-    debug << "Game::go: before intro.cin playScene\n";
-    cine.playScene("data/intro.cin", primSurface, backSurface);
-    debug << "Game::go: intro.cin playScene returned\n";
 
-    debug << "Game::go: before menu.start\n";
+    cine.loadPBK("data/intro.gfx");
+    mbk_interl.play(0);
+    cine.playScene("data/intro.cin", primSurface, backSurface);
+
     menu.start();
-    debug << "Game::go: menu.start returned; before in.waitClean\n";
     in.waitClean();
-    debug << "Game::go: in.waitClean returned; entering game menu loop\n";
 
     Chrono diff_start;
 
     do {
         r = RET_CONTINUE;
 
-        static unsigned long titleLoopFrames = 0;
         while (!r && !app_killed) {
-            ++titleLoopFrames;
-            if (titleLoopFrames <= 10 || (titleLoopFrames % 120) == 0)
-                debug << "Game::go: title loop frame=" << titleLoopFrames << " r=" << r << " killed=" << app_killed << "\n";
             manageMsg();
             checkRestore();
 
@@ -2723,14 +2709,9 @@ void Game::go() {
             } else {
                 pbk_inter[1]->PasteTo(backSurface, 0, 0);
 
-                if (titleLoopFrames <= 10 || (titleLoopFrames % 120) == 0)
-                    debug << "Game::go: before menu.update frame=" << titleLoopFrames << "\n";
                 r = menu.update();
-                if (titleLoopFrames <= 10 || (titleLoopFrames % 120) == 0)
-                    debug << "Game::go: menu.update returned " << r << "\n";
                 menu.draw(backSurface);
-                if (titleLoopFrames <= 10 || (titleLoopFrames % 120) == 0)
-                    debug << "Game::go: before DDFlipV frame=" << titleLoopFrames << "\n";
+
                 DDFlipV();
             }
         }

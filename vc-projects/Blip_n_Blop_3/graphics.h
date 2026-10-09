@@ -60,9 +60,10 @@ class Graphics {
     std::unique_ptr<SDL_Window, WindowDeleter> window_;
     std::unique_ptr<SDL_Renderer, RendererDeleter> renderer_;
     SDL_Texture* frameTexture_ = nullptr;
+    // PSP GE textures are limited; the 640x480 game frame is uploaded as
+    // six 256x256 tiles instead of requesting one over-wide texture.
     SDL_Texture* frameTiles_[6] = {};
     bool streamingTextureFailed_ = false;
-    unsigned long flipCount_ = 0;
     bool fullscreen_;
     int x_;
     int y_;
