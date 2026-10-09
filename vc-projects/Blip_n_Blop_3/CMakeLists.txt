@@ -26,15 +26,18 @@ if(PSP)
     target_link_libraries(blipblop PRIVATE
         PkgConfig::SDL2_MIXER
         PkgConfig::SDL2
-        pspdebug pspdisplay pspge pspctrl pspsdk pspuser
-        pspaudiolib pspaudio pspgu pspvfpu m
+        m
+        # Keep the PSPSDK import libraries after SDL and libm. psp-fixup-imports
+        # expects the SDK import stubs grouped at the end of the link line.
+        pspdebug pspdisplay pspge pspctrl pspsdk
+        pspaudiolib pspaudio pspgu pspvfpu pspuser
     )
 
     # MEMSIZE=1 is deliberate: keep the EBOOT compatible with the PSP-1000's
     # 32 MiB main memory instead of assuming a later model's extra RAM.
     create_pbp_file(
         TARGET blipblop
-        TITLE "Blip & Blop"
+        TITLE "BlipBlop"
         VERSION 01.00
         ICON_PATH NULL
         ANIM_PATH NULL
