@@ -38,11 +38,36 @@ jobs:
           echo "PSP_PROJECT_DIR=${project_dir}" >> "$GITHUB_ENV"
 
           # The source archive does not include the original game assets.
-          # CMake's install(DIRECTORY data ...) expects this directory to exist.
+          # Creating the directory allows the compile check; it does not make
+          # the resulting game playable without the real files.
           if [[ ! -d "$project_dir/data" ]]; then
             echo "::warning::No data/ directory found. Creating an empty directory for the compile check; this will not make the game playable."
             mkdir -p "$project_dir/data"
           fi
+
+      - name: Fix legacy FMOD calling-convention macros for PSP GCC
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$PSP_PROJECT_DIR/fmod.h" <<'PY'
+          from pathlib import Path
+          import sys
+
+          header = Path(sys.argv[1])
+          if not header.is_file():
+              raise SystemExit(f"Expected legacy FMOD header not found: {header}")
+
+          source = header.read_text(encoding="utf-8")
+          old = "#if defined(PLATFORM_LINUX) || defined(__linux__) || (defined(__GNUC__) && defined(WIN32))"
+          new = old + " || defined(BLIP_PSP) || defined(__PSP__)"
+          if new in source:
+              print("FMOD PSP calling-convention fix is already present.")
+          elif old in source:
+              header.write_text(source.replace(old, new, 1), encoding="utf-8")
+              print("Applied PSP GCC _cdecl/_stdcall compatibility fix to fmod.h.")
+          else:
+              raise SystemExit("Could not find the expected FMOD platform conditional; inspect fmod.h before building.")
+          PY
 
       - name: Build with PSPDEV
         shell: bash
