@@ -27,4 +27,6 @@ int PauseMenu::ProcessEvent() {
         }
         return MenuType::Main;
     }
+    // No selection was activated: remain on the pause menu.
+    return MenuType::Main;
 }
