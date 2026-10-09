@@ -28,8 +28,26 @@
 
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
+#include <pspiofilemgr.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
+
+// Independent startup trace: do not rely on iostream buffering or destructors.
+// The file is written beside the existing relative-path BlipBlop.log.
+static void PspTrace(const char* message) {
+    static bool firstWrite = true;
+    const int flags = PSP_O_WRONLY | PSP_O_CREAT |
+                      (firstWrite ? PSP_O_TRUNC : PSP_O_APPEND);
+    SceUID fd = sceIoOpen("BlipBlop_trace.log", flags, 0777);
+    firstWrite = false;
+    if (fd >= 0) {
+        sceIoWrite(fd, message, strlen(message));
+        sceIoWrite(fd, "\n", 1);
+        sceIoClose(fd);
+    }
+}
+#else
+static void PspTrace(const char*) {}
 #endif
 
 Game game;
@@ -160,38 +178,53 @@ static bool InitApp(int nCmdShow) {
     debug
         << "---------------------------------------------------------------\n";
     debug << "InitApp: beginning initialization\n";
+    debug.flush();
+    PspTrace("TRACE v2: InitApp beginning; executable includes direct PSP trace");
 
     //------------------------------------------------------------------
     // SDL runtime first: SDL_mixer (the legacy FMOD shim) requires SDL's
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
+    PspTrace("TRACE 1: before DDInitDirectDraw / SDL_Init");
     DDInitDirectDraw();
+    PspTrace("TRACE 2: DDInitDirectDraw returned");
     debug << "InitApp: SDL video/runtime initialized\n";
+    debug.flush();
+    PspTrace("TRACE 3: wrote SDL video/runtime log message");
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
     debug << "InitApp: entering FSOUND_Init\n";
+    debug.flush();
+    PspTrace("TRACE 4: about to call FSOUND_Init");
     if (!FSOUND_Init(44100, CHANNEL_NUMBER, 0)) {
+        PspTrace("TRACE 5: FSOUND_Init returned false");
         Warning("Cannot initialise FMOD. Sound will be turned off");
         sound_on = false;
         music_on = false;
         debug << "InitApp: audio disabled; continuing without sound/music\n";
     } else {
+        PspTrace("TRACE 5: FSOUND_Init returned true");
         // Pour éviter que les musiques ne se fassent écraser par les sons
         //
         FSOUND_SetPriority(0, 255);
         debug << "InitApp: audio initialized\n";
     }
     debug << "InitApp: leaving audio initialization\n";
+    debug.flush();
+    PspTrace("TRACE 6: audio initialization block completed");
 
     //------------------------------------------------------------------
     //                      Charge la configuration
     //------------------------------------------------------------------
 
+    PspTrace("TRACE 7: before load_BB3_config");
     load_BB3_config(CONFIG_FILE);
     debug << "InitApp: configuration loaded; lang_type=" << lang_type << "\n";
+    debug.flush();
+    PspTrace("TRACE 8: configuration loaded");
 
     //------------------------------------------------------------------
     //                      Charge les hi scores
@@ -210,12 +243,17 @@ static bool InitApp(int nCmdShow) {
     //                      Les fichiers textes
     //------------------------------------------------------------------
 
+    PspTrace("TRACE 9: before language data load");
     if (lang_type == LANG_UK) {
         debug << "InitApp: loading data/uk.dat\n";
+        debug.flush();
+        PspTrace("TRACE 10: opening data/uk.dat");
         if (!loadTxtData("data/uk.dat")) {
+            PspTrace("TRACE ERROR: failed to load data/uk.dat");
             Bug("Cannot open the file 'data/uk.dat'");
             return false;
         }
+        PspTrace("TRACE 11: data/uk.dat loaded");
     } else {
         debug << "InitApp: loading data/fr.dat\n";
         if (!loadTxtData("data/fr.dat")) {
@@ -228,6 +266,7 @@ static bool InitApp(int nCmdShow) {
     //                      Input (SDL Events)
     //------------------------------------------------------------------
 
+    PspTrace("TRACE 12: before input initialization");
     if (!in.open()) {
         Bug("Cannot initialise DirectInput. Make sure DirectX 7 or better is "
             "installed.");
@@ -236,6 +275,8 @@ static bool InitApp(int nCmdShow) {
 
     debug << "DI Initialized\n";
     debug << "InitApp: input initialized\n";
+    debug.flush();
+    PspTrace("TRACE 13: input initialized");
 
     /*
             // -------- Mode Windows ----------
@@ -410,7 +451,9 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement des fontes
     //------------------------------------------------------------------
 
+    PspTrace("TRACE 14: before font loading");
     debug << "InitApp: loading fonts\n";
+    debug.flush();
     if (!fnt_menu.load("data/menu.lft", mem_flag)) {
         Bug("Cannot open the file data/menu.lft");
         return false;
@@ -447,7 +490,9 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement de l'interface
     //------------------------------------------------------------------
 
+    PspTrace("TRACE 15: before interface asset loading");
     debug << "InitApp: loading interface assets\n";
+    debug.flush();
     if (!pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST)) {
         debug << "Cannot load interface.\n";
         return false;
@@ -475,11 +520,14 @@ static bool InitApp(int nCmdShow) {
     debug << "Available video memory : " << (vid_mem2 >> 10) << " Ko\n";*/
 
     debug << "InitApp: initialization complete\n";
+    debug.flush();
+    PspTrace("TRACE 16: InitApp completed successfully");
     return true;  // C'est fini!
 }
 
 #undef main
 int main(int argc, char** argv) {
+    PspTrace("TRACE main: entered main()");
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -497,7 +545,9 @@ int main(int argc, char** argv) {
     //                      Initialise l'application
     //------------------------------------------------------------------
 
+    PspTrace("TRACE main: calling InitApp");
     if (!InitApp(nCmdShow)) {
+        PspTrace("TRACE main: InitApp returned false");
         return -1;
     }
 
@@ -506,7 +556,9 @@ int main(int argc, char** argv) {
     //------------------------------------------------------------------
 
     debug << "main: entering game.go()\n";
+    PspTrace("TRACE main: InitApp returned true; entering game.go");
     game.go();
+    PspTrace("TRACE main: game.go returned");
     debug << "main: game.go() returned\n";
 
     //------------------------------------------------------------------
