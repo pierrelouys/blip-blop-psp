@@ -1,22 +1,18 @@
-# PSP diagnostic trace build
+# PSP startup checkpoint build
 
-This source build still skips the opening cinematic on PSP. It adds `BlipBlop_trace.log`, written using PSPSDK `sceIoOpen`/`sceIoWrite`/`sceIoClose` rather than C++ iostreams.
+This build deliberately does **not** use the experimental direct-PSP-I/O tracer from the previous diagnostic package. It uses the existing `BlipBlop.log` stream only, flushing each checkpoint before entering the function being tested.
 
-After building and running this version, retrieve **both** `BlipBlop.log` and `BlipBlop_trace.log` from the same directory as the EBOOT (or the current working directory used by the homebrew loader).
+Expected early log:
 
-The first line of `BlipBlop_trace.log` should be:
+1. `InitApp: beginning initialization`
+2. `InitApp: before DDInitDirectDraw / SDL_Init`
+3. `InitApp: SDL video/runtime initialized`
+4. `InitApp: entering FSOUND_Init`
 
-`TRACE main: entered main()`
+Interpretation:
 
-If `BlipBlop_trace.log` is missing or does not contain `TRACE v2`, the newly built EBOOT is probably not the binary being launched, or the PSP's relative working directory is different from where the log is being checked.
+- If the log stops after item 2, startup is getting stuck inside `DDInitDirectDraw()` / `Graphics::Init()` / `SDL_Init()`.
+- If item 3 appears but item 4 does not, inspect the logging/build output because the statements are adjacent; otherwise the next call to investigate is audio initialization.
+- This build still skips the opening cinematic on PSP, but the current startup checkpoints occur before `Game::go()`, so the cinematic is not involved in the early hang.
 
-The important checkpoints are:
-
-- `TRACE 2`: SDL initialization returned.
-- `TRACE 4`: immediately before the FMOD shim call.
-- `TRACE 6`: audio initialization section returned.
-- `TRACE 8`: configuration loaded.
-- `TRACE 11`: `data/uk.dat` loaded.
-- `TRACE 16`: `InitApp` completed; the title-menu/game path is next.
-
-This is a diagnostic source package, not a prebuilt or hardware-tested EBOOT.PBP. Use PSPDEV's build workflow to compile it.
+This is a source package, not a prebuilt or hardware-tested `EBOOT.PBP`.
