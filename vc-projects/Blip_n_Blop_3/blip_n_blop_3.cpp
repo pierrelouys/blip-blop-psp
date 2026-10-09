@@ -26,6 +26,12 @@
 #include "sound_bank_bb.h"
 #include "txt_data.h"
 
+#if defined(BLIP_PSP)
+#include <pspmoduleinfo.h>
+// Required by the PSP loader and psp-fixup-imports.
+PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
+#endif
+
 Game game;
 
 #if _WIN32

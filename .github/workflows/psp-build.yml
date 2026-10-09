@@ -69,6 +69,32 @@ jobs:
               raise SystemExit("Could not find the expected FMOD platform conditional; inspect fmod.h before building.")
           PY
 
+      - name: Add required PSP module metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$PSP_PROJECT_DIR/blip_n_blop_3.cpp" <<'PY'
+          from pathlib import Path
+          import sys
+
+          source_path = Path(sys.argv[1])
+          source = source_path.read_text(encoding="utf-8")
+          if "PSP_MODULE_INFO(BlipBlop3" in source:
+              print("PSP module metadata is already present.")
+          else:
+              block = (
+                  "#if defined(BLIP_PSP)\n"
+                  "#include <pspmoduleinfo.h>\n"
+                  "// Required by the PSP loader and psp-fixup-imports.\n"
+                  "PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);\n"
+                  "#endif\n\n"
+              )
+              if "Game game;" not in source:
+                  raise SystemExit("Could not find insertion point 'Game game;' in blip_n_blop_3.cpp")
+              source_path.write_text(source.replace("Game game;", block + "Game game;", 1), encoding="utf-8")
+              print("Added PSP_MODULE_INFO to blip_n_blop_3.cpp.")
+          PY
+
       - name: Build with PSPDEV
         shell: bash
         env:
