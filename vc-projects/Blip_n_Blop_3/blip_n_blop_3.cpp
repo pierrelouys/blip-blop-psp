@@ -172,14 +172,18 @@ static bool InitApp(int nCmdShow) {
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
+    debug << "InitApp: calling FSOUND_Init\n";
     if (!FSOUND_Init(44100, CHANNEL_NUMBER, 0)) {
+        debug << "InitApp: FSOUND_Init returned failure\n";
         Warning("Cannot initialise FMOD. Sound will be turned off");
         sound_on = false;
         music_on = false;
     } else {
+        debug << "InitApp: FSOUND_Init returned success\n";
         // Pour éviter que les musiques ne se fassent écraser par les sons
         //
         FSOUND_SetPriority(0, 255);
+        debug << "InitApp: FSOUND_SetPriority completed\n";
     }
 
     //------------------------------------------------------------------

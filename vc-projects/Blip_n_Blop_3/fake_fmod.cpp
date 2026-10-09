@@ -1,4 +1,5 @@
 #include "fmod.h"
+#include "ben_debug.h"
 
 #include <stdio.h>
 #include <SDL2/SDL_mixer.h>
@@ -112,7 +113,9 @@ signed char FSOUND_Init(int mixrate,
     (void)flags;
     const int requestedCodecs =
         MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
+    debug << "FSOUND_Init: before Mix_Init\n";
     const int initializedCodecs = Mix_Init(requestedCodecs);
+    debug << "FSOUND_Init: after Mix_Init codecs=" << initializedCodecs << " error=" << Mix_GetError() << "\n";
     mixerInitialized = true;
     if ((initializedCodecs & requestedCodecs) != requestedCodecs) {
         // Decoder support is optional in PSP builds; do not disable SFX merely
@@ -120,14 +123,18 @@ signed char FSOUND_Init(int mixrate,
         printf("Mix_Init: optional codecs unavailable: %s\n", Mix_GetError());
     }
 
+    debug << "FSOUND_Init: before Mix_OpenAudio rate=" << mixrate << "\n";
     if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
+        debug << "FSOUND_Init: Mix_OpenAudio failed: " << Mix_GetError() << "\n";
         printf("Mix_OpenAudio: %s\n", Mix_GetError());
         Mix_Quit();
         mixerInitialized = false;
         return 0;
     }
+    debug << "FSOUND_Init: Mix_OpenAudio succeeded\n";
     audioDeviceOpen = true;
     Mix_AllocateChannels(maxsoftwarechannels > 0 ? maxsoftwarechannels : 8);
+    debug << "FSOUND_Init: Mix_AllocateChannels completed\n";
     return 1;
 }
 void FSOUND_Close() {
