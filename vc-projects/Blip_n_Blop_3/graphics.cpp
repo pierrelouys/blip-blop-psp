@@ -86,9 +86,21 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
         renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_ACCELERATED);
     if (!renderer)
         renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_SOFTWARE);
+    if (!renderer) {
+        debug << "Graphics::SetGfxMode: all SDL renderer backends failed: "
+              << SDL_GetError() << "\n";
+    }
     renderer_.reset(SDL_ErrWrap(renderer));
     SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_NONE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    SDL_RendererInfo rendererInfo;
+    if (SDL_GetRendererInfo(renderer_.get(), &rendererInfo) == 0) {
+        debug << "Graphics::SetGfxMode: renderer="
+              << (rendererInfo.name ? rendererInfo.name : "(unknown)")
+              << ", texture formats=" << rendererInfo.num_texture_formats
+              << "\n";
+    }
+    debug << "Graphics::SetGfxMode: renderer initialized\n";
 }
 
 SDL::Surface* Graphics::CreatePrimary() {

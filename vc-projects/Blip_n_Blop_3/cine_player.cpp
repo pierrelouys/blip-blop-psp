@@ -53,6 +53,7 @@ bool CINEPlayer::playScene(const char * file, SDL::Surface * s1, SDL::Surface * 
 		debug<<"---------------------------------------------------------------\n";
 	*/
 	initPlayer();
+    debug << "CINEPlayer: starting " << file << "\n";
 
 	/*first_surf = s1;*/
 	back_surf = s2;
@@ -186,7 +187,13 @@ void CINEPlayer::updateState()
 	int		n2;
 	int		i;
 
-	while (!fini && !to_draw && getCommand()) {
+	while (!fini && !to_draw) {
+        if (!getCommand()) {
+            debug << "CINEPlayer: end of script before endscene at line "
+                  << num_ligne << "; leaving cinematic\n";
+            fini = true;
+            break;
+        }
 		if (ISCOM("endscene")) {
 			fini = true;
 		} else if (ISCOM("loadgfx")) {

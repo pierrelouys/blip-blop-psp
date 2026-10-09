@@ -2642,6 +2642,9 @@ void Game::go() {
 
         backSurface->Blt(NULL, NULL, NULL, DDBLT_COLORFILL | DDBLT_WAIT, &ddfx);
         fnt_cool.printC(backSurface, 320, 240, "PLEASE WAIT");
+        // Present the loading message before opening/parsing the intro movie.
+        // Without this flip, an intro-script stall looks like a dead black screen.
+        DDFlipV();
     }
 
     CINEPlayer cine;

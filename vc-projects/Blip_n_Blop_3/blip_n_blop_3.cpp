@@ -159,12 +159,14 @@ static bool InitApp(int nCmdShow) {
     debug << "Blip & Blop - (c) LOADED Studio - " << __DATE__ << "\n";
     debug
         << "---------------------------------------------------------------\n";
+    debug << "InitApp: beginning initialization\n";
 
     //------------------------------------------------------------------
     // SDL runtime first: SDL_mixer (the legacy FMOD shim) requires SDL's
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
     DDInitDirectDraw();
+    debug << "InitApp: SDL video/runtime initialized\n";
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
@@ -185,6 +187,7 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     load_BB3_config(CONFIG_FILE);
+    debug << "InitApp: configuration loaded; lang_type=" << lang_type << "\n";
 
     //------------------------------------------------------------------
     //                      Charge les hi scores
@@ -204,11 +207,13 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     if (lang_type == LANG_UK) {
+        debug << "InitApp: loading data/uk.dat\n";
         if (!loadTxtData("data/uk.dat")) {
             Bug("Cannot open the file 'data/uk.dat'");
             return false;
         }
     } else {
+        debug << "InitApp: loading data/fr.dat\n";
         if (!loadTxtData("data/fr.dat")) {
             Bug("Cannot open the file 'data/fr.dat'");
             return false;
@@ -226,6 +231,7 @@ static bool InitApp(int nCmdShow) {
     }
 
     debug << "DI Initialized\n";
+    debug << "InitApp: input initialized\n";
 
     /*
             // -------- Mode Windows ----------
@@ -400,6 +406,7 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement des fontes
     //------------------------------------------------------------------
 
+    debug << "InitApp: loading fonts\n";
     if (!fnt_menu.load("data/menu.lft", mem_flag)) {
         Bug("Cannot open the file data/menu.lft");
         return false;
@@ -436,6 +443,7 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement de l'interface
     //------------------------------------------------------------------
 
+    debug << "InitApp: loading interface assets\n";
     if (!pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST)) {
         debug << "Cannot load interface.\n";
         return false;
@@ -462,6 +470,7 @@ static bool InitApp(int nCmdShow) {
     graphicInstance->GetAvailableVidMem(&ddscaps2dummy, &vid_mem1, &vid_mem2);
     debug << "Available video memory : " << (vid_mem2 >> 10) << " Ko\n";*/
 
+    debug << "InitApp: initialization complete\n";
     return true;  // C'est fini!
 }
 
@@ -492,7 +501,9 @@ int main(int argc, char** argv) {
     //                      Joue la partie
     //------------------------------------------------------------------
 
+    debug << "main: entering game.go()\n";
     game.go();
+    debug << "main: game.go() returned\n";
 
     //------------------------------------------------------------------
     //                      On quitte plus ou moins proprement
