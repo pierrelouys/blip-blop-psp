@@ -9,19 +9,18 @@
 /* DEFINITIONS                                                                                */
 /* ========================================================================================== */
 
-/* FMOD 3 was designed around Windows calling-convention keywords. The PSP
-   port uses PSPDEV's GCC toolchain, where these conventions are not keywords.
-   Define them as no-ops unless a platform/toolchain already supplied them. */
+/* The original FMOD 3 header only enabled GNU calling-convention aliases for Linux or GNU/Win32.
+   PSPDEV uses GCC on a non-Windows target, so include GNU/Clang here as well. */
+#if defined(PLATFORM_LINUX) || defined(__linux__) || defined(__GNUC__) || defined(__clang__)
 #ifndef _cdecl
 #define _cdecl
 #endif
 #ifndef _stdcall
 #define _stdcall
 #endif
-#if defined(__GNUC__) || defined(__clang__)
-#define __PS __attribute__((packed))
+#define __PS __attribute__((packed)) /* gcc packed */
 #else
-#define __PS
+#define __PS /*dummy*/
 #endif
 
 #define F_API _stdcall
