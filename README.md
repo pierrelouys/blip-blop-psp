@@ -59,6 +59,7 @@ The D-pad is mapped to SDL arrow keys; Cross is also mapped to Enter and the ori
 - Scales the 4:3 game image to a centered 363×272 RGB565 presentation surface with black side bars. This preserves the original aspect ratio.
 - Reuses one streaming SDL texture between frames instead of allocating and destroying a texture on each flip.
 - Initializes SDL before SDL_mixer, bridges PSP controls to the old keyboard-oriented input system, and bounds-checks legacy joystick event indices.
+- Makes the legacy FMOD header compatible with PSPDEV’s non-Windows GNU toolchain; the port’s `fake_fmod.cpp` supplies the SDL_mixer-backed compatibility implementation.
 - Uses `-O2` for the release target rather than assuming the PSP’s best performance always comes from `-O3`.
 - Does not use the Media Engine or experimental VME features; this is a 2D SDL surface game, and the port prioritizes a conventional SDL2 path that can also run under PPSSPP.
 
