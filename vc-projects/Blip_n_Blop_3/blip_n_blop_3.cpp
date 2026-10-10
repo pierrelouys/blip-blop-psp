@@ -25,9 +25,6 @@
 #include "scroll.h"
 #include "sound_bank_bb.h"
 #include "txt_data.h"
-#ifdef BLIP_PSP
-#include "psp_io_probe.h"
-#endif
 
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
@@ -169,9 +166,6 @@ static bool InitApp(int nCmdShow) {
     // SDL runtime first: SDL_mixer (the legacy FMOD shim) requires SDL's
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
-#ifdef BLIP_PSP
-    PSPProbeFileOpenAPIs("before SDL initialization");
-#endif
     DDInitDirectDraw();
     debug << "InitApp: SDL video/runtime initialized\n";
 
@@ -182,9 +176,6 @@ static bool InitApp(int nCmdShow) {
     debug << "InitApp: about to call FSOUND_Init\n";
     const signed char fmodInitResult = FSOUND_Init(44100, CHANNEL_NUMBER, 0);
     debug << "InitApp: FSOUND_Init returned " << static_cast<int>(fmodInitResult) << "\n";
-#ifdef BLIP_PSP
-    PSPProbeFileOpenAPIs("after FSOUND_Init");
-#endif
     if (!fmodInitResult) {
         debug << "InitApp: FMOD initialization failed; calling Warning\n";
         Warning("Cannot initialise FMOD. Sound will be turned off");
@@ -198,9 +189,6 @@ static bool InitApp(int nCmdShow) {
         debug << "InitApp: about to call FSOUND_SetPriority\n";
         FSOUND_SetPriority(0, 255);
         debug << "InitApp: FSOUND_SetPriority returned\n";
-#ifdef BLIP_PSP
-        PSPProbeFileOpenAPIs("after FSOUND_SetPriority");
-#endif
     }
     debug << "InitApp: audio initialization step complete\n";
 
@@ -219,9 +207,6 @@ static bool InitApp(int nCmdShow) {
     debug << "InitApp: about to initialize hi-scores\n";
     hi_scores.init();
     debug << "InitApp: hi_scores.init returned\n";
-#ifdef BLIP_PSP
-    PSPProbeFileOpenAPIs("immediately before HiScores::load");
-#endif
 
     debug << "InitApp: about to load hi-scores file " << HISCORES_FILE << "\n";
     if (!hi_scores.load(HISCORES_FILE)) {

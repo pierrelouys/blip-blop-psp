@@ -1,9 +1,6 @@
 #include "graphics.h"
 
 #include "errors.h"
-#ifdef BLIP_PSP
-#include "psp_io_probe.h"
-#endif
 
 extern SDL::Surface* backSurface;
 
@@ -25,37 +22,19 @@ Graphics::~Graphics() {
 
 void Graphics::Init() {
 #ifdef BLIP_PSP
-    // Initialize PSP SDL subsystems one at a time. After each one, probe the
-    // two files that later appear to block, using all four file-open APIs used
-    // or considered by this port. This identifies whether one SDL subsystem
-    // changes file-open behavior, rather than treating SDL_Init as one opaque call.
-    struct SubsystemProbe { Uint32 flag; const char* name; };
-    const SubsystemProbe subsystems[] = {
-        {SDL_INIT_VIDEO, "SDL_INIT_VIDEO"},
-        {SDL_INIT_AUDIO, "SDL_INIT_AUDIO"},
-        {SDL_INIT_TIMER, "SDL_INIT_TIMER"},
-        {SDL_INIT_EVENTS, "SDL_INIT_EVENTS"},
-        {SDL_INIT_JOYSTICK, "SDL_INIT_JOYSTICK"},
-        {SDL_INIT_GAMECONTROLLER, "SDL_INIT_GAMECONTROLLER"},
-    };
-    for (const auto& subsystem : subsystems) {
-        debug << "SDLPROBE: SDL_InitSubSystem begin: " << subsystem.name << "\n";
-        if (SDL_InitSubSystem(subsystem.flag) == -1) {
-            debug << "SDLPROBE: SDL_InitSubSystem failed: " << subsystem.name
-                  << ", error=" << SDL_GetError() << "\n";
-            throw std::runtime_error(std::string("Can't initialize SDL subsystem ") +
-                                     subsystem.name + ": " + SDL_GetError());
-        }
-        debug << "SDLPROBE: SDL_InitSubSystem returned: " << subsystem.name
-              << ", SDL_WasInit=" << SDL_WasInit(0) << "\n";
-        PSPProbeFileOpenAPIs(subsystem.name);
-    }
+    // Keep PSP SDL initialization to the subsystems the renderer/audio need.
+    // The PSP SDL joystick subsystem has been correlated with a subsequent
+    // native file-open stall. Poll the PSP controller through sceCtrl instead
+    // of initializing SDL_JOYSTICK/GAMECONTROLLER; don't start SDL's timer
+    // subsystem explicitly either (the game does not register SDL timers).
+    const Uint32 wanted = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS;
 #else
-    if (SDL_Init(SDL_INIT_EVERYTHING) == -1) {
+    const Uint32 wanted = SDL_INIT_EVERYTHING;
+#endif
+    if (SDL_Init(wanted) == -1) {
         throw std::runtime_error(std::string("Can't initialize SDL: ") +
                                  SDL_GetError());
     }
-#endif
 }
 
 void Graphics::ToggleFullscreen() {

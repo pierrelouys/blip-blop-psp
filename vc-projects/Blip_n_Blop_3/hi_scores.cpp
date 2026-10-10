@@ -86,27 +86,18 @@ bool HiScores::load(const char * file)
 	FILE *	f;
 	int		som;
 
-	debug << "HiScores::load: entering; file=" << file << "\n";
-	debug << "HiScores::load: stdio fopen begin\n";
 	f = fopen(file, "rb");
-	debug << "HiScores::load: stdio fopen returned " << (f ? "non-null" : "NULL") << "\n";
 
 	if (f == NULL)
 		return false;
 
 
 	for (int i = 0; i < HS_NB_SCORES; i++) {
-		debug << "HiScores::load: score fread begin i=" << i << "\n";
-		size_t scoreBytes = fread(&scores[i], 1, sizeof(scores[i]), f);
-		debug << "HiScores::load: score fread returned i=" << i << " bytes=" << scoreBytes << "\n";
-		debug << "HiScores::load: name fread begin i=" << i << "\n";
-		size_t nameBytes = fread(names[i], 1, HS_NAME_LENGTH, f);
-		debug << "HiScores::load: name fread returned i=" << i << " bytes=" << nameBytes << "\n";
+		fread(&scores[i], 1, sizeof(scores[i]), f);
+		fread(names[i], 1, HS_NAME_LENGTH, f);
 	}
 
-	debug << "HiScores::load: checksum fread begin\n";
-	size_t checksumBytes = fread(&som, 1, sizeof(som), f);
-	debug << "HiScores::load: checksum fread returned bytes=" << checksumBytes << "\n";
+	fread(&som, 1, sizeof(som), f);
 
 	crypte();
 
@@ -120,8 +111,6 @@ bool HiScores::load(const char * file)
 	}
 
 
-	debug << "HiScores::load: fclose begin\n";
 	fclose(f);
-	debug << "HiScores::load: fclose returned\n";
 	return (som == crc);
 }

@@ -29,6 +29,10 @@
 
 #include <cstring>
 
+#ifdef BLIP_PSP
+#include <pspctrl.h>
+#endif
+
 #include "graphics.h"
 #include "input.h"
 #include "ben_debug.h"
@@ -67,7 +71,23 @@ Input::~Input()
 
 bool Input::open(int flags)
 {
-    (void)flags; // SDL keyboard support is always available; joy is optional.
+    (void)flags;
+#ifdef BLIP_PSP
+    // Avoid SDL_JOYSTICK on PSP: it was the last SDL subsystem before the
+    // file-open stall observed during startup. Read the physical PSP pad
+    // directly and expose it through the legacy joystick aliases instead.
+    sceCtrlSetSamplingCycle(0);
+    sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+    n_joy = 1;
+    for (int i = 0; i < MAX_JOY; ++i) {
+        js[i].handle = NULL;
+        memset(js[i].name, 0, sizeof(js[i].name));
+        memset(js[i].buttons, 0, sizeof(js[i].buttons));
+        memset(&js[i].directions, 0, sizeof(js[i].directions));
+    }
+    std::strncpy(js[0].name, "PSP controls", sizeof(js[0].name) - 1);
+    return true;
+#else
     SDL_JoystickEventState(SDL_ENABLE);
 
     int count = SDL_NumJoysticks();
@@ -91,11 +111,12 @@ bool Input::open(int flags)
         js[i].handle = SDL_JoystickOpen(i);
         const char* name = js[i].handle ? SDL_JoystickName(js[i].handle) : NULL;
         if (!name || !*name)
-            name = "PSP controls";
+            name = "Joystick";
         std::strncpy(js[i].name, name, sizeof(js[i].name) - 1);
         js[i].name[sizeof(js[i].name) - 1] = '\0';
     }
     return true;
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -178,6 +199,36 @@ void Input::update()
             }
         }
     }
+#ifdef BLIP_PSP
+    // Native PSP input keeps game controls working without SDL's joystick
+    // subsystem. SDL's PSP video/event backend remains responsible for video
+    // events; physical buttons are sampled here on the game thread.
+    SceCtrlData pad;
+    std::memset(&pad, 0, sizeof(pad));
+    if (sceCtrlReadBufferPositive(&pad, 1) > 0 && n_joy > 0) {
+        DIJOYSTATE& joy = js[0];
+        std::memset(joy.buttons, 0, sizeof(joy.buttons));
+        joy.buttons[0] = (pad.Buttons & PSP_CTRL_TRIANGLE) != 0;
+        joy.buttons[1] = (pad.Buttons & PSP_CTRL_CIRCLE) != 0;
+        joy.buttons[2] = (pad.Buttons & PSP_CTRL_CROSS) != 0;
+        joy.buttons[3] = (pad.Buttons & PSP_CTRL_SQUARE) != 0;
+        joy.buttons[4] = (pad.Buttons & PSP_CTRL_LTRIGGER) != 0;
+        joy.buttons[5] = (pad.Buttons & PSP_CTRL_RTRIGGER) != 0;
+        joy.buttons[6] = (pad.Buttons & PSP_CTRL_DOWN) != 0;
+        joy.buttons[7] = (pad.Buttons & PSP_CTRL_LEFT) != 0;
+        joy.buttons[8] = (pad.Buttons & PSP_CTRL_UP) != 0;
+        joy.buttons[9] = (pad.Buttons & PSP_CTRL_RIGHT) != 0;
+        joy.buttons[10] = (pad.Buttons & PSP_CTRL_SELECT) != 0;
+        joy.buttons[11] = (pad.Buttons & PSP_CTRL_START) != 0;
+        joy.buttons[12] = (pad.Buttons & PSP_CTRL_HOME) != 0;
+        joy.directions.left = ((pad.Buttons & PSP_CTRL_LEFT) != 0) || pad.Lx < 96;
+        joy.directions.right = ((pad.Buttons & PSP_CTRL_RIGHT) != 0) || pad.Lx > 160;
+        joy.directions.up = ((pad.Buttons & PSP_CTRL_UP) != 0) || pad.Ly < 96;
+        joy.directions.down = ((pad.Buttons & PSP_CTRL_DOWN) != 0) || pad.Ly > 160;
+        buffer[SDLK_RETURN] = joy.buttons[2] ? 1 : 0; // Cross = confirm
+        buffer[SDLK_ESCAPE] = joy.buttons[11] ? 1 : 0; // Start = menu/back
+    }
+#endif
 }
 
 //-----------------------------------------------------------------------------
