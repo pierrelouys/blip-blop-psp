@@ -494,8 +494,11 @@ static bool InitApp(int nCmdShow) {
 #undef main
 int main(int argc, char** argv) {
 #ifdef BLIP_PSP
-    // PSPSDK native debug console is the startup trace sink on PSP.
+    // Use PSPSDK's standard debug screen and its default unhandled-exception
+    // handler. A MIPS address exception must be shown rather than masquerading
+    // as an unexplained permanent black screen.
     pspDebugScreenInit();
+    pspDebugInstallErrorHandler(NULL);
 #endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
