@@ -114,18 +114,31 @@ signed char FSOUND_Init(int mixrate,
     debug << "fake_fmod: FSOUND_Init entered; mixrate=" << mixrate
           << ", channels=" << maxsoftwarechannels << "\n";
     debug << "fake_fmod: preparing optional codec flags\n";
+#if defined(BLIP_PSP) || defined(__PSP__)
+    // The PSP SDL2_mixer package reports MOD/MP3/OGG support (flags 0x1a)
+    // but does not provide FLAC (flag 0x01). Do not request FLAC on PSP:
+    // it is optional and the game does not need it to initialize audio.
+    const int requestedCodecs = MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
+#else
     const int requestedCodecs =
         MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
+#endif
     debug << "fake_fmod: about to call Mix_Init\n";
     const int initializedCodecs = Mix_Init(requestedCodecs);
     debug << "fake_fmod: Mix_Init returned flags=" << initializedCodecs << "\n";
     mixerInitialized = true;
     debug << "fake_fmod: mixerInitialized set\n";
+#if defined(BLIP_PSP) || defined(__PSP__)
+    // Avoid the PSP printf/Mix_GetError diagnostic path here. Missing optional
+    // decoders must never prevent the application from reaching Mix_OpenAudio.
     if ((initializedCodecs & requestedCodecs) != requestedCodecs) {
-        // Decoder support is optional in PSP builds; do not disable SFX merely
-        // because one music codec was omitted from the SDL2_mixer package.
+        debug << "fake_fmod: one or more requested optional codecs unavailable; continuing\n";
+    }
+#else
+    if ((initializedCodecs & requestedCodecs) != requestedCodecs) {
         printf("Mix_Init: optional codecs unavailable: %s\n", Mix_GetError());
     }
+#endif
 
     debug << "fake_fmod: about to call Mix_OpenAudio\n";
     if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
