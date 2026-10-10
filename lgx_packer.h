@@ -93,6 +93,7 @@ private:
 	int		rMask;	// Masques RGB
 	int		gMask;
 	int		bMask;
+	SDL_PixelFormat *tableFormat; // pixel format used to build tab_0/tab_1
 
 
 public:
