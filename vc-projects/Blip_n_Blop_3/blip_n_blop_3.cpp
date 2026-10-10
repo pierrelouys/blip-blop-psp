@@ -28,7 +28,6 @@
 
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
-#include <pspdebug.h>
 #include <pspkernel.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
@@ -503,10 +502,6 @@ static bool InitApp(int nCmdShow) {
 
 #undef main
 int main(int argc, char** argv) {
-#ifdef BLIP_PSP
-    // PSPSDK native debug console is the startup trace sink on PSP.
-    pspDebugScreenInit();
-#endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
