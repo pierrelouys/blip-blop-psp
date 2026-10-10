@@ -1,7 +1,6 @@
 #include "graphics.h"
 
 #include "errors.h"
-#include "psp_trace.h"
 
 extern SDL::Surface* backSurface;
 
@@ -31,13 +30,10 @@ void Graphics::Init() {
 #else
     const Uint32 wanted = SDL_INIT_EVERYTHING;
 #endif
-    BB3PspTrace("Graphics::Init: immediately before SDL_Init");
     if (SDL_Init(wanted) == -1) {
-        BB3PspTrace("Graphics::Init: SDL_Init failed");
         throw std::runtime_error(std::string("Can't initialize SDL: ") +
                                  SDL_GetError());
     }
-    BB3PspTrace("Graphics::Init: SDL_Init returned successfully");
 }
 
 void Graphics::ToggleFullscreen() {
@@ -50,7 +46,6 @@ void Graphics::ToggleFullscreen() {
 }
 
 void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
-    BB3PspTrace("Graphics::SetGfxMode entered");
     x_ = x;
     y_ = y;
     d_ = d;
@@ -79,28 +74,18 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
     }
     streamingTextureFailed_ = false;
     renderer_.reset();
-    BB3PspTrace("Graphics::SetGfxMode: immediately before SDL_CreateWindow");
     window_.reset(SDL_ErrWrap(SDL_CreateWindow(
         "Blip&Blop", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
         displayWidth, displayHeight, windowFlags)));
-    BB3PspTrace("Graphics::SetGfxMode: SDL_CreateWindow returned");
 
     // SDL's PSP renderer backend varies between SDK package revisions. Prefer
     // GE acceleration and vsync, but fall back rather than failing at startup.
-    BB3PspTrace("Graphics::SetGfxMode: immediately before accelerated renderer");
     SDL_Renderer* renderer = SDL_CreateRenderer(
         window_.get(), -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    if (renderer) BB3PspTrace("Graphics::SetGfxMode: accelerated-vsync renderer succeeded");
-    if (!renderer) {
-        BB3PspTrace("Graphics::SetGfxMode: trying accelerated renderer");
+    if (!renderer)
         renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_ACCELERATED);
-        if (renderer) BB3PspTrace("Graphics::SetGfxMode: accelerated renderer succeeded");
-    }
-    if (!renderer) {
-        BB3PspTrace("Graphics::SetGfxMode: trying software renderer");
+    if (!renderer)
         renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_SOFTWARE);
-        if (renderer) BB3PspTrace("Graphics::SetGfxMode: software renderer succeeded");
-    }
     if (!renderer) {
         debug << "Graphics::SetGfxMode: all SDL renderer backends failed: "
               << SDL_GetError() << "\n";
@@ -116,7 +101,6 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
               << "\n";
     }
     debug << "Graphics::SetGfxMode: renderer initialized\n";
-    BB3PspTrace("Graphics::SetGfxMode: renderer initialized");
 }
 
 SDL::Surface* Graphics::CreatePrimary() {

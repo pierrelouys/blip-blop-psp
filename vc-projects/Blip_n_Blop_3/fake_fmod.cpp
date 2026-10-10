@@ -1,6 +1,5 @@
 #include "fmod.h"
 #include "ben_debug.h"
-#include "psp_trace.h"
 
 #include <stdio.h>
 #include <SDL2/SDL_mixer.h>
@@ -112,16 +111,13 @@ signed char FSOUND_Init(int mixrate,
                         int maxsoftwarechannels,
                         unsigned int flags) {
     (void)flags;
-    BB3PspTrace("fake_fmod: FSOUND_Init entered");
     debug << "fake_fmod: FSOUND_Init entered; mixrate=" << mixrate
           << ", channels=" << maxsoftwarechannels << "\n";
     debug << "fake_fmod: preparing optional codec flags\n";
     const int requestedCodecs =
         MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
     debug << "fake_fmod: about to call Mix_Init\n";
-    BB3PspTrace("fake_fmod: immediately before Mix_Init");
     const int initializedCodecs = Mix_Init(requestedCodecs);
-    BB3PspTrace("fake_fmod: Mix_Init returned");
     debug << "fake_fmod: Mix_Init returned flags=" << initializedCodecs << "\n";
     mixerInitialized = true;
     debug << "fake_fmod: mixerInitialized set\n";
@@ -132,9 +128,7 @@ signed char FSOUND_Init(int mixrate,
     }
 
     debug << "fake_fmod: about to call Mix_OpenAudio\n";
-    BB3PspTrace("fake_fmod: immediately before Mix_OpenAudio");
     if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
-        BB3PspTrace("fake_fmod: Mix_OpenAudio returned failure");
         debug << "fake_fmod: Mix_OpenAudio failed\n";
         printf("Mix_OpenAudio: %s\n", Mix_GetError());
         Mix_Quit();
@@ -142,16 +136,12 @@ signed char FSOUND_Init(int mixrate,
         return 0;
     }
     debug << "fake_fmod: Mix_OpenAudio succeeded\n";
-    BB3PspTrace("fake_fmod: Mix_OpenAudio succeeded");
     audioDeviceOpen = true;
     debug << "fake_fmod: audioDeviceOpen set\n";
     debug << "fake_fmod: about to call Mix_AllocateChannels\n";
-    BB3PspTrace("fake_fmod: immediately before Mix_AllocateChannels");
     const int allocatedChannels = Mix_AllocateChannels(maxsoftwarechannels > 0 ? maxsoftwarechannels : 8);
-    BB3PspTrace("fake_fmod: Mix_AllocateChannels returned");
     debug << "fake_fmod: Mix_AllocateChannels returned " << allocatedChannels << "\n";
     debug << "fake_fmod: FSOUND_Init returning success\n";
-    BB3PspTrace("fake_fmod: FSOUND_Init returning success");
     return 1;
 }
 void FSOUND_Close() {

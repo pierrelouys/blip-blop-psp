@@ -22,7 +22,6 @@
 #include "music_bank.h"
 #include "picture.h"
 #include "picture_bank.h"
-#include "psp_trace.h"
 #include "scroll.h"
 #include "sound_bank_bb.h"
 #include "txt_data.h"
@@ -146,7 +145,6 @@ static void analyseCmdLine(char* cmd) {
 }
 
 static bool InitApp(int nCmdShow) {
-    BB3PspTrace("InitApp entered");
     struct {
         int height;
         int width;
@@ -162,26 +160,20 @@ static bool InitApp(int nCmdShow) {
     debug
         << "---------------------------------------------------------------\n";
     debug << "InitApp: beginning initialization\n";
-    BB3PspTrace("InitApp: beginning initialization");
 
     //------------------------------------------------------------------
     // SDL runtime first: SDL_mixer (the legacy FMOD shim) requires SDL's
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
-    BB3PspTrace("InitApp: immediately before DDInitDirectDraw");
     DDInitDirectDraw();
-    BB3PspTrace("InitApp: DDInitDirectDraw returned");
     debug << "InitApp: SDL video/runtime initialized\n";
-    BB3PspTrace("InitApp: SDL video/runtime initialized");
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
     debug << "InitApp: about to call FSOUND_Init\n";
-    BB3PspTrace("InitApp: directly before FSOUND_Init");
     const signed char fmodInitResult = FSOUND_Init(44100, CHANNEL_NUMBER, 0);
-    BB3PspTrace("InitApp: FSOUND_Init returned to InitApp");
     debug << "InitApp: FSOUND_Init returned " << static_cast<int>(fmodInitResult) << "\n";
     if (!fmodInitResult) {
         debug << "InitApp: FMOD initialization failed; calling Warning\n";
@@ -198,16 +190,13 @@ static bool InitApp(int nCmdShow) {
         debug << "InitApp: FSOUND_SetPriority returned\n";
     }
     debug << "InitApp: audio initialization step complete\n";
-    BB3PspTrace("InitApp: audio initialization step complete");
 
     //------------------------------------------------------------------
     //                      Charge la configuration
     //------------------------------------------------------------------
 
     debug << "InitApp: about to load configuration " << CONFIG_FILE << "\n";
-    BB3PspTrace("InitApp: before load_BB3_config");
     load_BB3_config(CONFIG_FILE);
-    BB3PspTrace("InitApp: after load_BB3_config");
     debug << "InitApp: configuration loaded; lang_type=" << lang_type << "\n";
 
     //------------------------------------------------------------------
@@ -216,7 +205,6 @@ static bool InitApp(int nCmdShow) {
 
     debug << "InitApp: about to initialize hi-scores\n";
     hi_scores.init();
-    BB3PspTrace("InitApp: hi_scores.init returned");
     debug << "InitApp: hi_scores.init returned\n";
 
     debug << "InitApp: about to load hi-scores file " << HISCORES_FILE << "\n";
@@ -234,13 +222,10 @@ static bool InitApp(int nCmdShow) {
     debug << "InitApp: about to select language data; lang_type=" << lang_type << "\n";
     if (lang_type == LANG_UK) {
         debug << "InitApp: loading data/uk.dat\n";
-        BB3PspTrace("InitApp: before loadTxtData data/uk.dat");
         if (!loadTxtData("data/uk.dat")) {
             Bug("Cannot open the file 'data/uk.dat'");
-            BB3PspTrace("InitApp: loadTxtData data/uk.dat failed");
             return false;
         }
-        BB3PspTrace("InitApp: loadTxtData data/uk.dat returned true");
     } else {
         debug << "InitApp: loading data/fr.dat\n";
         if (!loadTxtData("data/fr.dat")) {
@@ -254,7 +239,6 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     debug << "InitApp: about to initialize input\n";
-    BB3PspTrace("InitApp: immediately before in.open");
     if (!in.open()) {
         Bug("Cannot initialise DirectInput. Make sure DirectX 7 or better is "
             "installed.");
@@ -263,7 +247,6 @@ static bool InitApp(int nCmdShow) {
 
     debug << "DI Initialized\n";
     debug << "InitApp: input initialized\n";
-    BB3PspTrace("InitApp: input initialized");
 
     /*
             // -------- Mode Windows ----------
@@ -330,10 +313,8 @@ static bool InitApp(int nCmdShow) {
         DISP_CHANGE_SUCCESSFUL) { debug << "Cannot set 640x480x16 at " <<
         BEST_RATE << " Hz.\n"; winSet = false;*/
         debug << "Trying to create window\n";
-        BB3PspTrace("InitApp: before DDSetGfxMode");
         DDSetGfxMode(
             win_size.width, win_size.height, 16, fullscreen /* fullscreen */);
-        BB3PspTrace("InitApp: DDSetGfxMode returned");
         debug << "Window creation done\n";
         /*debug << "Using default 640x480x16 refresh rate.\n";
         vSyncOn = true;
@@ -365,9 +346,7 @@ static bool InitApp(int nCmdShow) {
 
     // Crée la surface primaire avec double buffer
     debug << "Creating primSurface\n";
-    BB3PspTrace("InitApp: before DDCreatePrimary");
     primSurface = DDCreatePrimary(backSurface);
-    BB3PspTrace("InitApp: DDCreatePrimary returned");
 
     if (primSurface == NULL || backSurface == NULL) {
         Bug("Cannot get a primary surface. Please reboot your PC and try to "
@@ -381,10 +360,8 @@ static bool InitApp(int nCmdShow) {
     //                      Surface système
     //------------------------------------------------------------------
     debug << "Creating systemSurface\n";
-    BB3PspTrace("InitApp: before DDCreateSurface systemSurface");
     systemSurface =
         DDCreateSurface(win_size.width, win_size.height, DDSURF_SYSTEM);
-    BB3PspTrace("InitApp: DDCreateSurface systemSurface returned");
 
     if (systemSurface == NULL) {
         Bug("Not enough memory. Blip'n Blop needs 32 Mo of free memory. Try to "
@@ -397,14 +374,12 @@ static bool InitApp(int nCmdShow) {
     //                      LGX paker
     //------------------------------------------------------------------
     debug << "Initializing LGXpaker\n";
-    BB3PspTrace("InitApp: before LGXpaker.init");
     if (!LGXpaker.init(primSurface)) {
         Bug("Cannot initialise LGX paker. Please get the latest drivers for "
             "your video card.");
         return false;
     }
     debug << "LGXpaker initialized\n";
-    BB3PspTrace("InitApp: LGXpaker initialized");
 
     //------------------------------------------------------------------
     //                      Scroll buffers
@@ -512,14 +487,11 @@ static bool InitApp(int nCmdShow) {
     debug << "Available video memory : " << (vid_mem2 >> 10) << " Ko\n";*/
 
     debug << "InitApp: initialization complete\n";
-    BB3PspTrace("InitApp: initialization complete");
     return true;  // C'est fini!
 }
 
 #undef main
 int main(int argc, char** argv) {
-    BB3PspTraceReset();
-    BB3PspTrace("main entered");
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -537,9 +509,7 @@ int main(int argc, char** argv) {
     //                      Initialise l'application
     //------------------------------------------------------------------
 
-    BB3PspTrace("main: immediately before InitApp");
     if (!InitApp(nCmdShow)) {
-        BB3PspTrace("main: InitApp returned false");
         return -1;
     }
 
@@ -547,7 +517,6 @@ int main(int argc, char** argv) {
     //                      Joue la partie
     //------------------------------------------------------------------
 
-    BB3PspTrace("main: InitApp returned true; before game.go");
     debug << "main: entering game.go()\n";
     game.go();
     debug << "main: game.go() returned\n";
