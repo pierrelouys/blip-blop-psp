@@ -1,20 +1,29 @@
 #pragma once
 
-#include <cstdio>
+#ifdef BLIP_PSP
+#include <pspiofilemgr.h>
 #include <cstring>
 
-// The regular BlipBlop.log stream stops at the last successful checkpoint.
-// Open/close this independent trace for each event so every checkpoint is
-// committed even if the process hangs or the C++ stream becomes unusable.
-inline void PSPTrace(const char* message) {
-#if defined(BLIP_PSP)
-    FILE* file = std::fopen("BlipBlop.trace", "a");
-    if (!file) return;
-    std::fputs(message, file);
-    std::fputc('\n', file);
-    std::fflush(file);
-    std::fclose(file);
-#else
-    (void)message;
-#endif
+// Use PSP kernel file I/O rather than the C++ log stream. Each record is
+// opened, appended, and closed, so the last trace survives a hang/crash.
+inline void BB3PspTrace(const char* message) {
+    const char* path = "BlipBlop_PSP_trace.log";
+    SceUID fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
+    if (fd < 0) return;
+    if (message) sceIoWrite(fd, message, std::strlen(message));
+    sceIoWrite(fd, "\r\n", 2);
+    sceIoClose(fd);
 }
+
+inline void BB3PspTraceReset() {
+    const char* path = "BlipBlop_PSP_trace.log";
+    SceUID fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (fd < 0) return;
+    const char* initial = "PSP native trace started\r\n";
+    sceIoWrite(fd, initial, std::strlen(initial));
+    sceIoClose(fd);
+}
+#else
+inline void BB3PspTrace(const char*) {}
+inline void BB3PspTraceReset() {}
+#endif
