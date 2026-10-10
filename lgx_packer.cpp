@@ -37,6 +37,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #include "ben_debug.h"
 #include "dd_gfx.h"
@@ -665,6 +666,23 @@ SDL::Surface * LGXpacker::loadLGX(const char * fic, int flags)
 
 	surf = loadLGX(ptr, flags);
         free(ptr);
+        if (surf) {
+            surf->MarkPrescaledAsset();
+#if BB_PRESCALED_ASSETS
+            std::string sidecarPath(fic);
+            sidecarPath += ".bbscale";
+            std::ifstream meta(sidecarPath.c_str(), std::ios::binary);
+            char magic[4] = {0, 0, 0, 0};
+            int width = 0, height = 0;
+            if (meta.good()) {
+                meta.read(magic, sizeof(magic));
+                meta.read(reinterpret_cast<char*>(&width), sizeof(int));
+                meta.read(reinterpret_cast<char*>(&height), sizeof(int));
+                if (meta && memcmp(magic, "BLG1", 4) == 0 && width > 0 && height > 0)
+                    surf->SetLogicalSize(width, height);
+            }
+#endif
+        }
 	return surf;
 
 }

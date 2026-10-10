@@ -31,7 +31,39 @@
 #include "lgx_packer.h"
 #include "ben_debug.h"
 #include "fonte.h"
+#include <utility>
+#include <vector>
 
+struct FntScaleInfo {
+    int lineHeight;
+    int spaceWidth;
+    std::vector<std::pair<int, int> > glyphSize;
+};
+
+static bool ReadFntScaleInfo(const char* fontPath, FntScaleInfo& info) {
+    if (!fontPath) return false;
+    std::string sidecarPath(fontPath);
+    sidecarPath += ".bbscale";
+    std::ifstream meta(sidecarPath.c_str(), std::ios::binary);
+    if (!meta.good()) return false;
+    char magic[4] = {0, 0, 0, 0};
+    meta.read(magic, sizeof(magic));
+    meta.read(reinterpret_cast<char*>(&info.lineHeight), sizeof(int));
+    meta.read(reinterpret_cast<char*>(&info.spaceWidth), sizeof(int));
+    if (!meta || memcmp(magic, "BFT1", 4) != 0 || info.lineHeight < 0 || info.spaceWidth < 0)
+        return false;
+    std::vector<std::pair<int, int> > sizes(256, std::make_pair(0, 0));
+    for (int glyph = 1; glyph < 256; ++glyph) {
+        int width = 0, height = 0;
+        meta.read(reinterpret_cast<char*>(&width), sizeof(int));
+        meta.read(reinterpret_cast<char*>(&height), sizeof(int));
+        if (!meta || width < 0 || height < 0 || ((width == 0) != (height == 0)))
+            return false;
+        sizes[(size_t)glyph] = std::make_pair(width, height);
+    }
+    info.glyphSize.swap(sizes);
+    return true;
+}
 
 //-----------------------------------------------------------------------------
 
@@ -47,7 +79,19 @@ bool Fonte::load(const char * fic, int flags)
 
         fh.read(reinterpret_cast<char*>(&h), sizeof(h));
         fh.read(reinterpret_cast<char*>(&spc), sizeof(spc));
-
+        FntScaleInfo scaleInfo;
+        const bool hasScaleInfo = ReadFntScaleInfo(fic, scaleInfo);
+        // Prefer exact original metrics from the sidecar; old scaled asset sets
+        // without sidecars fall back to the known uniform scale factor.
+        if (hasScaleInfo) {
+            h = scaleInfo.lineHeight;
+            spc = scaleInfo.spaceWidth;
+        } else {
+#if BB_PRESCALED_ASSETS
+            h = (int)(h / BB_PRESCALED_ASSET_SCALE + 0.5f);
+            spc = (int)(spc / BB_PRESCALED_ASSET_SCALE + 0.5f);
+#endif
+        }
 
         pictab_.resize(256);
         for (int i = 1; i < 256; i++) {
@@ -63,6 +107,12 @@ bool Fonte::load(const char * fic, int flags)
             fh.read(reinterpret_cast<char*>(ptr), taille);
 
             SDL::Surface* surf = LGXpaker.loadLGX(ptr, flags);
+            if (surf) {
+                surf->MarkPrescaledAsset();
+                if (hasScaleInfo && scaleInfo.glyphSize[(size_t)i].first > 0)
+                    surf->SetLogicalSize(scaleInfo.glyphSize[(size_t)i].first,
+                                         scaleInfo.glyphSize[(size_t)i].second);
+            }
 
             free(ptr);
 
@@ -280,7 +330,17 @@ bool Fonte::restoreAll()
 
         fh.read(reinterpret_cast<char*>(&h), sizeof(h));
         fh.read(reinterpret_cast<char*>(&spc), sizeof(spc));
-
+        FntScaleInfo scaleInfo;
+        const bool hasScaleInfo = ReadFntScaleInfo(filename_.c_str(), scaleInfo);
+        if (hasScaleInfo) {
+            h = scaleInfo.lineHeight;
+            spc = scaleInfo.spaceWidth;
+        } else {
+#if BB_PRESCALED_ASSETS
+            h = (int)(h / BB_PRESCALED_ASSET_SCALE + 0.5f);
+            spc = (int)(spc / BB_PRESCALED_ASSET_SCALE + 0.5f);
+#endif
+        }
 
 	for (int i = 1; i < 256; i++) {
 
@@ -295,12 +355,18 @@ bool Fonte::restoreAll()
                 fh.read(reinterpret_cast<char*>(ptr), taille);
 
 		surf = LGXpaker.loadLGX(ptr, flag_fic);
+		if (surf) {
+			surf->MarkPrescaledAsset();
+			if (hasScaleInfo && scaleInfo.glyphSize[(size_t)i].first > 0)
+				surf->SetLogicalSize(scaleInfo.glyphSize[(size_t)i].first,
+							 scaleInfo.glyphSize[(size_t)i].second);
+		}
 
 		free(ptr);
 
 		pictab_[i]->SetSurface(surf);
 		pictab_[i]->SetSpot(0, 0);
-		pictab_[i]->SetColorKey(RGB(250, 206, 152));
+		pictab_[i]->SetColorKey(RGB(246, 205, 148));
 	}
 
 	return true;
