@@ -24,21 +24,38 @@ Graphics::~Graphics() {
 void Graphics::Init() {
     PSPTrace("Graphics::Init: entered");
 #ifdef BLIP_PSP
-    // Restore the exact SDL subsystem combination that previously returned
-    // successfully on the user's PSP. The video-only experiment regressed
-    // startup, so keep the known-working initialization call and instrument it.
-    const Uint32 wanted = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER |
-                          SDL_INIT_EVENTS | SDL_INIT_JOYSTICK |
-                          SDL_INIT_GAMECONTROLLER;
-    PSPTrace("Graphics::Init: before SDL_Init(original combined flags)");
-    const int initResult = SDL_Init(wanted);
-    PSPTrace(initResult == -1
-                 ? "Graphics::Init: SDL_Init(original combined flags) returned error"
-                 : "Graphics::Init: SDL_Init(original combined flags) returned success");
-    if (initResult == -1) {
-        debug << "Graphics::Init: SDL_Init failed: " << SDL_GetError() << "\n";
-        throw std::runtime_error(std::string("Can't initialize SDL: ") +
+    // Initialize the PSP display first, using the minimal subsystem set from
+    // the PSPDEV SDL2 sample. The previous combined SDL_Init call included
+    // audio, timers, joystick, and game-controller support; a failure there
+    // was indistinguishable from a failure in the video backend itself.
+    PSPTrace("Graphics::Init: before SDL_Init(SDL_INIT_VIDEO only)");
+    if (SDL_Init(SDL_INIT_VIDEO) == -1) {
+        PSPTrace("Graphics::Init: SDL_INIT_VIDEO returned error");
+        debug << "Graphics::Init: SDL_INIT_VIDEO failed: " << SDL_GetError() << "\n";
+        throw std::runtime_error(std::string("Can't initialize SDL video: ") +
                                  SDL_GetError());
+    }
+    PSPTrace("Graphics::Init: SDL_INIT_VIDEO succeeded");
+
+    // Bring up non-video subsystems separately, to make the last trace entry
+    // identify a failing subsystem. SDL_mixer initializes SDL audio when
+    // Mix_OpenAudio is called later in FSOUND_Init, so don't initialize audio
+    // here as well.
+    PSPTrace("Graphics::Init: before SDL_InitSubSystem(TIMER)");
+    if (SDL_InitSubSystem(SDL_INIT_TIMER) == -1) {
+        PSPTrace("Graphics::Init: TIMER init returned error");
+        debug << "Graphics::Init: SDL_INIT_TIMER failed: " << SDL_GetError() << "\n";
+    } else {
+        PSPTrace("Graphics::Init: TIMER init succeeded");
+    }
+
+    // This port uses SDL_Joystick APIs; it does not call SDL_GameController APIs.
+    PSPTrace("Graphics::Init: before SDL_InitSubSystem(JOYSTICK)");
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) == -1) {
+        PSPTrace("Graphics::Init: JOYSTICK init returned error");
+        debug << "Graphics::Init: SDL_INIT_JOYSTICK failed: " << SDL_GetError() << "\n";
+    } else {
+        PSPTrace("Graphics::Init: JOYSTICK init succeeded");
     }
 #else
     if (SDL_Init(SDL_INIT_EVERYTHING) == -1) {
