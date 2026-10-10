@@ -72,10 +72,15 @@ void Graphics::Init() {
     // through the other subsystems and reach normal initialization.
     // This game uses SDL_GetTicks/SDL_Delay but contains no SDL_AddTimer call.
     debug << "Graphics::Init: intentionally skipping SDL_INIT_TIMER for this test\n";
+    // The last hardware run could open/close data/bb.scr after the other
+    // tested subsystems, but the probe immediately after JOYSTICK init did
+    // not return. Skip only the explicit JOYSTICK initialization here.
+    // Keep GAMECONTROLLER enabled, since its previous probe completed.
+    // input.cpp is instrumented separately below in case SDL initializes
+    // joystick support on demand later in Input::open().
     const SubsystemProbe subsystems[] = {
         {SDL_INIT_EVENTS, "EVENTS"},
         {SDL_INIT_AUDIO, "AUDIO"},
-        {SDL_INIT_JOYSTICK, "JOYSTICK"},
         {SDL_INIT_GAMECONTROLLER, "GAMECONTROLLER"},
     };
     for (const SubsystemProbe& subsystem : subsystems) {
