@@ -1,26 +1,26 @@
-# PSP startup: bb.scr / uk.dat targeted I/O fix
+# PSP startup: bb.scr / uk.dat diagnostic build
 
-## Confirmed failure boundary
-The last visible message in the latest hardware run was `HiScores::load: about to fopen(rb)`. That line is immediately followed by `fopen(file, "rb")`; the next message is not emitted. The first concrete suspect is therefore the PSP libc `fopen` call (or the filesystem path resolution it enters), not the score decryption, file reads, checksum, or `uk.dat` parser, none of which have been reached yet.
+## Current failure boundary
+The last confirmed message is `InitApp: about to load hi-scores file data/bb.scr`. The call immediately after it is `hi_scores.load(HISCORES_FILE)`. Therefore the first suspect is inside `HiScores::load`, not `uk.dat` and not audio. The prior experiment that skipped the high-score load and then stopped at `uk.dat` means there may be a second shared file-I/O/parser issue, or the apparent stopping point may be misleading; it does not prove `bb.scr` is the only fault.
 
-One important nuance: on PSP, `load_BB3_config()` is compiled to call `set_default_config(true)` and return. The message saying configuration was loaded does **not** establish that `fopen` works, because the PSP build deliberately bypasses configuration-file reads.
+## Candidate causes and tests included
+1. **`fopen()`/relative-path filesystem operation blocks** — log immediately before and after `fopen`.
+2. **Open succeeds but seek/metadata operation blocks or fails** — before/after markers around `fseek`, `ftell`, and `rewind`; file length is reported (expected legacy format: 244 bytes).
+3. **A read blocks or returns short data** — before/after each score/name read and checksum read, including exact byte counts. Short/truncated data is rejected instead of using uninitialized values.
+4. **`fclose()` blocks/fails** — before/after markers and result.
+5. **Decrypt arithmetic invokes undefined behavior** — the old code left-shifted a signed integer and cast `char*` to `int*`; replaced with `uint32_t` plus `memcpy` so the transform is defined and alignment/aliasing safe.
+6. **Checksum mismatch/corrupt or wrong-version `bb.scr`** — logs stored and calculated checksum, then returns failure so caller can use defaults.
+7. **`uk.dat` open/stream construction blocks or fails** — before/after markers around construction and reports `is_open`/`good`.
+8. **Text parser blocks on a particular delimiter/read** — every index and text `getline` has a before/after marker and reports lengths/eof/fail flags.
+9. **Malformed text index triggers exception or pathological allocation** — replaces `stoi` with checked `strtol`, rejects invalid/negative/out-of-range indices, and logs the offending entry rather than throwing or attempting a huge resize.
+10. **End-of-file / truncated final record handling** — parser reports each read state and total accepted entries; stream `bad()` is checked.
+11. **The apparent stop is only a logging/output issue** — messages are emitted through the existing PSPSDK debug-screen-backed `debug` stream; no second logger or new logging mechanism is introduced.
 
-## Changes in this build
+## How to interpret the next run
+- Last line `about to fopen`: investigate the PSP C runtime/filesystem open call.
+- `fopen succeeded` but no `fseek ... returned`: seek is the blocking operation; if seek returns and `ftell` does not, `ftell` is implicated.
+- A `about to read ...` line without its matching `... read=N` line identifies the exact `fread` call.
+- `decrypt complete` followed by checksum mismatch means the file was read but is invalid/incompatible; it is not a hang in file opening.
+- In `loadTxtData`, a `about to getline` without its matching return line identifies the stream operation; an `invalid index token` is a content-format problem rather than a hang.
 
-1. **`HiScores::load()` no longer calls `fopen()` on PSP.** It opens `data/bb.scr` using PSPSDK `sceIoOpen()`, then reads the legacy 244-byte data layout using `sceIoRead()`. Every open/read/close call has matching before/after traces. A missing file or a short/error read returns `false`, allowing the existing default-score fallback to run.
-2. **PSP score saving also uses `sceIoOpen()`/`sceIoWrite()`**, so the same libc stdio path will not be reintroduced when saving at exit. Partial writes are handled; in-memory scores are decrypted back even if a write fails.
-3. **The PSP `uk.dat` loader now uses the same native I/O path.** It reads text in bounded 4 KiB chunks (4 MiB maximum), logs each native read, closes the descriptor, then parses in memory. It handles CRLF and a UTF-8 BOM at the beginning of the file and uses checked index parsing. This also addresses the known next startup boundary if high-score loading is skipped or succeeds.
-4. Desktop builds retain their original C stdio / `ifstream` code paths.
-5. No new logging system was added; all diagnostics still go through the current `debug` stream backed by PSPSDK's debug screen on PSP.
-
-The native I/O call pattern follows the official PSPSDK API and its file-I/O sample, which use `sceIoOpen`, `sceIoRead`, and `sceIoClose` (API header and sample: https://github.com/pspdev/pspsdk/blob/master/src/user/pspiofilemgr.h and https://github.com/pspdev/pspsdk/blob/master/src/samples/kernel/fileio/main.c).
-
-## Interpreting the next run
-
-- If the log stops at `about to sceIoOpen`, the native PSP open/path resolution itself is where execution stops.
-- If `sceIoOpen returned fd=<negative>`, open returned an error instead of hanging; its code is logged and startup proceeds using default scores.
-- If open succeeds but a `before sceIoRead` has no matching return, the specific native read call is blocked.
-- If score loading reaches its checksum and then the log moves to `loadTxtData`, compare its open/read traces. This separates score-file I/O from text-file I/O.
-- If both native file loads finish, subsequent logs should show the next initialization stage; that would confirm progress past the current block, though full gameplay still needs hardware verification.
-
-This is a targeted source change, not a claim that the EBOOT has been compiled or proven fixed on hardware.
+These are diagnostic source changes; the archive has not been compiled or tested on PSP hardware in this environment.
