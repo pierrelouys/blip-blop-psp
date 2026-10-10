@@ -3,9 +3,6 @@
 
 #include "errors.h"
 #include <stdio.h>
-#include <fstream>
-#include <string>
-#include <cstring>
 
 #if defined(__PSP__)
 #include <pspkernel.h>
@@ -98,29 +95,16 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     int depth;
 
 #if defined(__PSP__)
-    // Keep the primary/back buffers in 32-bit format for SDL_Renderer
-    // presentation. Decoded/off-screen surfaces can use RGB565 to save RAM.
-    // The primary/back buffers are the surfaces created with flags == 0.
-    if (flags == 0) {
-        depth = 32;
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-        rmask = 0xff000000;
-        gmask = 0x00ff0000;
-        bmask = 0x0000ff00;
-        amask = 0x000000ff;
-#else
-        rmask = 0x000000ff;
-        gmask = 0x0000ff00;
-        bmask = 0x00ff0000;
-        amask = 0xff000000;
-#endif
-    } else {
-        depth = 16;
-        rmask = 0xF800;
-        gmask = 0x07E0;
-        bmask = 0x001F;
-        amask = 0;
-    }
+    // Use RGB565 for every PSP surface, including the 640x480 game buffers.
+    // The PSP GE natively supports this format; it halves framebuffer RAM and
+    // makes the streaming textures uploaded by Flip() 16-bit as well.
+    // Pixel fills in the legacy game already use native 16-bit values (0 and
+    // 0xffff are black and white), and SDL handles indexed/16-bit blits.
+    depth = 16;
+    rmask = 0xF800;
+    gmask = 0x07E0;
+    bmask = 0x001F;
+    amask = 0;
 #else
     depth = 32;
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN
@@ -196,27 +180,7 @@ SDL::Surface* Graphics::LoadBMP(char* file, int flags) {
         std::cout << SDL_GetError() << std::endl;
         return 0;
     }
-    SDL::Surface* loaded = new SDL::Surface(bmp);
-    if (loaded) {
-        loaded->MarkPrescaledAsset();
-#if BB_PRESCALED_ASSETS
-        // Raster assets have an optional exact-size sidecar, generated alongside
-        // the resized file. Without one, Surface falls back to inverse scaling.
-        std::string sidecarPath(file ? file : "");
-        sidecarPath += ".bbscale";
-        std::ifstream meta(sidecarPath.c_str(), std::ios::binary);
-        char magic[4] = {0, 0, 0, 0};
-        int width = 0, height = 0;
-        if (meta.good()) {
-            meta.read(magic, sizeof(magic));
-            meta.read(reinterpret_cast<char*>(&width), sizeof(int));
-            meta.read(reinterpret_cast<char*>(&height), sizeof(int));
-            if (meta && std::memcmp(magic, "BIM1", 4) == 0 && width > 0 && height > 0)
-                loaded->SetLogicalSize(width, height);
-        }
-#endif
-    }
-    return loaded;
+    return new SDL::Surface(bmp);
 }
 
 bool Graphics::SetColorKey(SDL::Surface* surf, Pixel rgb) {

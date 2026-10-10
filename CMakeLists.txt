@@ -5,25 +5,12 @@ project(BlipBlopPSP LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# The matching PSP asset set is pre-scaled to fit the 480x272 display.
-# Keep the decoded source art small in RAM, but map image sizes/hotspots and
-# bitmap-font metrics back to the game's original logical coordinate system.
-option(BB_PRESCALED_ASSETS "Use assets produced by scale_blipblop_assets.py" ON)
-set(BB_PRESCALED_ASSET_SCALE "0.5625" CACHE STRING "Scale used when pre-scaling the game assets")
-
 # This is the SDL2-based Blip'n Blop 3 game port. The original data/ directory
 # is intentionally not bundled; place the user's game assets beside EBOOT.PBP.
 file(GLOB GAME_SRC CONFIGURE_DEPENDS "*.cpp")
 file(GLOB MENU_SRC CONFIGURE_DEPENDS "menus/*.cpp")
 add_executable(blipblop ${GAME_SRC} ${MENU_SRC})
 target_include_directories(blipblop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/menus")
-if(BB_PRESCALED_ASSETS)
-    target_compile_definitions(blipblop PRIVATE
-        BB_PRESCALED_ASSETS=1
-        BB_PRESCALED_ASSET_SCALE=${BB_PRESCALED_ASSET_SCALE})
-else()
-    target_compile_definitions(blipblop PRIVATE BB_PRESCALED_ASSETS=0)
-endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_search_module(SDL2 REQUIRED sdl2)
