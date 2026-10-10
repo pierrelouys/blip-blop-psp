@@ -2627,12 +2627,20 @@ void Game::showHighScores() {
 //-----------------------------------------------------------------------------
 
 void Game::go() {
+    fprintf(stderr, "[BB-DIAG] Game::go: entered\n");
+    fflush(stderr);
+    fprintf(stderr, "[BB-DIAG] Game::go: constructing TitleScreen\n");
+    fflush(stderr);
     TitleScreen menu;
+    fprintf(stderr, "[BB-DIAG] Game::go: TitleScreen constructed\n");
+    fflush(stderr);
     int r;
     static int zob = 0;
 
     // Clear l'écran en noir + LOADING
     //
+    fprintf(stderr, "[BB-DIAG] Game::go: clear/loading screen begin\n");
+    fflush(stderr);
     {
         DDBLTFX ddfx;
 
@@ -2643,14 +2651,34 @@ void Game::go() {
         backSurface->Blt(NULL, NULL, NULL, DDBLT_COLORFILL | DDBLT_WAIT, &ddfx);
         fnt_cool.printC(backSurface, 320, 240, "PLEASE WAIT");
     }
+    fprintf(stderr, "[BB-DIAG] Game::go: clear/loading screen end\n");
+    fflush(stderr);
 
     CINEPlayer cine;
+    fprintf(stderr, "[BB-DIAG] Game::go: intro player constructed\n");
+    fflush(stderr);
 
+    fprintf(stderr, "[BB-DIAG] Game::go: intro gfx load begin\n");
+    fflush(stderr);
     cine.loadPBK("data/intro.gfx");
+    fprintf(stderr, "[BB-DIAG] Game::go: intro gfx load end\n");
+    fflush(stderr);
+    fprintf(stderr, "[BB-DIAG] Game::go: intro music play begin\n");
+    fflush(stderr);
     mbk_interl.play(0);
+    fprintf(stderr, "[BB-DIAG] Game::go: intro music play end\n");
+    fflush(stderr);
+    fprintf(stderr, "[BB-DIAG] Game::go: intro cinematic begin\n");
+    fflush(stderr);
     cine.playScene("data/intro.cin", primSurface, backSurface);
+    fprintf(stderr, "[BB-DIAG] Game::go: intro cinematic end\n");
+    fflush(stderr);
 
+    fprintf(stderr, "[BB-DIAG] Game::go: menu.start begin\n");
+    fflush(stderr);
     menu.start();
+    fprintf(stderr, "[BB-DIAG] Game::go: menu.start end\n");
+    fflush(stderr);
     in.waitClean();
 
     Chrono diff_start;
