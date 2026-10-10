@@ -16,9 +16,6 @@
 ******************************************************************/
 
 #include <stdio.h>
-#ifdef BLIP_PSP
-#include <pspiofilemgr.h>
-#endif
 #include "dd_gfx.h"
 #include "ben_debug.h"
 #include "config.h"
@@ -49,17 +46,9 @@ bool fullscreen = false; // THIS IS UGLY AS FUCK. WAY TOO MANY GLOBALS
 void load_BB3_config(const char * cfg_file)
 {
 #ifdef BLIP_PSP
-	// Open the file explicitly to verify real PSP filesystem access. We do not
-	// apply the PC's keyboard aliases on PSP; handheld control defaults remain.
-	const SceUID cfgFd = sceIoOpen(cfg_file, PSP_O_RDONLY, 0777);
-	debug << "PSP config: sceIoOpen('" << cfg_file << "') returned " << cfgFd << "\n";
-	if (cfgFd >= 0) {
-		const int closeResult = sceIoClose(cfgFd);
-		debug << "PSP config: sceIoClose returned " << closeResult
-		      << "; PSP control defaults retained\n";
-	} else {
-		debug << "PSP config: file could not be opened; PSP control defaults retained\n";
-	}
+	// PC key codes saved in bb.cfg do not map to the PSP controls. Always use
+	// the handheld defaults; saving a PSP config remains supported.
+	(void)cfg_file;
 	set_default_config(true);
 	return;
 #else
