@@ -8,6 +8,7 @@
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #include "ben_debug.h"
 #include "ben_divers.h"
@@ -29,8 +30,32 @@
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
 #include <pspdebug.h>
+#include <pspiofilemgr.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
+#endif
+
+#ifdef BLIP_PSP
+// PSPSDK sample programs expose the boot path through argv[0]. Set the CWD to
+// the EBOOT.PBP directory so every legacy relative "data/..." path resolves
+// next to the homebrew executable instead of depending on the launcher's CWD.
+static void SetPSPWorkingDirectoryFromBootPath(int argc, char** argv) {
+    if (argc <= 0 || argv == nullptr || argv[0] == nullptr || argv[0][0] == '\0') {
+        debug << "PSP paths: argv[0] is unavailable; keeping launcher's working directory\n";
+        return;
+    }
+    const char* bootPath = argv[0];
+    const char* slash = strrchr(bootPath, '/');
+    debug << "PSP paths: argv[0]='" << bootPath << "'\n";
+    if (slash == nullptr) {
+        debug << "PSP paths: argv[0] has no directory component; keeping current directory\n";
+        return;
+    }
+    std::string appDir(bootPath, static_cast<std::size_t>(slash - bootPath));
+    if (appDir.empty()) appDir = "/";
+    const int chdirResult = sceIoChdir(appDir.c_str());
+    debug << "PSP paths: sceIoChdir('" << appDir << "') returned " << chdirResult << "\n";
+}
 #endif
 
 Game game;
@@ -167,6 +192,9 @@ static bool InitApp(int nCmdShow) {
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
     DDInitDirectDraw();
+#ifdef BLIP_PSP
+    pspDebugScreenPrintf("DDInitDirectDraw returned\n");
+#endif
     debug << "InitApp: SDL video/runtime initialized\n";
 
     //------------------------------------------------------------------
@@ -494,8 +522,10 @@ static bool InitApp(int nCmdShow) {
 #undef main
 int main(int argc, char** argv) {
 #ifdef BLIP_PSP
-    // PSPSDK native debug console is the startup trace sink on PSP.
+    // Initialize known PSPSDK debug-screen output before any startup logging.
     pspDebugScreenInit();
+    pspDebugScreenPrintf("Blip & Blop PSP startup\n");
+    SetPSPWorkingDirectoryFromBootPath(argc, argv);
 #endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
