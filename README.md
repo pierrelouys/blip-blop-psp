@@ -23,12 +23,20 @@ intentionally not included in this port ZIP.
 
 ## Build with PSPSDK
 
-Use a PSPDEV/PSPSDK environment with SDL2 and (optionally) SDL2_mixer built for
-the PSP. The included GitHub Actions workflow uses the `pspdev/pspdev` image.
+Use a PSPDEV/PSPSDK environment with the PSP SDL2 and SDL2_mixer packages installed.
+The official PSPDEV CMake toolchain in current images is `pspdev.cmake` (not
+`psp.cmake`). Install the PSP SDL dependencies first:
+
+```sh
+psp-pacman -Sy --noconfirm sdl2 sdl2-mixer
+```
+
+The included GitHub Actions workflow performs this dependency installation
+automatically before configuring the project.
 
 ```sh
 cmake -S . -B build \
-  -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/psp.cmake" \
+  -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" \
   -DPSP=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
 ```
