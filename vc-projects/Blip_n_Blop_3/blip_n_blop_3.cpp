@@ -28,6 +28,7 @@
 
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
+#include <pspdebug.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
 #endif
@@ -145,6 +146,11 @@ static void analyseCmdLine(char* cmd) {
 }
 
 static bool InitApp(int nCmdShow) {
+#ifdef BLIP_PSP
+    // Initialize PSPSDK's debug screen before SDL takes ownership of video.
+    pspDebugScreenInit();
+    pspDebugScreenPrintf("Blip & Blop PSP startup\nEntering SDL init\n");
+#endif
     struct {
         int height;
         int width;
@@ -166,12 +172,26 @@ static bool InitApp(int nCmdShow) {
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
     DDInitDirectDraw();
+#ifdef BLIP_PSP
+    // Continue writing to PSPSDK's debug screen without reinitializing video.
+    pspDebugScreenPrintf("SDL init returned\n");
+#endif
     debug << "InitApp: SDL video/runtime initialized\n";
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
+#ifdef BLIP_PSP
+    // Isolation workaround: do not enter SDL_mixer during startup on PSP.
+    // The log stops at the SDL/audio boundary, before the FSOUND_Init call
+    // site is recorded. Continue silently to determine whether mixer startup
+    // is the blocker; sound-bank/music code already respects these flags.
+    debug << "InitApp: PSP test workaround: bypassing SDL_mixer initialization\n";
+    sound_on = false;
+    music_on = false;
+    pspDebugScreenPrintf("SDL_mixer startup bypassed; silent mode\n");
+#else
     debug << "InitApp: about to call FSOUND_Init\n";
     const signed char fmodInitResult = FSOUND_Init(44100, CHANNEL_NUMBER, 0);
     debug << "InitApp: FSOUND_Init returned " << static_cast<int>(fmodInitResult) << "\n";
@@ -189,6 +209,7 @@ static bool InitApp(int nCmdShow) {
         FSOUND_SetPriority(0, 255);
         debug << "InitApp: FSOUND_SetPriority returned\n";
     }
+#endif
     debug << "InitApp: audio initialization step complete\n";
 
     //------------------------------------------------------------------
