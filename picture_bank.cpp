@@ -27,6 +27,8 @@
 #include <limits>
 #include <cstdlib>
 #include <cstdarg>
+#include <vector>
+#include <string>
 #include "ben_debug.h"
 #include "dd_gfx.h"
 #include "lgx_packer.h"
@@ -59,6 +61,42 @@ std::size_t PictureBank::clear() {
     return oldCount;
 }
 
+struct GfxScaleInfo {
+    int width;
+    int height;
+    int xspot;
+    int yspot;
+};
+
+// Optional sidecar written by scale_blipblop_assets.py. It avoids guessing
+// original dimensions after rounding tiny sprites down to very few pixels.
+static bool ReadGfxScaleInfo(const char* gfxPath, int expectedCount,
+                             std::vector<GfxScaleInfo>& records) {
+    if (!gfxPath || expectedCount < 0) return false;
+    std::string sidecarPath(gfxPath);
+    sidecarPath += ".bbscale";
+    std::ifstream meta(sidecarPath.c_str(), std::ios::binary);
+    if (!meta.good()) return false;
+
+    char magic[4] = {0, 0, 0, 0};
+    int count = -1;
+    meta.read(magic, sizeof(magic));
+    meta.read(reinterpret_cast<char*>(&count), sizeof(count));
+    if (!meta || memcmp(magic, "BGS1", 4) != 0 || count != expectedCount)
+        return false;
+
+    std::vector<GfxScaleInfo> loaded(static_cast<size_t>(count));
+    for (int i = 0; i < count; ++i) {
+        meta.read(reinterpret_cast<char*>(&loaded[i].width), sizeof(int));
+        meta.read(reinterpret_cast<char*>(&loaded[i].height), sizeof(int));
+        meta.read(reinterpret_cast<char*>(&loaded[i].xspot), sizeof(int));
+        meta.read(reinterpret_cast<char*>(&loaded[i].yspot), sizeof(int));
+        if (!meta || loaded[i].width <= 0 || loaded[i].height <= 0) return false;
+    }
+    records.swap(loaded);
+    return true;
+}
+
 static bool ValidateLGXBlob(const void* blob, size_t size,
                             unsigned long long* decodedBytes) {
     if (!blob || size < sizeof(LGX_HEADER)) {
@@ -71,8 +109,7 @@ static bool ValidateLGXBlob(const void* blob, size_t size,
         GfxDiag("LGX invalid magic %.3s size=%lu", h->id, (unsigned long)size);
         return false;
     }
-    if ((h->version != 0 && h->version != 1 && h->version != 2) ||
-        (h->version == 2 ? h->depth != 8 : h->depth != 16) ||
+    if ((h->version != 0 && h->version != 1) || h->depth != 16 ||
         h->xsize == 0 || h->ysize == 0) {
         GfxDiag("LGX invalid header version=%u width=%u height=%u depth=%u",
                 (unsigned int)(unsigned char)h->version,
@@ -93,28 +130,6 @@ static bool ValidateLGXBlob(const void* blob, size_t size,
     *decodedBytes = (unsigned long long)pixels * 4ULL;
 #endif
     const size_t payloadBytes = size - sizeof(LGX_HEADER);
-
-    if (h->version == 2) {
-        // Compact indexed LGX v2: uint16 palette count, RGB565 palette entries,
-        // then one byte per pixel. The runtime surface stays 8-bit indexed.
-        if (payloadBytes < sizeof(uint16_t)) {
-            GfxDiag("LGX v2 missing palette count");
-            return false;
-        }
-        uint16_t paletteCount = 0;
-        memcpy(&paletteCount, static_cast<const unsigned char*>(blob) + sizeof(LGX_HEADER), sizeof(paletteCount));
-        const uint64_t paletteBytes = (uint64_t)paletteCount * sizeof(uint16_t);
-        if (paletteCount < 2 || paletteCount > 256 ||
-            payloadBytes < sizeof(uint16_t) + paletteBytes ||
-            pixels != payloadBytes - sizeof(uint16_t) - paletteBytes) {
-            GfxDiag("LGX v2 invalid palette=%u payload=%lu pixels=%llu",
-                    (unsigned int)paletteCount, (unsigned long)payloadBytes,
-                    (unsigned long long)pixels);
-            return false;
-        }
-        *decodedBytes = (unsigned long long)pixels;
-        return true;
-    }
 
     if (h->version == 0) {
         if (pixels > payloadBytes / sizeof(unsigned short)) {
@@ -200,6 +215,10 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     // the new one instead of temporarily keeping both on the PSP heap.
     clear();
     tab_.resize((size_t)nb_pic);
+    std::vector<GfxScaleInfo> scaleInfo;
+    const bool hasScaleInfo = ReadGfxScaleInfo(file, nb_pic, scaleInfo);
+    GfxDiag("scale metadata %s path='%s' images=%d\n",
+            hasScaleInfo ? "loaded" : "not found/invalid", file, nb_pic);
 
     unsigned long long decodedBytesTotal = 0;
     for (int i = 0; i < nb_pic; i++) {
@@ -253,7 +272,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         }
         GfxDiag("image[%d] decode begin estimatedSurfaceBytes=%llu bankBytesBefore=%llu",
                 i, imageDecodedBytes, decodedBytesTotal);
-        surf = LGXpaker.loadLGX(ptr, flag, &version, (size_t)size);
+        surf = LGXpaker.loadLGX(ptr, flag, &version);
         free(ptr);
 
         GfxDiag("image[%d] decode end surface=%p version=%d", i,
@@ -265,13 +284,24 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
             return false;
         }
 
+        surf->MarkPrescaledAsset();
+        if (hasScaleInfo)
+            surf->SetLogicalSize(scaleInfo[(size_t)i].width, scaleInfo[(size_t)i].height);
+        const int logicalXSpot = hasScaleInfo ? scaleInfo[(size_t)i].xspot
+                                             : surf->AssetCoordinateToLogical(xspot);
+        const int logicalYSpot = hasScaleInfo ? scaleInfo[(size_t)i].yspot
+                                             : surf->AssetCoordinateToLogical(yspot);
         tab_[i] = std::make_unique<Picture>();
-        tab_[i]->SetSpot(xspot, yspot);
         tab_[i]->SetSurface(surf);
+        // Restore original coordinates while retaining the small decoded art.
+        tab_[i]->SetSpot(logicalXSpot, logicalYSpot);
+        GfxDiag("image[%d] presentation actual=%dx%d logical=%dx%d hotspot=(%d,%d)\n",
+                i, surf->Get()->w, surf->Get()->h, surf->LogicalWidth(),
+                surf->LogicalHeight(), logicalXSpot, logicalYSpot);
 
         if (trans) {
             GfxDiag("image[%d] color key begin", i);
-            if (version != 0) {
+            if (version == 1) {
                 tab_[i]->SetColorKey(RGB(246, 205, 148));
             } else {
                 tab_[i]->SetColorKey(RGB(246, 210, 148));
@@ -312,6 +342,8 @@ bool PictureBank::restoreAll() {
 
     int nb_pic;
     fic.read(reinterpret_cast<char*>(&nb_pic), sizeof(nb_pic));
+    std::vector<GfxScaleInfo> scaleInfo;
+    const bool hasScaleInfo = ReadGfxScaleInfo(filename_.c_str(), nb_pic, scaleInfo);
 
     for (int i = 0; i < nb_pic; i++) {
         // Libère l'ancienne surface
@@ -334,7 +366,12 @@ bool PictureBank::restoreAll() {
         }
 
         fic.read(reinterpret_cast<char*>(ptr), taille);
-        surf = LGXpaker.loadLGX(ptr, flag_fic, &version, (size_t)taille);
+        surf = LGXpaker.loadLGX(ptr, flag_fic, &version);
+        if (surf) {
+            surf->MarkPrescaledAsset();
+            if (hasScaleInfo && (size_t)i < scaleInfo.size())
+                surf->SetLogicalSize(scaleInfo[(size_t)i].width, scaleInfo[(size_t)i].height);
+        }
 
         free(ptr);
 
@@ -343,16 +380,20 @@ bool PictureBank::restoreAll() {
             return false;
         }
 
-        tab_[i]->SetSpot(xspot, yspot);
         tab_[i]->SetSurface(surf);
+        if (hasScaleInfo && (size_t)i < scaleInfo.size()) {
+            tab_[i]->SetSpot(scaleInfo[(size_t)i].xspot, scaleInfo[(size_t)i].yspot);
+        } else {
+            tab_[i]->SetSpot(surf->AssetCoordinateToLogical(xspot),
+                             surf->AssetCoordinateToLogical(yspot));
+        }
 
         if (trans_fic) {
-            if (version == 2)
+            // Match loadGFX() so restored surfaces retain the same transparency key.
+            if (version == 1)
                 tab_[i]->SetColorKey(RGB(246, 205, 148));
-            else if (version == 1)
-                tab_[i]->SetColorKey(RGB(250, 206, 152));
             else
-                tab_[i]->SetColorKey(RGB(250, 214, 152));
+                tab_[i]->SetColorKey(RGB(246, 210, 148));
         }
     }
 

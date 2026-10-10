@@ -37,7 +37,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
-#include <stdint.h>
+#include <string>
 
 #include "ben_debug.h"
 #include "dd_gfx.h"
@@ -482,7 +482,7 @@ int LGXpacker::createLGX_1(HDC hdc, int xs, int ys, void * & ptr)
 //							   mémoire précisé
 //-----------------------------------------------------------------------------
 
-SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version, size_t blobSize)
+SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 {
     BB_DiagPrintf( "[BB-DIAG] lgx: decoder entry ptr=%p flags=%d tables=%p/%p\n", ptr, flags, (void*)tab_0, (void*)tab_1);
     fflush(stderr);
@@ -511,70 +511,6 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version, size_t b
 	int		ys = lh->ysize;
     BB_DiagPrintf( "[BB-DIAG] lgx: header version=%u dims=%dx%d depth=%u\n", (unsigned int)(unsigned char)lh->version, xs, ys, (unsigned int)lh->depth);
     fflush(stderr);
-
-    // Indexed LGX v2 is designed for memory-constrained PSP builds. It stores
-    // a small RGB565 palette followed by one byte per pixel, and is decoded to
-    // an SDL 8-bit indexed surface (rather than expanding every pixel to 16bpp).
-    if ((unsigned char)lh->version == 2) {
-        if (lh->depth != 8 || xs <= 0 || ys <= 0) return NULL;
-        const size_t pixelCount = (size_t)xs * (size_t)ys;
-        const unsigned char* payload = (const unsigned char*)ptr + sizeof(LGX_HEADER);
-        if (blobSize != 0 && blobSize < sizeof(LGX_HEADER) + sizeof(uint16_t)) return NULL;
-        uint16_t paletteCount = 0;
-        memcpy(&paletteCount, payload, sizeof(paletteCount));
-        if (paletteCount < 2 || paletteCount > 256) return NULL;
-        const size_t paletteBytes = (size_t)paletteCount * sizeof(uint16_t);
-        if (pixelCount > (size_t)-1 - sizeof(uint16_t) - paletteBytes) return NULL;
-        const size_t requiredSize = sizeof(LGX_HEADER) + sizeof(uint16_t) + paletteBytes + pixelCount;
-        if (blobSize != 0 && blobSize != requiredSize) return NULL;
-        const unsigned char* paletteData = payload + sizeof(uint16_t);
-        const unsigned char* indexData = paletteData + paletteBytes;
-        SDL_Color colors[256];
-        const uint16_t* rgb565 = (const uint16_t*)paletteData;
-        for (unsigned int i = 0; i < paletteCount; ++i) {
-            const uint16_t c = rgb565[i];
-            const unsigned int r5 = (c >> 11) & 31;
-            const unsigned int g6 = (c >> 5) & 63;
-            const unsigned int b5 = c & 31;
-            colors[i].r = (Uint8)((r5 * 255 + 15) / 31);
-            colors[i].g = (Uint8)((g6 * 255 + 31) / 63);
-            colors[i].b = (Uint8)((b5 * 255 + 15) / 31);
-            colors[i].a = 255;
-        }
-        for (unsigned int i = paletteCount; i < 256; ++i) {
-            colors[i] = colors[0];
-        }
-        SDL_Surface* raw = SDL_CreateRGBSurface(0, xs, ys, 8, 0, 0, 0, 0);
-        if (!raw || !raw->format || !raw->format->palette) {
-            if (raw) SDL_FreeSurface(raw);
-            BB_DiagPrintf("[BB-DIAG] lgx: indexed surface allocation failed %dx%d: %s\n", xs, ys, SDL_GetError());
-            fflush(stderr);
-            return NULL;
-        }
-        if (SDL_SetPaletteColors(raw->format->palette, colors, 0, 256) != 0) {
-            SDL_FreeSurface(raw);
-            BB_DiagPrintf("[BB-DIAG] lgx: setting indexed palette failed: %s\n", SDL_GetError());
-            fflush(stderr);
-            return NULL;
-        }
-        if (SDL_LockSurface(raw) != 0) {
-            SDL_FreeSurface(raw);
-            return NULL;
-        }
-        for (int y = 0; y < ys; ++y) {
-            memcpy((unsigned char*)raw->pixels + (size_t)y * (size_t)raw->pitch,
-                   indexData + (size_t)y * (size_t)xs, (size_t)xs);
-        }
-        SDL_UnlockSurface(raw);
-        SDL::Surface* indexed = NULL;
-        try { indexed = new SDL::Surface(raw); }
-        catch (...) { SDL_FreeSurface(raw); return NULL; }
-        if (version != NULL) *version = 2;
-        BB_DiagPrintf("[BB-DIAG] lgx: indexed v2 loaded dims=%dx%d palette=%u bytes=%lu\n",
-                      xs, ys, (unsigned int)paletteCount, (unsigned long)pixelCount);
-        fflush(stderr);
-        return indexed;
-    }
 
 	// On crée la surface correspondante
 
@@ -628,8 +564,8 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version, size_t b
 		unsigned char *dst = dstPixels + (index / (size_t)xs) * dstPitch +
 		                     (index % (size_t)xs) * (size_t)bytesPerPixel;
 		if (bytesPerPixel == 2) {
-			// Lookup tables use the primary surface pixel format; PSP surfaces use
-			// RGB565 while host surfaces may use 32-bit RGBA.
+			// Lookup tables use the primary surface pixel format. PSP primary
+			// buffers remain 32-bit, while compressed LGX assets can be RGB565.
 			Uint8 r = 0, g = 0, b = 0;
 			SDL_GetRGB((Uint32)colour, tableFormat, &r, &g, &b);
 			const Uint16 pixel = (Uint16)SDL_MapRGB(surf->Get()->format, r, g, b);
@@ -728,8 +664,25 @@ SDL::Surface * LGXpacker::loadLGX(const char * fic, int flags)
             return NULL;
         }
 
-	surf = loadLGX(ptr, flags, NULL, (size_t)size);
+	surf = loadLGX(ptr, flags);
         free(ptr);
+        if (surf) {
+            surf->MarkPrescaledAsset();
+#if BB_PRESCALED_ASSETS
+            std::string sidecarPath(fic);
+            sidecarPath += ".bbscale";
+            std::ifstream meta(sidecarPath.c_str(), std::ios::binary);
+            char magic[4] = {0, 0, 0, 0};
+            int width = 0, height = 0;
+            if (meta.good()) {
+                meta.read(magic, sizeof(magic));
+                meta.read(reinterpret_cast<char*>(&width), sizeof(int));
+                meta.read(reinterpret_cast<char*>(&height), sizeof(int));
+                if (meta && memcmp(magic, "BLG1", 4) == 0 && width > 0 && height > 0)
+                    surf->SetLogicalSize(width, height);
+            }
+#endif
+        }
 	return surf;
 
 }
