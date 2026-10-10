@@ -66,10 +66,13 @@ void Graphics::Init() {
         Uint32 flag;
         const char* name;
     };
-    // VIDEO is deliberately last so it cannot mask a failure belonging to
-    // one of the subsystems SDL might otherwise initialize as a dependency.
+    // The previous run showed file open stops immediately after TIMER
+    // initialization returns. SDL2's timer subsystem starts its SDLTimer
+    // worker thread, so omit TIMER here to see whether the game can continue
+    // through the other subsystems and reach normal initialization.
+    // This game uses SDL_GetTicks/SDL_Delay but contains no SDL_AddTimer call.
+    debug << "Graphics::Init: intentionally skipping SDL_INIT_TIMER for this test\n";
     const SubsystemProbe subsystems[] = {
-        {SDL_INIT_TIMER, "TIMER"},
         {SDL_INIT_EVENTS, "EVENTS"},
         {SDL_INIT_AUDIO, "AUDIO"},
         {SDL_INIT_JOYSTICK, "JOYSTICK"},
