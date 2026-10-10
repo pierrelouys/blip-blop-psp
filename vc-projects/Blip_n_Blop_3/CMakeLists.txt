@@ -23,7 +23,10 @@ if(PSP)
         -O2 -G0
         -fno-strict-aliasing
     )
+    # Match working PSP SDL2 applications: SDL2main supplies the PSP entry
+    # point, module info, user/VFPU main-thread attributes, and exit callback.
     target_link_libraries(blipblop PRIVATE
+        SDL2main
         PkgConfig::SDL2_MIXER
         PkgConfig::SDL2
         m

@@ -2,9 +2,45 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
-#include <stddef.h>
 #include "ben_debug.h"
+#ifdef BLIP_PSP
+#include <fcntl.h>
+#include <sys/types.h>
+#include <unistd.h>
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+#endif
 #include "hi_scores.h"
+
+
+#ifdef BLIP_PSP
+namespace {
+bool readExactFd(int fd, void *destination, size_t wanted)
+{
+    char *out = static_cast<char *>(destination);
+    size_t done = 0;
+    while (done < wanted) {
+        const ssize_t got = ::read(fd, out + done, wanted - done);
+        if (got <= 0) return false;
+        done += static_cast<size_t>(got);
+    }
+    return true;
+}
+
+bool writeExactFd(int fd, const void *source, size_t wanted)
+{
+    const char *in = static_cast<const char *>(source);
+    size_t done = 0;
+    while (done < wanted) {
+        const ssize_t put = ::write(fd, in + done, wanted - done);
+        if (put <= 0) return false;
+        done += static_cast<size_t>(put);
+    }
+    return true;
+}
+}
+#endif
 
 void HiScores::init()
 {
@@ -41,14 +77,15 @@ void HiScores::add(int scr, const char * name)
 
 void HiScores::crypte()
 {
-    // Use defined 32-bit unsigned arithmetic and memcpy; the old signed
-    // left-shift and char*-to-int* cast were undefined on PSP toolchains.
+    // Preserve the legacy XOR byte pattern without signed-shift overflow or
+    // potentially-aliasing/unaligned int access to the character buffers.
     for (int i = 0; i < HS_NB_SCORES; ++i) {
         const uint32_t key = UINT32_C(0x35674a1f) << i;
         uint32_t scoreBits;
         memcpy(&scoreBits, &scores[i], sizeof(scoreBits));
         scoreBits ^= key;
         memcpy(&scores[i], &scoreBits, sizeof(scoreBits));
+
         for (int j = 0; j < HS_NAME_LENGTH; j += 4) {
             uint32_t word;
             memcpy(&word, names[i] + j, sizeof(word));
@@ -60,97 +97,102 @@ void HiScores::crypte()
 
 bool HiScores::save(const char * file)
 {
-	FILE *	f;
-
-	f = fopen(file, "wb");
-
-	if (f == NULL)
-		return false;
-
-	int som = 0;
-
-	for (int i = 0; i < HS_NB_SCORES; i++) {
-		som += scores[i];
-
-		for (int j = 0; j < HS_NAME_LENGTH; j++)
-			som += names[i][j];
-	}
-
-	crypte();
-
-	for (int i = 0; i < HS_NB_SCORES; i++) {
-		fwrite(&scores[i], 1, sizeof(scores[i]), f);
-		fwrite(names[i], 1, HS_NAME_LENGTH, f);
-	}
-
-	fwrite(&som, 1, sizeof(som), f);
-
-	crypte();
-	fclose(f);
-	return true;
-}
-
-bool HiScores::load(const char *file)
-{
-    debug << "HiScores::load: entered; path=" << file << "\n";
-    debug << "HiScores::load: about to fopen(rb)\n";
-    FILE *f = fopen(file, "rb");
-    if (f == NULL) {
-        debug << "HiScores::load: fopen failed\n";
-        return false;
-    }
-    debug << "HiScores::load: fopen succeeded\n";
-
-    // Diagnostic-only metadata test. Each operation has a before/after marker
-    // so a PSP filesystem call that blocks can be identified precisely.
-    debug << "HiScores::load: about to fseek end\n";
-    const int seekResult = fseek(f, 0, SEEK_END);
-    debug << "HiScores::load: fseek end returned " << seekResult << "\n";
-    if (seekResult == 0) {
-        debug << "HiScores::load: about to ftell\n";
-        const long fileSize = ftell(f);
-        debug << "HiScores::load: ftell returned " << fileSize << " (expected 244)\n";
-    }
-    debug << "HiScores::load: about to rewind\n";
-    rewind(f);
-    debug << "HiScores::load: rewind returned\n";
+#ifdef BLIP_PSP
+    debug << "HiScores::save: about to POSIX open(O_WRONLY|O_CREAT|O_TRUNC) path=" << file << "\n";
+    const int fd = ::open(file, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666);
+    debug << "HiScores::save: POSIX open returned fd=" << fd << "\n";
+    if (fd < 0) return false;
 
     int som = 0;
-    for (int i = 0; i < HS_NB_SCORES; ++i) {
-        debug << "HiScores::load: record " << i << " about to read score (4 bytes)\n";
-        const size_t scoreBytes = fread(&scores[i], 1, sizeof(scores[i]), f);
-        debug << "HiScores::load: record " << i << " score read=" << scoreBytes << "\n";
-        if (scoreBytes != sizeof(scores[i])) {
-            debug << "HiScores::load: truncated score; closing and rejecting file\n";
-            fclose(f); return false;
-        }
-        debug << "HiScores::load: record " << i << " about to read name (20 bytes)\n";
-        const size_t nameBytes = fread(names[i], 1, HS_NAME_LENGTH, f);
-        debug << "HiScores::load: record " << i << " name read=" << nameBytes << "\n";
-        if (nameBytes != HS_NAME_LENGTH) {
-            debug << "HiScores::load: truncated name; closing and rejecting file\n";
-            fclose(f); return false;
-        }
-    }
-    int storedChecksum = 0;
-    debug << "HiScores::load: about to read checksum (4 bytes)\n";
-    const size_t checksumBytes = fread(&storedChecksum, 1, sizeof(storedChecksum), f);
-    debug << "HiScores::load: checksum read=" << checksumBytes << "\n";
-    if (checksumBytes != sizeof(storedChecksum)) {
-        debug << "HiScores::load: missing/truncated checksum; closing and rejecting file\n";
-        fclose(f); return false;
-    }
-    debug << "HiScores::load: about to close file\n";
-    const int closeResult = fclose(f);
-    debug << "HiScores::load: fclose returned " << closeResult << "\n";
-
-    debug << "HiScores::load: about to decrypt records\n";
-    crypte();
-    debug << "HiScores::load: decrypt complete\n";
-    for (int i = 0; i < HS_NB_SCORES; ++i) {
+    for (int i = 0; i < HS_NB_SCORES; i++) {
         som += scores[i];
-        for (int j = 0; j < HS_NAME_LENGTH; ++j) som += names[i][j];
+        for (int j = 0; j < HS_NAME_LENGTH; j++) som += names[i][j];
     }
-    debug << "HiScores::load: checksum stored=" << storedChecksum << " calculated=" << som << "\n";
-    return storedChecksum == som;
+
+    crypte();
+    bool ok = true;
+    for (int i = 0; i < HS_NB_SCORES && ok; i++) {
+        ok = writeExactFd(fd, &scores[i], sizeof(scores[i])) &&
+             writeExactFd(fd, names[i], HS_NAME_LENGTH);
+    }
+    if (ok) ok = writeExactFd(fd, &som, sizeof(som));
+    crypte(); // Restore plaintext in-memory scores even if a write failed.
+    const int closeResult = ::close(fd);
+    debug << "HiScores::save: POSIX close returned=" << closeResult << ", write_ok=" << ok << "\n";
+    return ok && closeResult == 0;
+#else
+    FILE *f = fopen(file, "wb");
+    if (f == NULL) return false;
+
+    int som = 0;
+    for (int i = 0; i < HS_NB_SCORES; i++) {
+        som += scores[i];
+        for (int j = 0; j < HS_NAME_LENGTH; j++) som += names[i][j];
+    }
+
+    crypte();
+    bool ok = true;
+    for (int i = 0; i < HS_NB_SCORES; i++) {
+        ok = ok && fwrite(&scores[i], 1, sizeof(scores[i]), f) == sizeof(scores[i]);
+        ok = ok && fwrite(names[i], 1, HS_NAME_LENGTH, f) == HS_NAME_LENGTH;
+    }
+    ok = ok && fwrite(&som, 1, sizeof(som), f) == sizeof(som);
+    crypte();
+    const int closeResult = fclose(f);
+    return ok && closeResult == 0;
+#endif
+}
+
+bool HiScores::load(const char * file)
+{
+#ifdef BLIP_PSP
+    debug << "HiScores::load: about to POSIX open(O_RDONLY|O_BINARY) path=" << file << "\n";
+    const int fd = ::open(file, O_RDONLY | O_BINARY);
+    debug << "HiScores::load: POSIX open returned fd=" << fd << "\n";
+    if (fd < 0) return false;
+
+    int som = 0;
+    for (int i = 0; i < HS_NB_SCORES; i++) {
+        if (!readExactFd(fd, &scores[i], sizeof(scores[i])) ||
+            !readExactFd(fd, names[i], HS_NAME_LENGTH)) {
+            debug << "HiScores::load: short/error read in record=" << i << "\n";
+            ::close(fd);
+            return false;
+        }
+    }
+    if (!readExactFd(fd, &som, sizeof(som))) {
+        debug << "HiScores::load: short/error reading checksum\n";
+        ::close(fd);
+        return false;
+    }
+    const int closeResult = ::close(fd);
+    debug << "HiScores::load: POSIX close returned=" << closeResult << "\n";
+    if (closeResult != 0) return false;
+#else
+    FILE *f;
+    int som;
+    f = fopen(file, "rb");
+    if (f == NULL) return false;
+    for (int i = 0; i < HS_NB_SCORES; i++) {
+        if (fread(&scores[i], 1, sizeof(scores[i]), f) != sizeof(scores[i]) ||
+            fread(names[i], 1, HS_NAME_LENGTH, f) != HS_NAME_LENGTH) {
+            fclose(f);
+            return false;
+        }
+    }
+    if (fread(&som, 1, sizeof(som), f) != sizeof(som)) {
+        fclose(f);
+        return false;
+    }
+    if (fclose(f) != 0) return false;
+#endif
+
+    crypte();
+    int crc = 0;
+    for (int i = 0; i < HS_NB_SCORES; i++) {
+        crc += scores[i];
+        for (int j = 0; j < HS_NAME_LENGTH; j++) crc += names[i][j];
+    }
+    debug << "HiScores::load: checksum stored=" << som << " calculated=" << crc << "\n";
+    return (som == crc);
 }

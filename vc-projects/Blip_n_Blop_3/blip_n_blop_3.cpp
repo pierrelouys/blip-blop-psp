@@ -27,10 +27,9 @@
 #include "txt_data.h"
 
 #if defined(BLIP_PSP)
-#include <pspmoduleinfo.h>
 #include <pspdebug.h>
-// Required by the PSP loader and psp-fixup-imports.
-PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
+// SDL2main supplies PSP_MODULE_INFO, PSP_MAIN_THREAD_ATTR, the PSP entry
+// point, and the exit callback. Keep the debug screen for existing traces.
 #endif
 
 Game game;
@@ -491,7 +490,8 @@ static bool InitApp(int nCmdShow) {
     return true;  // C'est fini!
 }
 
-#undef main
+// Do not undefine SDL's main macro on PSP: it must compile as SDL_main so
+// SDL2main can perform PSP-specific entry-point/thread initialization.
 int main(int argc, char** argv) {
 #ifdef BLIP_PSP
     // PSPSDK native debug console is the startup trace sink on PSP.
