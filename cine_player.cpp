@@ -574,6 +574,22 @@ bool CINEPlayer::loadPBK(const char * f)
 	return pbk.loadGFX(f);
 }
 
+void CINEPlayer::releaseGraphics(const char * reason)
+{
+    const std::size_t imageCount = pbk.getSize();
+    for (int i = 0; i < NB_OBJ; ++i) {
+        obj[i].show = false;
+        obj[i].pic = 0;
+        obj[i].nb_anim = 0;
+    }
+    const std::size_t released = pbk.clear();
+    BB_DiagPrintf("[BB-DIAG] cine: release graphics reason='%s' images=%lu bank_size=%lu\n",
+                  reason ? reason : "(unspecified)",
+                  static_cast<unsigned long>(released),
+                  static_cast<unsigned long>(imageCount));
+    BB_DiagFlush();
+}
+
 //---------------------------------------------------------------------------
 
 void CINEPlayer::closePlayer()

@@ -204,6 +204,7 @@ void Game::jouePartie(int nbj, int idj) {
         } else {
             BB_DiagPrintf("[BB-DIAG] gameplay: part[%d] type=CINE file='%s'\n", i, fic_names[i]);
             cine.playScene(fic_names[i], primSurface, backSurface);
+            cine.releaseGraphics("gameplay part cinematic complete");
         }
 
         i += 1;
@@ -226,6 +227,7 @@ void Game::jouePartie(int nbj, int idj) {
         cine.loadPBK("data/end.gfx");
         mbk.play(1);
         cine.playScene("data/end.cin", primSurface, backSurface);
+        cine.releaseGraphics("end cinematic complete");
         mbk.stop();
 
         pbk[1]->PasteTo(backSurface, 0, 0);
@@ -2788,6 +2790,10 @@ void Game::go() {
         cine.playScene("data/intro.cin", primSurface, backSurface);
         BB_DiagPrintf( "[BB-DIAG] Game::go: intro cinematic end\n");
         fflush(stderr);
+        // intro.gfx contains 7+ MiB of decoded surfaces on PSP. Game::go keeps
+        // this CINEPlayer alive while the title menu/game starts, so release it
+        // now to leave room for the gameplay banks (notably data/misc.gfx).
+        cine.releaseGraphics("initial intro complete; reclaim heap before menu/game");
     } else {
         BB_DiagPrintf( "[BB-DIAG] Game::go: intro skipped because intro.gfx failed to load\n");
         fflush(stderr);
@@ -2837,6 +2843,7 @@ void Game::go() {
                         if (cine.loadPBK("data/intro.gfx")) {
                             cine.playScene(
                                 "data/intro.cin", primSurface, backSurface);
+                            cine.releaseGraphics("idle intro complete");
                         } else {
                             BB_DiagPrintf( "[BB-DIAG] Game::go: returning intro skipped; gfx load failed\n");
                             fflush(stderr);

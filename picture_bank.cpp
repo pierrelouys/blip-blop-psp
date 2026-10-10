@@ -31,7 +31,7 @@
 #include "dd_gfx.h"
 #include "lgx_packer.h"
 
-PictureBank::PictureBank() : flag_fic(0) {}
+PictureBank::PictureBank() : flag_fic(0), trans_fic(true) {}
 
 static void GfxDiag(const char* fmt, ...) {
     char message[1200];
@@ -40,6 +40,23 @@ static void GfxDiag(const char* fmt, ...) {
     vsnprintf(message, sizeof(message), fmt, ap);
     va_end(ap);
     BB_DiagPrintf("[BB-DIAG] gfx: %s", message);
+}
+
+std::size_t PictureBank::clear() {
+    const std::size_t oldCount = tab_.size();
+    // Picture::~Picture() releases each SDL surface as the unique_ptr is
+    // destroyed. Swapping with an empty vector also releases the pointer array.
+    tab_.clear();
+    std::vector<std::unique_ptr<Picture> > empty;
+    tab_.swap(empty);
+    filename_.clear();
+    flag_fic = 0;
+    trans_fic = true;
+    if (oldCount != 0) {
+        GfxDiag("bank clear released images=%lu\n",
+                static_cast<unsigned long>(oldCount));
+    }
+    return oldCount;
 }
 
 static bool ValidateLGXBlob(const void* blob, size_t size,
@@ -156,6 +173,9 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         return false;
     }
     GfxDiag("header fileSize=%lld imageCount=%d", (long long)fileSize, nb_pic);
+    // loadGFX replaces this bank; discard any previous bank before allocating
+    // the new one instead of temporarily keeping both on the PSP heap.
+    clear();
     tab_.resize((size_t)nb_pic);
 
     unsigned long long decodedBytesTotal = 0;
