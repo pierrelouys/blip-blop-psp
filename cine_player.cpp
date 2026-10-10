@@ -60,6 +60,9 @@ bool CINEPlayer::playScene(const char * file, SDL::Surface * s1, SDL::Surface * 
 	Precache(file);
 
 	fic_.open(file);
+	fprintf(stderr, "[BB-DIAG] cine: open path='%s' result=%d back=%p primary=%p\n",
+	        file ? file : "(null)", fic_.is_open() ? 1 : 0, (void*)s2, (void*)s1);
+	fflush(stderr);
 
 	if (fic_.is_open() == 0) {
 		debug << "CINEPlayer -> Cannot open file " << file << "\n";
@@ -186,7 +189,23 @@ void CINEPlayer::updateState()
 	int		n2;
 	int		i;
 
-	while (!fini && !to_draw && getCommand()) {
+	while (!fini && !to_draw) {
+		if (!getCommand()) {
+			// Avoid spinning forever at EOF with no pending frame; that would
+			// also prevent the scene from polling for PSP input.
+			fprintf(stderr, "[BB-DIAG] cine: EOF/no command at line=%d; ending scene safely\n", num_ligne);
+			fflush(stderr);
+			fini = true;
+			break;
+		}
+		static int diagCommandCount = 0;
+		if (diagCommandCount < 32) {
+			fprintf(stderr, "[BB-DIAG] cine: line=%d command='%s' argc=%d arg0='%s'\n",
+			        num_ligne, cmd_name, nb_args,
+			        nb_args > 0 ? str_arg[0] : "(none)");
+			fflush(stderr);
+			diagCommandCount++;
+		}
 		if (ISCOM("endscene")) {
 			fini = true;
 		} else if (ISCOM("loadgfx")) {
@@ -372,6 +391,13 @@ void CINEPlayer::updateState()
 
 void CINEPlayer::drawScene()
 {
+	static int diagDrawCount = 0;
+	if (diagDrawCount < 5) {
+		fprintf(stderr, "[BB-DIAG] cine: drawScene #%d back=%p frame_to_draw=%d\n",
+		        diagDrawCount, (void*)back_surf, frame_to_draw);
+		fflush(stderr);
+		diagDrawCount++;
+	}
 	RenderRect ddfx;
 
 	Rect		r;
