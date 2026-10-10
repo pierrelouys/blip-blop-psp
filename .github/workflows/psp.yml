@@ -13,6 +13,10 @@ jobs:
       - name: Check out sources
         uses: actions/checkout@v4
 
+      - name: Verify legacy FMOD header
+        run: |
+          test -f fmod.h || { echo "Expected legacy FMOD header not found: fmod.h (repository root)"; exit 1; }
+
       - name: Install SDL2 libraries for PSP
         run: |
           psp-pacman -Sy --noconfirm
@@ -20,7 +24,7 @@ jobs:
 
       - name: Configure PSP build
         run: >-
-          cmake -S Blip_n_Blop_3 -B build-psp
+          cmake -S . -B build-psp
           -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake"
           -DCMAKE_BUILD_TYPE=Release
           -DPSP=ON
