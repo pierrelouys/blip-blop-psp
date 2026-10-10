@@ -30,7 +30,7 @@ if(PSP)
         # Keep the PSPSDK import libraries after SDL and libm. psp-fixup-imports
         # expects the SDK import stubs grouped at the end of the link line.
         pspdebug pspdisplay pspge pspctrl pspsdk
-        pspaudiolib pspaudio pspgu pspvfpu pspiofilemgr pspuser
+        pspaudiolib pspaudio pspgu pspvfpu pspuser
     )
 
     # MEMSIZE=1 is deliberate: keep the EBOOT compatible with the PSP-1000's
