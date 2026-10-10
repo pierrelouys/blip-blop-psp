@@ -35,7 +35,11 @@ int FSOUND_PlaySound(int channel, FSOUND_SAMPLE* sptr) {
 }
 signed char FSOUND_Sample_SetLoopMode(FSOUND_SAMPLE* sptr,
                                       unsigned int loopmode) {
-    sptr->loop = (loopmode == FSOUND_LOOP_NORMAL) ? -1 : 0;
+    if (loopmode = FSOUND_LOOP_NORMAL) {
+        sptr->loop = 0;
+    } else {
+        sptr->loop = 0;
+    }
     return true;
 }
 
@@ -68,10 +72,7 @@ signed char FSOUND_Stream_Stop(FSOUND_STREAM* stream) {
     return true;
 }
 signed char FSOUND_Stream_Close(FSOUND_STREAM* stream) {
-    if (stream) {
-        if (stream->music) Mix_FreeMusic(stream->music);
-        delete stream;
-    }
+    Mix_FreeMusic(stream->music);
     return true;
 }
 
@@ -80,7 +81,7 @@ signed char FSOUND_Init(int mixrate,
                         unsigned int flags) {
     int f = MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
     int initted = Mix_Init(f);
-    if ((initted & flags) != flags) {
+    if (initted & flags != flags) {
         printf("Mix_Init: Failed to init required ogg and mod support!\n");
         printf("Mix_Init: %s\n", Mix_GetError());
         return 0;

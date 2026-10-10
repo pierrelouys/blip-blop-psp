@@ -28,9 +28,6 @@
 //-----------------------------------------------------------------------------
 
 #include <cstring>
-#if defined(__PSP__)
-#include <pspctrl.h>
-#endif
 
 #include "graphics.h"
 #include "input.h"
@@ -49,10 +46,8 @@ Input		in;
 
 Input::Input() : n_joy(0)
 {
-    memset(buffer, 0, sizeof(buffer));
-    memset(specialsbuffer, 0, sizeof(specialsbuffer));
-    memset(aliastab, 0, sizeof(aliastab));
-    memset(js, 0, sizeof(js));
+	memset(buffer, 0, 256);
+	memset(specialsbuffer, 0, 0xFFF);
 }
 
 Input::~Input()
@@ -70,26 +65,18 @@ Input::~Input()
 bool Input::open(int flags)
 {
 
-    (void)flags;
-    SDL_JoystickEventState(SDL_TRUE);
+	SDL_JoystickEventState(SDL_TRUE);
 
-    this->n_joy = SDL_NumJoysticks();
-    if (this->n_joy < 0) this->n_joy = 0;
-    if (this->n_joy > MAX_JOY) this->n_joy = MAX_JOY;
+	this->n_joy = SDL_NumJoysticks();
 
-    for (int i = 0; i < n_joy; i++) {
-        js[i].handle = SDL_JoystickOpen(i);
-        const char* joyName = js[i].handle ? SDL_JoystickName(js[i].handle) : nullptr;
-        strncpy(js[i].name, joyName ? joyName : "Controller", sizeof(js[i].name) - 1);
-        js[i].name[sizeof(js[i].name) - 1] = '\0';
-        memset(js[i].buttons, 0, sizeof(js[i].buttons));
-        memset(&js[i].directions, 0, sizeof(js[i].directions));
-    }
-#if defined(__PSP__)
-    // Use analog mode so both the D-pad and nub are available to the game.
-    sceCtrlSetSamplingCycle(0);
-    sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
-#endif
+	for (int i = 0; i < n_joy; i++)
+	{
+		js[i].handle = SDL_JoystickOpen(i);
+		strcpy(this->js[i].name, SDL_JoystickName(js[i].handle));
+
+		memset(this->js[i].buttons, 0, sizeof(this->js[i].buttons));
+		memset(&this->js[i].directions, 0, sizeof(this->js[i].directions));
+	}
 
 	/*if (dinput != NULL) {
 		debug << "Input::open->DINPUT déjà initialisé!\n";
@@ -227,72 +214,82 @@ void Input::update()
 
 		}
 
-        if (e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP) {
-            if (e.jbutton.which >= 0 && e.jbutton.which < n_joy &&
-                e.jbutton.button < sizeof(js[0].buttons)) {
-                js[e.jbutton.which].buttons[e.jbutton.button] =
-                    (e.type == SDL_JOYBUTTONDOWN) ? 1 : 0;
-            }
-        }
-        if (e.type == SDL_JOYHATMOTION && e.jhat.which >= 0 && e.jhat.which < n_joy) {
-            js[e.jhat.which].directions.down = (e.jhat.hat & SDL_HAT_DOWN) != 0;
-            js[e.jhat.which].directions.right = (e.jhat.hat & SDL_HAT_RIGHT) != 0;
-            js[e.jhat.which].directions.left = (e.jhat.hat & SDL_HAT_LEFT) != 0;
-            js[e.jhat.which].directions.up = (e.jhat.hat & SDL_HAT_UP) != 0;
-        }
+		if (e.type == SDL_JOYBUTTONDOWN)
+		{
+			js[e.jbutton.which].buttons[e.jbutton.button] = 1;
+		}
+		if (e.type == SDL_JOYBUTTONUP)
+		{
+			js[e.jbutton.which].buttons[e.jbutton.button] = 0;
+		}
+		if (e.type == SDL_JOYHATMOTION)
+		{
+			js[e.jhat.which].directions.down = false;
+			js[e.jhat.which].directions.right = false;
+			js[e.jhat.which].directions.left = false;
+			js[e.jhat.which].directions.up = false;
 
-        if (e.type == SDL_JOYAXISMOTION && e.jaxis.which >= 0 && e.jaxis.which < n_joy) {
-            if (e.jaxis.axis == 0) {
-                js[e.jaxis.which].directions.left = e.jaxis.value < -DEAD_ZONE;
-                js[e.jaxis.which].directions.right = e.jaxis.value > DEAD_ZONE;
-            } else if (e.jaxis.axis == 1) {
-                js[e.jaxis.which].directions.up = e.jaxis.value < -DEAD_ZONE;
-                js[e.jaxis.which].directions.down = e.jaxis.value > DEAD_ZONE;
-            }
-        }
-    }
+			if (e.jhat.hat & SDL_HAT_UP)
+				js[e.jhat.which].directions.up = true;
+			if (e.jhat.hat & SDL_HAT_LEFT)
+				js[e.jhat.which].directions.left = true;
+			if (e.jhat.hat & SDL_HAT_RIGHT)
+				js[e.jhat.which].directions.right = true;
+			if (e.jhat.hat & SDL_HAT_DOWN)
+				js[e.jhat.which].directions.down = true;
+		}
 
-#if defined(__PSP__)
-    // The legacy control bindings are keyboard-key based. Mirror PSP pad state
-    // onto those SDL key slots so existing configs/menus continue to work.
-    SceCtrlData pad;
-    memset(&pad, 0, sizeof(pad));
-    pad.Lx = 128;
-    pad.Ly = 128;
-    sceCtrlPeekBufferPositive(&pad, 1);
-    const bool up = (pad.Buttons & PSP_CTRL_UP) != 0 || pad.Ly < 88;
-    const bool down = (pad.Buttons & PSP_CTRL_DOWN) != 0 || pad.Ly > 168;
-    const bool left = (pad.Buttons & PSP_CTRL_LEFT) != 0 || pad.Lx < 88;
-    const bool right = (pad.Buttons & PSP_CTRL_RIGHT) != 0 || pad.Lx > 168;
-    const bool cross = (pad.Buttons & PSP_CTRL_CROSS) != 0;
-    const bool circle = (pad.Buttons & PSP_CTRL_CIRCLE) != 0;
-    const bool square = (pad.Buttons & PSP_CTRL_SQUARE) != 0;
-    const bool triangle = (pad.Buttons & PSP_CTRL_TRIANGLE) != 0;
-    const bool lTrigger = (pad.Buttons & PSP_CTRL_LTRIGGER) != 0;
-    const bool rTrigger = (pad.Buttons & PSP_CTRL_RTRIGGER) != 0;
-    const bool start = (pad.Buttons & PSP_CTRL_START) != 0;
-    const bool select = (pad.Buttons & PSP_CTRL_SELECT) != 0;
-    const auto setKeyState = [this](unsigned int key, bool pressed) {
-        if (key < sizeof(buffer)) {
-            buffer[key] = pressed ? 1 : 0;
-        } else {
-            specialsbuffer[key & 0xFFF] = pressed ? 1 : 0;
-        }
-    };
-    setKeyState(SDLK_UP, up);
-    setKeyState(SDLK_DOWN, down);
-    setKeyState(SDLK_LEFT, left);
-    setKeyState(SDLK_RIGHT, right);
-    setKeyState(SDLK_RETURN, cross);
-    setKeyState(SDLK_LCTRL, cross);  // default fire binding
-    setKeyState(SDLK_MENU, circle);   // default jump binding
-    setKeyState(SDLK_SPACE, triangle || square); // default super binding
-    setKeyState(SDLK_LSHIFT, lTrigger);
-    setKeyState(SDLK_RSHIFT, rTrigger);
-    setKeyState(SDLK_ESCAPE, start);
-    setKeyState(SDLK_BACKSPACE, select);
-#endif
+		if (e.type == SDL_JOYAXISMOTION)
+		{
+		
+			/* Horizontal movement */
 
+			if (e.jaxis.axis == 0)
+			{
+				if (e.jaxis.value < -DEAD_ZONE)
+				{
+					js[e.jhat.which].directions.left = 1;
+					js[e.jhat.which].directions.right = 0;
+				}
+
+				else if (e.jaxis.value > DEAD_ZONE)
+				{
+					js[e.jhat.which].directions.right = 1;
+					js[e.jhat.which].directions.left = 0;
+				}
+
+				else
+				{
+					js[e.jhat.which].directions.left = 0;
+					js[e.jhat.which].directions.right = 0;
+				}
+			}
+
+			/* Vertical movement */
+
+			if (e.jaxis.axis == 1)
+			{
+				if (e.jaxis.value < -DEAD_ZONE)
+				{
+					js[e.jhat.which].directions.up = 1;
+					js[e.jhat.which].directions.down = 0;
+				}
+
+				else if (e.jaxis.value > DEAD_ZONE)
+				{
+					js[e.jhat.which].directions.down = 1;
+					js[e.jhat.which].directions.up = 0;
+				}
+
+				else
+				{
+					js[e.jhat.which].directions.up = 0;
+					js[e.jhat.which].directions.down = 0;
+				}
+			}
+		}
+
+	}
 	/*if (dikeyb != NULL)
 		dikeyb->GetDeviceState(sizeof(buffer), (void *)&buffer);
 
@@ -473,13 +470,6 @@ void Input::setAlias(int a, unsigned int val)
 
 void Input::close()
 {
-    for (int i = 0; i < n_joy; ++i) {
-        if (js[i].handle) {
-            SDL_JoystickClose(js[i].handle);
-            js[i].handle = nullptr;
-        }
-    }
-    n_joy = 0;
 	/*if (dikeyb != NULL) {
 		dikeyb->Unacquire();
 		dikeyb->Release();
@@ -602,7 +592,7 @@ int Input::scanKey(unsigned int k) const
 
 		return z;
 	}*/
-	if (((k >> 10) & 0xFF) > 0)
+	if ((k >> 10) & 0xFF > 0)
 	{
 		/*
 		REMEMBER

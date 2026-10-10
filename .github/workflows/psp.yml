@@ -6,31 +6,26 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-psp:
+  psp:
     runs-on: ubuntu-latest
-    container: pspdev/pspdev:latest
+    container:
+      image: pspdev/pspdev:latest
     steps:
-      - name: Check out sources
-        uses: actions/checkout@v4
-
-      - name: Install SDL2 libraries for PSP
+      - uses: actions/checkout@v4
+      - name: Configure PSP homebrew build
+        shell: bash
         run: |
-          psp-pacman -Sy --noconfirm
-          psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
-
-      - name: Configure PSP build
-        run: >-
-          cmake -S . -B build-psp
-          -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake"
-          -DCMAKE_BUILD_TYPE=Release
-          -DPSP=ON
-
-      - name: Compile and package EBOOT.PBP
-        run: cmake --build build-psp --parallel 2
-
-      - name: Upload PSP build artifact
+          cmake -S . -B build \
+            -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/psp.cmake" \
+            -DPSP=ON \
+            -DBLIPBLOP_WITH_AUDIO=ON \
+            -DCMAKE_BUILD_TYPE=Release
+      - name: Build EBOOT.PBP
+        run: cmake --build build --parallel 2
+      - name: Verify output
+        run: test -s build/EBOOT.PBP
+      - name: Upload EBOOT.PBP
         uses: actions/upload-artifact@v4
         with:
-          name: Blip-Blop-PSP-EBOOT
-          path: build-psp/PSP/GAME/BLIPBLOP/
-          if-no-files-found: error
+          name: blip-blop-psp-eboot
+          path: build/EBOOT.PBP

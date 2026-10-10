@@ -1,62 +1,51 @@
 cmake_minimum_required(VERSION 3.16)
-
 project(BlipBlopPSP LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_EXTENSIONS ON)
 
-# The original game is software-rendered into a 640x480 SDL_Surface.  The PSP
-# display path scales that surface to a PSP-sized RGB565 presentation surface.
+option(PSP "Build a PSP EBOOT.PBP using PSPSDK" OFF)
+option(BLIPBLOP_WITH_AUDIO "Enable SDL_mixer-backed legacy FMOD compatibility layer" ON)
+
+# The supplied source tree is a SDL2 rewrite of the original DirectDraw game.
+# Keep its original translation units together: several globals cross-reference
+# one another and the old project did not maintain a reliable source manifest.
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/menus/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/menus/*.cpp"
 )
+add_executable(BlipBlop ${GAME_SOURCES})
+target_include_directories(BlipBlop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 find_package(PkgConfig REQUIRED)
-pkg_search_module(SDL2 REQUIRED sdl2)
-pkg_search_module(SDL2_MIXER REQUIRED SDL2_mixer)
+pkg_check_modules(SDL2 REQUIRED sdl2)
+target_include_directories(BlipBlop PRIVATE ${SDL2_INCLUDE_DIRS})
+target_compile_options(BlipBlop PRIVATE ${SDL2_CFLAGS_OTHER})
+target_link_directories(BlipBlop PRIVATE ${SDL2_LIBRARY_DIRS})
+target_link_libraries(BlipBlop PRIVATE ${SDL2_LIBRARIES})
 
-add_executable(blipblop ${GAME_SOURCES})
-target_include_directories(blipblop PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/menus"
-    ${SDL2_INCLUDE_DIRS}
-    ${SDL2_MIXER_INCLUDE_DIRS}
-)
-target_link_libraries(blipblop PRIVATE
-    ${SDL2_LIBRARIES}
-    ${SDL2_MIXER_LIBRARIES}
-)
-target_compile_options(blipblop PRIVATE
-    $<$<CONFIG:Release>:-O2>
-)
+if(BLIPBLOP_WITH_AUDIO)
+    pkg_check_modules(SDL2_MIXER REQUIRED SDL2_mixer)
+    target_include_directories(BlipBlop PRIVATE ${SDL2_MIXER_INCLUDE_DIRS})
+    target_compile_options(BlipBlop PRIVATE ${SDL2_MIXER_CFLAGS_OTHER})
+    target_link_directories(BlipBlop PRIVATE ${SDL2_MIXER_LIBRARY_DIRS})
+    target_link_libraries(BlipBlop PRIVATE ${SDL2_MIXER_LIBRARIES})
+    target_compile_definitions(BlipBlop PRIVATE BLIPBLOP_HAVE_SDL_MIXER=1)
+endif()
 
 if(PSP)
-    # PSPDEV's toolchain imports CreatePBP.cmake and defines create_pbp_file.
-    set(PSP_PACKAGE_DIR "${CMAKE_BINARY_DIR}/PSP/GAME/BLIPBLOP")
-    file(MAKE_DIRECTORY "${PSP_PACKAGE_DIR}")
-
-    create_pbp_file(
-        TARGET blipblop
-        TITLE "Blip'n Blop PSP"
-        VERSION 01.00
-        ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/ICON0.png"
-        OUTPUT_DIR "${PSP_PACKAGE_DIR}"
-    )
-
-    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/data/uk.dat" AND
-       NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/data/fr.dat")
-        message(WARNING "Original Blip'n Blop data assets are missing. The EBOOT will build, but the game will not start until the original data/ files are copied in.")
+    # PSPSDK's CMake toolchain provides create_pbp_file().
+    if(NOT COMMAND create_pbp_file)
+        message(FATAL_ERROR "PSP build requested but PSPSDK CMake helpers are not loaded. Configure with the PSPSDK toolchain.")
     endif()
-
-    # Keep game data beside EBOOT.PBP. Copy the user's data files when present;
-    # the repository intentionally does not redistribute the original assets.
-    add_custom_command(TARGET blipblop POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${PSP_PACKAGE_DIR}/data"
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                "${CMAKE_CURRENT_SOURCE_DIR}/data" "${PSP_PACKAGE_DIR}/data"
-        COMMENT "Copying Blip'n Blop data files into the PSP package"
-        VERBATIM
+    target_compile_definitions(BlipBlop PRIVATE BLIPBLOP_PSP=1)
+    target_compile_options(BlipBlop PRIVATE -O2 -G0 -Wall)
+    create_pbp_file(
+        TARGET BlipBlop
+        TITLE "Blip'n Blop"
+        VERSION 01.00
     )
 endif()
+
+install(TARGETS BlipBlop RUNTIME DESTINATION .)

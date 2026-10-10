@@ -1,8 +1,4 @@
-/build*/
-/CMakeFiles/
-/CMakeCache.txt
-/PSP/
-/data/bb.cfg
-/data/bb.scr
-*.elf
+build/
+cmake-build-*/
 *.PBP
+*.pbp

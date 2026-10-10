@@ -1,71 +1,71 @@
-# Blip’n Blop — Sony PSP-1000 port
+# Blip'n Blop — PSP-1000 port
 
-This is a PSP-oriented SDL2 port of the supplied `Blip_n_Blop_3` source tree. The original game code and its SDL surface compatibility layer are retained; the port adds a PSP build/package path, physical PSP controls, and a presentation path for the PSP-1000’s 480×272 display. The project structure and SDL2/PSP CMake approach are based on the supplied Steel Blossom PSP example.
+This repository adapts the supplied SDL2-based Blip'n Blop source tree for a
+PSP homebrew build. The project layout and `create_pbp_file()` flow are based
+on the supplied working Steel Blossom PSP SDL2 project.
 
-## Important: game assets are not included
+## Status and important caveat
 
-The source ZIP did not contain the original `data/` assets. They are not generated or redistributed by this port. Copy your complete original `data/` directory into this project before launching the game. See [`data/README-assets.md`](data/README-assets.md) for examples of files the game expects.
+This is a **porting/build integration**, not a claim that the game has already
+been compiled or tested on a PSP. The source archive did not include the game's
+`data/` directory, and no PSP toolchain/emulator is available in this workspace
+to verify the final binary. The first CI run is expected to expose any remaining
+toolchain/source compatibility issues.
 
-CI can verify compilation and produce an `EBOOT.PBP` without the original data, but that asset-free package will stop during startup because required game data files are absent.
+## Required game assets
 
-## Build
+The supplied source archive contained no game assets. Copy the original game's
+`data/` directory into this repository's `src/data/` (or adjust the runtime
+paths if your asset pack uses a different layout) before running the game.
+The game loads relative paths such as `data/uk.dat`, `data/bb.cfg`, and other
+data files. Keep the original asset directory structure intact. Assets are
+intentionally not included in this port ZIP.
 
-Requirements: the PSPDEV toolchain, the PSP SDL2 and SDL2_mixer packages, CMake, and a PSP with custom firmware or PPSSPP for running the output.
+## Build with PSPSDK
 
-With a local PSPDEV installation:
+Use a PSPDEV/PSPSDK environment with SDL2 and (optionally) SDL2_mixer built for
+the PSP. The included GitHub Actions workflow uses the `pspdev/pspdev` image.
 
 ```sh
-export PSPDEV=/path/to/pspdev
-export PATH="$PSPDEV/bin:$PATH"
-psp-pacman -Sy --noconfirm
-psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
-cmake -S . -B build-psp \
-  -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DPSP=ON
-cmake --build build-psp --parallel 2
+cmake -S . -B build \
+  -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/psp.cmake" \
+  -DPSP=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
 ```
 
-The packaged output is written to:
+Expected output: `build/EBOOT.PBP`. Install the resulting homebrew folder under
+`ms0:/PSP/GAME/BlipBlop/` on a PSP with custom firmware.
 
-```text
-build-psp/PSP/GAME/BLIPBLOP/EBOOT.PBP
-build-psp/PSP/GAME/BLIPBLOP/data/
-```
+## Controls / PSP-1000
 
-The build step copies the contents of this project’s `data/` directory beside `EBOOT.PBP`. Copy your original game data into `data/` before building, or copy it into the generated package directory afterward.
+The original input layer was written around SDL keyboard input and desktop
+joysticks. On PSP, use the SDL PSP backend's controller/joystick input support;
+the game's original keyboard aliases may need explicit PSP button translation
+if the SDL port doesn't expose those buttons as the expected keyboard events.
+This is listed as a porting validation item rather than claiming untested input
+mapping is complete.
 
-To install, copy the complete `BLIPBLOP` directory into `ms0:/PSP/GAME/` on a PSP memory stick. A PSP-1000 has 32 MB of RAM and 2 MB of VRAM, so test on that model specifically; the port reduces the presentation texture footprint, but the original game’s legacy asset/surface allocations have not yet been profiled on physical hardware. If performance is low, try the PSP VSH CPU clock setting at 333/166 MHz.
+## PSP-1000 performance notes
 
-## Controls
+- Target the PSP-1000's 32 MB main RAM and 2 MB VRAM; avoid assuming PSP-2000+
+  memory capacities.
+- Keep the SDL2 path as the initial backend, matching the supplied reference
+  project. Profile on hardware before attempting a GU rewrite.
+- Avoid adding Media Engine/VME work unless a substantial asynchronous workload
+  is measured; this game is primarily a 2D SDL surface/rendering port.
+- `-O2` is the initial compiler setting; benchmark alternatives on hardware
+  rather than assuming `-O3` or `-Os` is faster.
+- Texture swizzling / CLUT formats are not applied blindly because the supplied
+  renderer uses SDL surfaces and asset loading, not a custom PSP texture cache.
 
-The default physical controls are bridged into the original keyboard bindings, so existing `data/bb.cfg` key settings can still be used:
+## CI
 
-| PSP control | Game input |
-| --- | --- |
-| D-pad / analog nub | Directions and menu navigation |
-| Cross | Confirm / fire |
-| Circle | Jump |
-| Triangle or Square | Super action |
-| Start | Escape |
-| Select | Backspace |
-| L / R trigger | Left / right Shift |
+`.github/workflows/psp.yml` configures and builds the PSP target in the PSPDEV
+container and uploads `EBOOT.PBP` as a workflow artifact. CI will also validate
+that the output file exists. It does not bundle the proprietary/user-supplied
+game assets.
 
-The D-pad is mapped to SDL arrow keys; Cross is also mapped to Enter and the original fire binding. The in-game key configuration screen can still be used where supported by the supplied data files.
+## Source
 
-## PSP-specific changes
-
-- Uses a 480×272 SDL window on PSP while leaving the original gameplay surfaces at 640×480.
-- Scales the 4:3 game image to a centered 363×272 RGB565 presentation surface with black side bars. This preserves the original aspect ratio.
-- Reuses one streaming SDL texture between frames instead of allocating and destroying a texture on each flip.
-- Initializes SDL before SDL_mixer, bridges PSP controls to the old keyboard-oriented input system, and bounds-checks legacy joystick event indices.
-- Uses `-O2` for the release target rather than assuming the PSP’s best performance always comes from `-O3`.
-- Does not use the Media Engine or experimental VME features; this is a 2D SDL surface game, and the port prioritizes a conventional SDL2 path that can also run under PPSSPP.
-
-## GitHub Actions
-
-`.github/workflows/psp.yml` builds inside `pspdev/pspdev:latest`, installs the PSP SDL2 packages, creates `EBOOT.PBP`, and uploads `build-psp/PSP/GAME/BLIPBLOP/` as the `Blip-Blop-PSP-EBOOT` artifact on pushes, pull requests, and manual workflow dispatches.
-
-## Validation status
-
-Source-level and packaging checks were performed when preparing this archive. This environment did not have PSPDEV, PSP SDL2 development libraries, PPSSPP, or PSP hardware available, so a cross-compile, emulator smoke test, and PSP-1000 performance/memory test could not be performed here. The first run with the real assets should be treated as the necessary runtime validation step.
+The C++ source files are from the user-provided `vc-projects.zip` archive,
+under `Blip_n_Blop_3`, including the existing SDL2 compatibility renderer.

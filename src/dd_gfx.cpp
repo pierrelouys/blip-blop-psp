@@ -31,10 +31,7 @@ void DDInitDirectDraw() {
 // Desc: Ferme Direct Draw
 //-----------------------------------------------------------------------------
 
-void DDCloseDirectDraw() {
-    delete graphicInstance;
-    graphicInstance = NULL;
-}
+void DDCloseDirectDraw() { graphicInstance->~Graphics(); }
 
 //-----------------------------------------------------------------------------
 // Nom: DDSetGfxMode

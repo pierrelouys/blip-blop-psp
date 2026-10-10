@@ -63,14 +63,8 @@ class Graphics {
     int x_;
     int y_;
     int d_;
-    SDL_Texture* frameTexture_ = nullptr;
-    SDL_Surface* presentationSurface_ = nullptr;
-    int frameTextureWidth_ = 0;
-    int frameTextureHeight_ = 0;
-    Uint32 frameTextureFormat_ = SDL_PIXELFORMAT_UNKNOWN;
 
    public:
-    ~Graphics();
     void Init();
     void SetGfxMode(int x, int y, int d, bool fullscreen = true);
     void ToggleFullscreen();
