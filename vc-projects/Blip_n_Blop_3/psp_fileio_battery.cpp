@@ -410,8 +410,11 @@ static ProbeResult runOne(ProbeApi api) {
             result.phase = gJob.phase;
             result.apiValue = gJob.apiValue;
             result.errorValue = gJob.errorValue;
-            result.cleanupCode = sceKernelTerminateDeleteThread(tid);
-            if (result.cleanupCode < 0) gAbortProbes = true;
+            // IMPORTANT: do NOT terminate a thread blocked in libc/libstdc++/I/O.
+            // Killing it can strand a shared runtime or file-manager lock and make
+            // later SDL_Init/file probes hang for reasons caused by the test itself.
+            // The caller reports this first timeout and halts the battery immediately.
+            result.cleanupCode = 0;
             return result;
         }
     } else {
@@ -441,7 +444,9 @@ static StageResult* newStage(const char* name, int initResult) {
                              s.name, i + 1, kApiCount,
                              apiName(static_cast<ProbeApi>(i)));
         s.probes[i] = runOne(static_cast<ProbeApi>(i));
-        if (gAbortProbes) break;
+        // Stop at the first timeout/thread failure. Do not start a second probe
+        // while a worker may still be blocked inside a shared PSP I/O/runtime lock.
+        if (gAnyTimeout || gAbortProbes) break;
     }
     return &s;
 }
@@ -502,8 +507,10 @@ static void reportBattery(int currentJoyCount, int fmodResult,
     }
     if (line[0]) pspDebugScreenPrintf("%s\n", line);
     if (!haveFailureDetail) pspDebugScreenPrintf("none: all tested APIs passed\n");
-    pspDebugScreenPrintf("extra: FMOD=%d WIN=%d RENDER=%d JOY=%d\n",
-                         fmodResult, windowResult, rendererResult, currentJoyCount);
+    if (fmodResult != -999 || windowResult != -999 || rendererResult != -999 || currentJoyCount != -999) {
+        pspDebugScreenPrintf("extra: FMOD=%d WIN=%d RENDER=%d JOY=%d\n",
+                             fmodResult, windowResult, rendererResult, currentJoyCount);
+    }
     if (gMainThreadProbeRan) {
         pspDebugScreenPrintf("main-thread POSIX: fd=%d errno=%d close=%d\n",
                              gMainOpenResult, gMainOpenErrno, gMainCloseResult);
@@ -516,8 +523,19 @@ static void reportBattery(int currentJoyCount, int fmodResult,
         pspDebugScreenPrintf("STOP: probe thread failure; remaining API probes skipped\n");
     pspDebugScreenPrintf("Battery done; report remains on screen.\n");
 }
+static void stopAfterUnsafeProbe() {
+    if (!gAnyTimeout && !gAbortProbes) return;
+    reportBattery(-999, -999, -999, -999);
+    pspDebugScreenSetXY(0, 30);
+    pspDebugScreenPrintf("STOP: first timeout/failure shown above.\n");
+    pspDebugScreenPrintf("No more tests were started after it.\n");
+    pspDebugScreenPrintf("Power-cycle the PSP before another run.\n");
+    for (;;) sceKernelDelayThread(1000000);
+}
+
 static void runStage(const char* name, int initResult = 0) {
     newStage(name, initResult);
+    stopAfterUnsafeProbe();
 }
 
 } // namespace
@@ -549,8 +567,10 @@ void runPspIoBattery() {
 
     runStage("BASE");
 
-    markStep("SDL_Init(0)");
+    markStep("SDL_Init(0) ENTERING");
     int rc = SDL_Init(0);
+    pspDebugScreenSetXY(0, 1);
+    pspDebugScreenPrintf("RETURN SDL_Init(0) rc=%d\n", rc);
     runStage("SDL0", rc);
 
     markStep("SDL_InitSubSystem(TIMER)");

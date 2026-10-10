@@ -1,38 +1,27 @@
-# Blip & Blop 3 — PSP file-I/O battery diagnostic
+# Blip & Blop 3 — PSP file-I/O battery diagnostic (safe-stop revision)
 
-This is a **diagnostic-only build**, not the gameplay build. It runs a timed test matrix, then leaves the final report on the PSP screen. It does not need controller input to finish.
+This is a diagnostic-only build, not the gameplay build. It does not require controller input. The battery tests multiple file-access APIs at successive SDL lifecycle stages and leaves the result on the PSP debug screen.
+
+## Important safety correction
+
+The earlier battery revision could terminate a worker blocked inside libc/libstdc++/file I/O and then continue into SDL initialization. That can strand a shared runtime or file-manager lock and contaminate later results. This revision **never terminates a timed-out probe thread and immediately stops the entire battery at the first timeout or probe-thread failure**. The output is therefore about the earliest observed failing probe, not a matrix filled by continuing after a potentially poisoned runtime. Power-cycle the PSP before each new run if a timeout occurred.
 
 ## What it tests
 
-At each lifecycle point it probes the same known files using independent access paths:
+At each lifecycle point it probes `data/bb.scr`, `./data/bb.scr`, and `data/uk.dat` through POSIX `open/read/close`, PSP-native `sceIoOpen/read/close`, C `fopen/fread/fclose`, C++ `ifstream`, SDL RWops, directory enumeration, and file metadata. Stages include baseline before SDL, `SDL_Init(0)`, TIMER, EVENTS, AUDIO, JOYSTICK, GAMECONTROLLER, VIDEO, FMOD/audio init, window/renderer creation, joystick calls, and shutdown.
 
-- POSIX `open/read/close` on `data/bb.scr`, `./data/bb.scr`, and `data/uk.dat`.
-- PSP-native `sceIoOpen/read/close`.
-- C stdio `fopen/fread/fclose`.
-- C++ `ifstream`.
-- SDL `SDL_RWFromFile/SDL_RWread/SDL_RWclose`.
-- POSIX `opendir/readdir/closedir` and PSP-native `sceIoDopen/Dread/Dclose`.
-- POSIX `stat` and PSP-native `sceIoGetstat`.
+Each individual probe runs in a worker with a 350 ms watchdog to keep a blocked call from freezing the main thread. If a worker times out, it is left alone (not terminated), the screen reports the stage/API/phase, and **no additional tests or SDL stages run**. This deliberately trades a completed matrix for trustworthy first-failure data. API errors that return normally are recorded and do not stop the battery.
 
-Stages are baseline (before SDL), `SDL_Init(0)`, TIMER, EVENTS, AUDIO, JOYSTICK, GAMECONTROLLER, VIDEO, FMOD init, window creation, renderer creation, joystick query/open/close, FMOD close, window teardown, VIDEO shutdown and `SDL_Quit`.
+## Reading the screen
 
-Each API probe runs in a worker thread with a 350 ms watchdog. If a call stalls, the battery records the operation phase and attempts to terminate that worker so remaining tests can run. The baseline open/close is also performed directly on the main thread before SDL. After the live-SDL API matrix is displayed, the battery makes one final, deliberately unguarded `open()` on the main thread (the same context used by `HiScores::load`). If no worker operation timed out, a final main-thread probe is made with live SDL; if that reproduces the hang, the last visible marker is `MAIN THREAD open(data/bb.scr): BEFORE CALL`, with the completed matrix retained above it. The main-thread probe is intentionally skipped if a worker timed out, because terminating a stuck I/O worker could itself leave shared file-manager state uncertain. If open returns but close hangs, the final row shows `MAIN close(fd): BEFORE CALL`.
+- `.` — test returned successfully.
+- `E` — API returned an error.
+- `T` — test did not finish before the watchdog. The phase identifies whether it hung in open/stat, read/readdir, or close.
+- `X` — PSP worker creation/start failed.
+- `-` — test was not run.
 
-## Reading the result
-
-The screen is cleared on startup and carries a build timestamp so results cannot be confused with earlier runs. The compact matrix uses:
-
-- `.` — all parts of that API test returned successfully.
-- `E` — API returned an error (raw result and `errno` are recorded where relevant).
-- `T` — a probe timed out; the report shows its phase (open/stat, read/readdir, close, etc.).
-- `X` — PSP worker creation/start failed. If probe-thread setup or cleanup fails, the battery stops starting more worker probes to avoid concurrent access to shared state.
-
-Find the **first row that changes from `.`** for each API family. If POSIX, stdio, C++ streams, SDL RW and PSP-native I/O all first fail at the same SDL lifecycle stage, that points to a shared PSP I/O/runtime interaction. If only one wrapper fails while `sceIo*` remains good, the wrapper/API path becomes the focus. If calls fail only after FMOD or renderer/window setup, that stage is distinct from SDL subsystem startup.
-
-The tests run sequentially; after a timeout, a PSP file-manager lock could affect later API probes in the same process. Therefore, the first timeout row/phase is the primary signal; later `T` entries should be treated as potential cascade effects, not independent proof.
+`STEP: SDL_Init(0) ENTERING` is written immediately before the call; `RETURN SDL_Init(0) rc=...` is written only after it returns. The stage matrix appears only after the listed stage's probes complete, or immediately after a probe timeout.
 
 ## Build
 
-The PSP CMake target in this archive defines `BLIP_PSP_IO_BATTERY=1`, which routes startup into the test harness. Build it with the same PSPDEV workflow as the previous EBOOT. Use the normal source ZIP, not this diagnostic ZIP, when returning to gameplay work.
-
-**Note:** this environment does not have the PSPDEV toolchain installed, so the archive is source-patched and ZIP-validated, but not cross-compiled or hardware-tested here.
+Build with the existing PSPDEV workflow and package the same `data/` directory as the game. Use the ordinary source ZIP when returning to gameplay work. This environment lacks the PSPDEV cross-toolchain, so this archive has not been cross-compiled or hardware-tested.
