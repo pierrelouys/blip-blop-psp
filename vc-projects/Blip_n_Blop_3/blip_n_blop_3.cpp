@@ -28,6 +28,7 @@
 
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
+#include <pspdebug.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
 #endif
@@ -208,20 +209,12 @@ static bool InitApp(int nCmdShow) {
     debug << "InitApp: hi_scores.init returned\n";
 
     debug << "InitApp: about to load hi-scores file " << HISCORES_FILE << "\n";
-#ifdef BLIP_PSP
-    // PSP boot workaround: high scores are optional, and the existing legacy
-    // stdio-based read is the current startup boundary. hi_scores.init() above
-    // has already populated a safe default table, so don't enter that path on
-    // PSP until the file-I/O issue is resolved. Desktop behavior is unchanged.
-    debug << "InitApp: PSP build skips legacy hi-score file read; defaults retained\n";
-#else
     if (!hi_scores.load(HISCORES_FILE)) {
         debug << "Cannot load hi-scores file. Use default hi-scores\n";
         hi_scores.init();
     } else {
         debug << "Using " << HISCORES_FILE << " as hiscores file\n";
     }
-#endif
 
     //------------------------------------------------------------------
     //                      Les fichiers textes
@@ -500,6 +493,10 @@ static bool InitApp(int nCmdShow) {
 
 #undef main
 int main(int argc, char** argv) {
+#ifdef BLIP_PSP
+    // PSPSDK native debug console is the startup trace sink on PSP.
+    pspDebugScreenInit();
+#endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -544,17 +541,11 @@ int main(int argc, char** argv) {
 
     // Sauvegarde les hi-scores
     //
-#ifdef BLIP_PSP
-    // Don't write a table on PSP while loading is bypassed: it would silently
-    // replace the existing score file with defaults or session-only values.
-    debug << "PSP build skips hi-score save while startup I/O workaround is active\n";
-#else
     if (!hi_scores.save(HISCORES_FILE)) {
         debug << "Cannot save hi-scores\n";
     } else {
         debug << "Saving " << HISCORES_FILE << " as hi-scores file.\n";
     }
-#endif
 
     // Sauvegarde la configuration
     //
