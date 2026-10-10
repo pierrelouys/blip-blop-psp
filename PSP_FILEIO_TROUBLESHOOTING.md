@@ -8,4 +8,4 @@ Changes:
 - The PSP language text loader uses PSPSDK-native `sceIoOpen`/`sceIoRead`/`sceIoClose` rather than `std::ifstream`, logs the PSP return code and byte count, and validates each text-record ID before allocating the vector.
 - Desktop I/O remains based on the existing standard library APIs.
 
-The PSPDEV APIs `sceIoOpen` and `sceIoRead` are used in the official PSPSDK file-I/O samples. Their user-mode import stubs are part of PSPSDK `libpspuser.a` (`IoFileMgrForUser`); there is no separate `pspiofilemgr` library dependency. This source has not been compiled or run on hardware in this environment.
+The PSPDEV APIs `sceIoOpen` and `sceIoRead` are used in the official PSPSDK file-I/O samples. This source has not been compiled or run on hardware in this environment.
