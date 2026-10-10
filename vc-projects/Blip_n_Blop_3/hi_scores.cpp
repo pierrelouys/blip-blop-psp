@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hi_scores.h"
+#include "ben_debug.h"
 
 void HiScores::init()
 {
@@ -83,34 +84,48 @@ bool HiScores::save(const char * file)
 
 bool HiScores::load(const char * file)
 {
-	FILE *	f;
-	int		som;
+    debug << "HiScores::load: opening " << file << "\n";
+    FILE *f = fopen(file, "rb");
+    if (f == NULL) {
+        debug << "HiScores::load: fopen failed\n";
+        return false;
+    }
+    debug << "HiScores::load: fopen succeeded; reading records\n";
 
-	f = fopen(file, "rb");
+    int som = 0;
+    for (int i = 0; i < HS_NB_SCORES; ++i) {
+        size_t scoreBytes = fread(&scores[i], 1, sizeof(scores[i]), f);
+        if (scoreBytes != sizeof(scores[i])) {
+            debug << "HiScores::load: short score read at record " << i
+                  << ", bytes=" << scoreBytes << "\n";
+            fclose(f);
+            return false;
+        }
+        size_t nameBytes = fread(names[i], 1, HS_NAME_LENGTH, f);
+        if (nameBytes != HS_NAME_LENGTH) {
+            debug << "HiScores::load: short name read at record " << i
+                  << ", bytes=" << nameBytes << "\n";
+            fclose(f);
+            return false;
+        }
+    }
 
-	if (f == NULL)
-		return false;
+    if (fread(&som, 1, sizeof(som), f) != sizeof(som)) {
+        debug << "HiScores::load: short checksum read\n";
+        fclose(f);
+        return false;
+    }
+    debug << "HiScores::load: all bytes read; decrypting/checking checksum\n";
 
+    crypte();
+    int crc = 0;
+    for (int i = 0; i < HS_NB_SCORES; ++i) {
+        crc += scores[i];
+        for (int j = 0; j < HS_NAME_LENGTH; ++j)
+            crc += names[i][j];
+    }
 
-	for (int i = 0; i < HS_NB_SCORES; i++) {
-		fread(&scores[i], 1, sizeof(scores[i]), f);
-		fread(names[i], 1, HS_NAME_LENGTH, f);
-	}
-
-	fread(&som, 1, sizeof(som), f);
-
-	crypte();
-
-	int crc = 0;
-
-	for (int i = 0; i < HS_NB_SCORES; i++) {
-		crc += scores[i];
-
-		for (int j = 0; j < HS_NAME_LENGTH; j++)
-			crc += names[i][j];
-	}
-
-
-	fclose(f);
-	return (som == crc);
+    fclose(f);
+    debug << "HiScores::load: checksum complete; valid=" << (som == crc) << "\n";
+    return som == crc;
 }
