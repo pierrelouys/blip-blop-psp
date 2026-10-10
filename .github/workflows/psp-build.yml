@@ -98,8 +98,14 @@ jobs:
           grep -q '\$(PSPSDK)/lib/build.mak' "$PSP_PROJECT_DIR/Makefile.psp"
           grep -q 'PSP_NON_SYSTEM_LIBS.*SDL_PKG_LIBS_RAW' "$PSP_PROJECT_DIR/Makefile.psp"
           grep -q 'LIBS := \$(PSP_NON_SYSTEM_LIBS) -lm \$(PSP_SYSTEM_LIBS)' "$PSP_PROJECT_DIR/Makefile.psp"
+          grep -q 'LINK.c = \$(CC) \$(CFLAGS)' "$PSP_PROJECT_DIR/Makefile.psp"
+          if grep -q 'LINK.c = \$(CXX)' "$PSP_PROJECT_DIR/Makefile.psp"; then
+            echo "Do not link with psp-g++: it can append libstdc++ after the PSP import libraries." >&2
+            exit 1
+          fi
+          grep -q 'PSP_NON_SYSTEM_LIBS += -lstdc++' "$PSP_PROJECT_DIR/Makefile.psp"
           grep -q 'Do not build the PSP target through CMake' "$PSP_PROJECT_DIR/CMakeLists.txt"
-          echo "Verified the PSP build uses PSPSDK build.mak and puts one PSP library group at the end."
+          echo "Verified the PSP build uses psp-gcc, explicitly links libstdc++ once, and puts PSP libraries in one final group."
 
       - name: Build with PSPDEV's official container
         shell: bash
@@ -124,9 +130,17 @@ jobs:
               if grep -Eiq "stubs out of order|could not fixup imports|unmatched NIDs|invalid stub address|no nid section|no sceModuleInfo section" build-psp.log; then
                 echo "PSPSDK import/module metadata validation failed; refusing to publish EBOOT.PBP." >&2
                 echo "--- PSP link diagnostics ---" >&2
-                grep -E "^(psp-g\+\+|psp-gcc|SDL2_mixer static closure|Application/codec libs|Final PSP system-library group|Error,|Warning:|.*stubs out of order)" build-psp.log >&2 || true
+                grep -E "^(psp-g\+\+|psp-gcc|SDL2_mixer static closure|Application/codec libs|Link driver:|Final PSP system-library group|Error,|Warning:|.*stubs out of order)" build-psp.log >&2 || true
                 echo "--- psp-pkg-config static closure ---" >&2
                 psp-pkg-config --static --libs SDL2_mixer 2>&1 || true
+                echo "--- Rebuilding an unfixed ELF for verbose import diagnostics ---" >&2
+                make -f Makefile.psp clean >/dev/null 2>&1 || true
+                if make -f Makefile.psp NO_FIXUP_IMPORTS=1 blipblop.elf > import-diagnostic-build.log 2>&1; then
+                  psp-fixup-imports -v blipblop.elf > import-diagnostic.log 2>&1 || true
+                  tail -n 240 import-diagnostic.log >&2 || true
+                else
+                  cat import-diagnostic-build.log >&2
+                fi
                 exit 1
               fi
               test -s EBOOT.PBP

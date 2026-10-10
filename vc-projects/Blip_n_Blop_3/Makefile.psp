@@ -27,36 +27,42 @@ CFLAGS += $(SDL_PKG_CFLAGS) -O2 -G0 -fno-strict-aliasing -DBLIP_PSP=1
 CXXFLAGS += -std=gnu++14 -O2 -G0 -fno-strict-aliasing -DBLIP_PSP=1
 
 # The SDL2_mixer .pc file pulls in SDL2 and its codec closure through Requires.
-# Do not add a second independent SDL2 closure. Also remove the runtime / SDK
-# libraries from this early group; they are re-added once at the tail below.
-PSP_NON_SYSTEM_LIBS := $(filter-out -lpsp% -lc -lg -lm -lGL,$(SDL_PKG_LIBS_RAW))
+# Do not add a second independent SDL2 closure. Strip PSP/system runtime libs
+# from this group; the C++ runtime is re-added once before the PSP library tail.
+PSP_NON_SYSTEM_LIBS := $(filter-out -lpsp% -lc -lg -lm -lGL -lstdc++,$(SDL_PKG_LIBS_RAW))
+# Always add the C++ runtime exactly once, in the explicit pre-SDK group.
+PSP_NON_SYSTEM_LIBS += -lstdc++
 PSP_PKG_SYSTEM_LIBS := $(filter -lpsp%,$(SDL_PKG_LIBS_RAW))
 
 include $(PSPSDK)/lib/build.mak
 
-# build.mak normally links with CC. This project is C++, so use psp-g++ as the
-# linker driver to pull in the correct C++ runtime.
-LINK.c = $(CXX) $(CXXFLAGS) $(LDFLAGS)
+# Use PSPSDK build.mak's C linker driver (psp-gcc), not psp-g++.
+# psp-g++ automatically appends -lstdc++ after the explicit libraries; that
+# second copy can put C++ runtime imports after the PSP import libraries. We add
+# -lstdc++ exactly once above, before the PSP library group, and use psp-gcc.
+LINK.c = $(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS)
 
-# Based on PSPDEV's canonical PSP.cmake ordering. Add any extra -lpsp* modules
-# requested by the installed SDL2_mixer pkg-config closure, but never earlier.
+# Keep *all* PSP import libraries as one tail group. The C driver supplies its
+# normal libc/libgcc startup/runtime libraries itself; don't insert -lc/-lg in
+# front of this group. Add any extra PSP libs reported by SDL2_mixer, but avoid
+# duplicates of the known SDK entries.
 PSP_SYSTEM_LIBS := \
-    -lg -lc \
-    -lpspdebug -lpspctrl -lpspsdk \
+    -lpspdebug -lpspdisplay -lpspge -lpspctrl -lpspsdk \
     -lpspnet -lpspnet_inet -lpspnet_apctl -lpspnet_resolver \
     -lpspaudiolib -lpsputility -lGL \
-    -lpspvfpu -lpspdisplay -lpsphprm -lpspirkeyb \
-    -lpsprtc -lpspaudio -lpspvram -lpspgu -lpspge -lpspuser
+    -lpspvfpu -lpsphprm -lpspirkeyb -lpsprtc \
+    -lpspaudio -lpspvram -lpspgu -lpspuser -lpsppower
 PSP_SYSTEM_LIBS += $(filter-out $(PSP_SYSTEM_LIBS),$(PSP_PKG_SYSTEM_LIBS))
 
-# Override build.mak's default library list after including it, so its standard
-# PSP libraries aren't duplicated ahead of this complete tail group.
+# Override build.mak's default library list after including it: all SDL/codec
+# and C++ runtime libraries first, then the single PSP import-library tail.
 LIBS := $(PSP_NON_SYSTEM_LIBS) -lm $(PSP_SYSTEM_LIBS)
 
 .PHONY: psp-link-info
 psp-link-info:
 	@echo "SDL2_mixer static closure (raw): $(SDL_PKG_LIBS_RAW)"
 	@echo "Application/codec libs before PSP system group: $(PSP_NON_SYSTEM_LIBS) -lm"
+	@echo "Link driver: $(CC) (C driver; avoids implicit trailing -lstdc++)"
 	@echo "Final PSP system-library group: $(PSP_SYSTEM_LIBS)"
 
 # PSPSDK's build.mak already defines all -> $(FINAL_TARGET). Add the PBP so a
