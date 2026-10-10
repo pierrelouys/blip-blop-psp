@@ -27,4 +27,6 @@ int PauseMenu::ProcessEvent() {
         }
         return MenuType::Main;
     }
+    // Keep the pause menu active until the user chooses Resume, Options, or Exit.
+    return MenuType::Main;
 }
