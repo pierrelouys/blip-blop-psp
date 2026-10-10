@@ -5,6 +5,7 @@ This update retains the PSP compile/link fixes already in the package and makes 
 1. `BlipBlop.log` is configured for immediate flushing, so messages remain available if the process stalls instead of exiting normally.
 2. `Game::go()` presents the existing `PLEASE WAIT` message before it starts opening/parsing the intro cinematic.
 3. The cinematic parser now treats an unexpected end-of-file as the end of that cinematic instead of allowing `playScene()` to spin forever with `fini == false`. Renderer startup and major `InitApp()` stages are also logged.
+4. New fine-grained trace points start immediately after `InitApp: SDL video/runtime initialized`, including before entering `FSOUND_Init()` and around each SDL_mixer operation (`Mix_Init`, `Mix_OpenAudio`, and `Mix_AllocateChannels`). This is intended to pinpoint the exact call that stops making progress.
 
 ## Testing on the PSP
 

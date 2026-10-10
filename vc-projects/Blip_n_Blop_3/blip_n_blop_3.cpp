@@ -10,7 +10,6 @@
 #include <string.h>
 
 #include "ben_debug.h"
-#include "psp_trace.h"
 #include "ben_divers.h"
 #include "config.h"
 #include "dd_gfx.h"
@@ -146,8 +145,6 @@ static void analyseCmdLine(char* cmd) {
 }
 
 static bool InitApp(int nCmdShow) {
-    PSPTrace("TRACE_BUILD=PSP_KNOWN_FLAGS_TRACE_20261010_B");
-    PSPTrace("InitApp: entered");
     struct {
         int height;
         int width;
@@ -162,63 +159,55 @@ static bool InitApp(int nCmdShow) {
     debug << "Blip & Blop - (c) LOADED Studio - " << __DATE__ << "\n";
     debug
         << "---------------------------------------------------------------\n";
-    PSPTrace("InitApp: entering before first regular-log write");
     debug << "InitApp: beginning initialization\n";
-    PSPTrace("InitApp: regular-log initialization message written");
 
     //------------------------------------------------------------------
     // SDL runtime first: SDL_mixer (the legacy FMOD shim) requires SDL's
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
-    PSPTrace("InitApp: immediately before DDInitDirectDraw");
     DDInitDirectDraw();
-    PSPTrace("InitApp: DDInitDirectDraw returned");
-    PSPTrace("InitApp: immediately before SDL video/runtime log write");
     debug << "InitApp: SDL video/runtime initialized\n";
-    PSPTrace("InitApp: immediately after SDL video/runtime log write");
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
-    PSPTrace("InitApp: immediately before FSOUND_Init regular-log write");
-    debug << "InitApp: calling FSOUND_Init\n";
-    PSPTrace("InitApp: immediately after FSOUND_Init regular-log write");
-    PSPTrace("InitApp: immediately before FSOUND_Init call");
-    if (!FSOUND_Init(44100, CHANNEL_NUMBER, 0)) {
-        PSPTrace("InitApp: FSOUND_Init call returned failure");
-        debug << "InitApp: FSOUND_Init returned failure\n";
+    debug << "InitApp: about to call FSOUND_Init\n";
+    const signed char fmodInitResult = FSOUND_Init(44100, CHANNEL_NUMBER, 0);
+    debug << "InitApp: FSOUND_Init returned " << static_cast<int>(fmodInitResult) << "\n";
+    if (!fmodInitResult) {
+        debug << "InitApp: FMOD initialization failed; calling Warning\n";
         Warning("Cannot initialise FMOD. Sound will be turned off");
+        debug << "InitApp: Warning returned\n";
         sound_on = false;
+        debug << "InitApp: sound_on disabled\n";
         music_on = false;
+        debug << "InitApp: music_on disabled\n";
     } else {
-        PSPTrace("InitApp: FSOUND_Init call returned success");
-        debug << "InitApp: FSOUND_Init returned success\n";
         // Pour éviter que les musiques ne se fassent écraser par les sons
-        //
+        debug << "InitApp: about to call FSOUND_SetPriority\n";
         FSOUND_SetPriority(0, 255);
-        debug << "InitApp: FSOUND_SetPriority completed\n";
+        debug << "InitApp: FSOUND_SetPriority returned\n";
     }
-
-    PSPTrace("InitApp: audio initialization block completed");
+    debug << "InitApp: audio initialization step complete\n";
 
     //------------------------------------------------------------------
     //                      Charge la configuration
     //------------------------------------------------------------------
 
-    PSPTrace("InitApp: before load_BB3_config");
+    debug << "InitApp: about to load configuration " << CONFIG_FILE << "\n";
     load_BB3_config(CONFIG_FILE);
-    PSPTrace("InitApp: after load_BB3_config");
     debug << "InitApp: configuration loaded; lang_type=" << lang_type << "\n";
 
     //------------------------------------------------------------------
     //                      Charge les hi scores
     //------------------------------------------------------------------
 
-    PSPTrace("InitApp: before hi_scores.init");
+    debug << "InitApp: about to initialize hi-scores\n";
     hi_scores.init();
-    PSPTrace("InitApp: after hi_scores.init");
+    debug << "InitApp: hi_scores.init returned\n";
 
+    debug << "InitApp: about to load hi-scores file " << HISCORES_FILE << "\n";
     if (!hi_scores.load(HISCORES_FILE)) {
         debug << "Cannot load hi-scores file. Use default hi-scores\n";
         hi_scores.init();
@@ -230,7 +219,7 @@ static bool InitApp(int nCmdShow) {
     //                      Les fichiers textes
     //------------------------------------------------------------------
 
-    PSPTrace("InitApp: before language text data load");
+    debug << "InitApp: about to select language data; lang_type=" << lang_type << "\n";
     if (lang_type == LANG_UK) {
         debug << "InitApp: loading data/uk.dat\n";
         if (!loadTxtData("data/uk.dat")) {
@@ -249,7 +238,7 @@ static bool InitApp(int nCmdShow) {
     //                      Input (SDL Events)
     //------------------------------------------------------------------
 
-    PSPTrace("InitApp: before in.open");
+    debug << "InitApp: about to initialize input\n";
     if (!in.open()) {
         Bug("Cannot initialise DirectInput. Make sure DirectX 7 or better is "
             "installed.");
@@ -296,7 +285,7 @@ static bool InitApp(int nCmdShow) {
 
     // Mode EXCLUSIF (bourrin quoi...)
 
-    PSPTrace("InitApp: before graphics mode setup");
+    debug << "InitApp: setting active flag\n";
     active = true;  // Activate the game loop
 
     debug << "Exclusive mode set\n";
@@ -357,9 +346,7 @@ static bool InitApp(int nCmdShow) {
 
     // Crée la surface primaire avec double buffer
     debug << "Creating primSurface\n";
-    PSPTrace("InitApp: before DDCreatePrimary");
     primSurface = DDCreatePrimary(backSurface);
-    PSPTrace("InitApp: after DDCreatePrimary");
 
     if (primSurface == NULL || backSurface == NULL) {
         Bug("Cannot get a primary surface. Please reboot your PC and try to "
@@ -373,10 +360,8 @@ static bool InitApp(int nCmdShow) {
     //                      Surface système
     //------------------------------------------------------------------
     debug << "Creating systemSurface\n";
-    PSPTrace("InitApp: before system surface creation");
     systemSurface =
         DDCreateSurface(win_size.width, win_size.height, DDSURF_SYSTEM);
-    PSPTrace("InitApp: after system surface creation");
 
     if (systemSurface == NULL) {
         Bug("Not enough memory. Blip'n Blop needs 32 Mo of free memory. Try to "
@@ -389,7 +374,6 @@ static bool InitApp(int nCmdShow) {
     //                      LGX paker
     //------------------------------------------------------------------
     debug << "Initializing LGXpaker\n";
-    PSPTrace("InitApp: before LGXpaker.init");
     if (!LGXpaker.init(primSurface)) {
         Bug("Cannot initialise LGX paker. Please get the latest drivers for "
             "your video card.");
@@ -439,7 +423,6 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     debug << "InitApp: loading fonts\n";
-    PSPTrace("InitApp: before font loading");
     if (!fnt_menu.load("data/menu.lft", mem_flag)) {
         Bug("Cannot open the file data/menu.lft");
         return false;
@@ -477,7 +460,6 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     debug << "InitApp: loading interface assets\n";
-    PSPTrace("InitApp: before interface GFX load");
     if (!pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST)) {
         debug << "Cannot load interface.\n";
         return false;
@@ -485,13 +467,11 @@ static bool InitApp(int nCmdShow) {
         debug << "Successfully loaded interface.\n";
     }
 
-    PSPTrace("InitApp: before interface music bank open");
     if (!mbk_inter.open("data/inter.mbk", false)) {
         debug << "Cannot load interface musics.\n";
         return false;
     }
 
-    PSPTrace("InitApp: before second interface music bank open");
     if (!mbk_interl.open("data/interl.mbk", true)) {
         debug << "Cannot load interface musics (p2).\n";
         return false;
@@ -506,15 +486,12 @@ static bool InitApp(int nCmdShow) {
     graphicInstance->GetAvailableVidMem(&ddscaps2dummy, &vid_mem1, &vid_mem2);
     debug << "Available video memory : " << (vid_mem2 >> 10) << " Ko\n";*/
 
-    PSPTrace("InitApp: initialization complete");
     debug << "InitApp: initialization complete\n";
     return true;  // C'est fini!
 }
 
 #undef main
 int main(int argc, char** argv) {
-    PSPTrace("TRACE_BUILD=PSP_TRACE_20261010_A");
-    PSPTrace("main: entered");
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);

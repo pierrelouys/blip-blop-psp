@@ -1,7 +1,6 @@
 #include "graphics.h"
 
 #include "errors.h"
-#include "psp_trace.h"
 
 extern SDL::Surface* backSurface;
 
@@ -23,28 +22,18 @@ Graphics::~Graphics() {
 
 void Graphics::Init() {
 #ifdef BLIP_PSP
-    // IMPORTANT: preserve the original subsystem combination. The video-only
-    // experiment stopped inside SDL_Init on the user's PSP, while the original
-    // combined call had returned successfully. Do not split or change flags
-    // during this diagnostic pass.
+    // Keep the SDL subsystem set small on the PSP-1000. Audio is shared with
+    // the legacy FMOD shim, while SDL2 supplies rendering, timers and controls.
     const Uint32 wanted = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER |
                           SDL_INIT_EVENTS | SDL_INIT_JOYSTICK |
                           SDL_INIT_GAMECONTROLLER;
-    PSPTrace("TRACE_BUILD=PSP_KNOWN_FLAGS_TRACE_20261010_B");
-    PSPTrace("Graphics::Init: immediately before SDL_Init(original combined flags)");
-    const int initResult = SDL_Init(wanted);
-    PSPTrace(initResult == -1
-                 ? "Graphics::Init: SDL_Init(original combined flags) returned error"
-                 : "Graphics::Init: SDL_Init(original combined flags) returned success");
-    if (initResult == -1) {
-        debug << "Graphics::Init: SDL_Init failed: " << SDL_GetError() << "\n";
-        throw std::runtime_error(std::string("Can't initialize SDL: ") + SDL_GetError());
-    }
 #else
-    if (SDL_Init(SDL_INIT_EVERYTHING) == -1) {
-        throw std::runtime_error(std::string("Can't initialize SDL: ") + SDL_GetError());
-    }
+    const Uint32 wanted = SDL_INIT_EVERYTHING;
 #endif
+    if (SDL_Init(wanted) == -1) {
+        throw std::runtime_error(std::string("Can't initialize SDL: ") +
+                                 SDL_GetError());
+    }
 }
 
 void Graphics::ToggleFullscreen() {
