@@ -12,6 +12,11 @@ CI can verify compilation and produce an `EBOOT.PBP` without the original data, 
 
 Requirements: the PSPDEV toolchain, the PSP SDL2 and SDL2_mixer packages, CMake, and a PSP with custom firmware or PPSSPP for running the output.
 
+The canonical CMake configuration is at the repository root. A compatibility
+entry point at `Blip_n_Blop_3/CMakeLists.txt` is also provided for CI scripts
+that expect the original source-directory name; both configure the same source
+tree and generate the package in the selected build directory.
+
 With a local PSPDEV installation:
 
 ```sh
@@ -59,6 +64,7 @@ The D-pad is mapped to SDL arrow keys; Cross is also mapped to Enter and the ori
 - Scales the 4:3 game image to a centered 363×272 RGB565 presentation surface with black side bars. This preserves the original aspect ratio.
 - Reuses one streaming SDL texture between frames instead of allocating and destroying a texture on each flip.
 - Initializes SDL before SDL_mixer, bridges PSP controls to the old keyboard-oriented input system, and bounds-checks legacy joystick event indices.
+- Makes the legacy FMOD header compatible with PSPDEV’s non-Windows GNU toolchain; the port’s `fake_fmod.cpp` supplies the SDL_mixer-backed compatibility implementation.
 - Uses `-O2` for the release target rather than assuming the PSP’s best performance always comes from `-O3`.
 - Does not use the Media Engine or experimental VME features; this is a 2D SDL surface game, and the port prioritizes a conventional SDL2 path that can also run under PPSSPP.
 
@@ -69,11 +75,3 @@ The D-pad is mapped to SDL arrow keys; Cross is also mapped to Enter and the ori
 ## Validation status
 
 Source-level and packaging checks were performed when preparing this archive. This environment did not have PSPDEV, PSP SDL2 development libraries, PPSSPP, or PSP hardware available, so a cross-compile, emulator smoke test, and PSP-1000 performance/memory test could not be performed here. The first run with the real assets should be treated as the necessary runtime validation step.
-
-
-## Repository layout note
-
-The legacy source files (including `fmod.h`) are in the repository root. The
-`Blip_n_Blop_3/` directory contains only a compatibility `CMakeLists.txt`;
-there is no `Blip_n_Blop_3/fmod.h`. The PSP CI therefore checks the root
-`fmod.h` and configures CMake from the repository root.
