@@ -44,94 +44,6 @@ size_t Mp3FrameLength(const Uint8* p, size_t remaining) {
     return frame_length >= 4 ? frame_length : 0;
 }
 
-
-// SDL_mixer music decoders may seek back to logical offset zero while opening
-// or decoding. Passing a file RWops positioned at the MP3 frame is insufficient:
-// an absolute seek would expose the legacy zero-filled .zik prefix again. This
-// lightweight view makes the first valid MP3 frame the beginning of the stream
-// without copying the whole music file into the PSP-1000's limited RAM.
-struct OffsetRWData {
-    SDL_RWops* base;
-    Sint64 start;
-    Sint64 length;
-};
-
-Sint64 SDLCALL OffsetRWSize(SDL_RWops* context) {
-    const OffsetRWData* state = static_cast<const OffsetRWData*>(context->hidden.unknown.data1);
-    return state ? state->length : -1;
-}
-
-Sint64 SDLCALL OffsetRWSeek(SDL_RWops* context, Sint64 offset, int whence) {
-    OffsetRWData* state = static_cast<OffsetRWData*>(context->hidden.unknown.data1);
-    if (!state || !state->base) return -1;
-
-    Sint64 target = 0;
-    switch (whence) {
-        case RW_SEEK_SET: target = offset; break;
-        case RW_SEEK_CUR: {
-            const Sint64 absolute = SDL_RWtell(state->base);
-            if (absolute < state->start) return -1;
-            target = absolute - state->start + offset;
-            break;
-        }
-        case RW_SEEK_END: target = state->length + offset; break;
-        default: return -1;
-    }
-    if (target < 0 || target > state->length) return -1;
-    const Sint64 absolute = SDL_RWseek(state->base, state->start + target, RW_SEEK_SET);
-    return absolute < 0 ? -1 : absolute - state->start;
-}
-
-size_t SDLCALL OffsetRWRead(SDL_RWops* context, void* ptr, size_t size, size_t maxnum) {
-    OffsetRWData* state = static_cast<OffsetRWData*>(context->hidden.unknown.data1);
-    return (state && state->base) ? SDL_RWread(state->base, ptr, size, maxnum) : 0;
-}
-
-size_t SDLCALL OffsetRWWrite(SDL_RWops*, const void*, size_t, size_t) {
-    return 0;  // Music sources are read-only.
-}
-
-int SDLCALL OffsetRWClose(SDL_RWops* context) {
-    if (!context) return 0;
-    OffsetRWData* state = static_cast<OffsetRWData*>(context->hidden.unknown.data1);
-    if (state) {
-        if (state->base) SDL_RWclose(state->base);
-        delete state;
-    }
-    SDL_FreeRW(context);
-    return 0;
-}
-
-SDL_RWops* CreateOffsetRW(SDL_RWops* base, size_t start) {
-    if (!base) return nullptr;
-    const Sint64 total = SDL_RWsize(base);
-    if (total < 0 || static_cast<Sint64>(start) >= total ||
-        SDL_RWseek(base, static_cast<Sint64>(start), RW_SEEK_SET) < 0) {
-        SDL_RWclose(base);
-        return nullptr;
-    }
-
-    SDL_RWops* view = SDL_AllocRW();
-    OffsetRWData* state = new (std::nothrow) OffsetRWData{
-        base, static_cast<Sint64>(start), total - static_cast<Sint64>(start)};
-    if (!view || !state) {
-        if (view) SDL_FreeRW(view);
-        delete state;
-        SDL_RWclose(base);
-        return nullptr;
-    }
-
-    view->size = OffsetRWSize;
-    view->seek = OffsetRWSeek;
-    view->read = OffsetRWRead;
-    view->write = OffsetRWWrite;
-    view->close = OffsetRWClose;
-    view->type = SDL_RWOPS_UNKNOWN;
-    view->hidden.unknown.data1 = state;
-    view->hidden.unknown.data2 = nullptr;
-    return view;
-}
-
 size_t FindMp3FrameOffset(const Uint8* data, size_t bytes) {
     for (size_t i = 0; i + 4 <= bytes; ++i) {
         const size_t frame_length = Mp3FrameLength(data + i, bytes - i);
@@ -205,20 +117,19 @@ Mix_Music* LoadMusicBySignature(const char* filename) {
     }
 
     if (type != MUS_NONE) {
-        SDL_RWops* base = SDL_RWFromFile(filename, "rb");
-        if (!base) {
+        SDL_RWops* src = SDL_RWFromFile(filename, "rb");
+        if (!src) {
             std::fprintf(stderr, "Could not reopen detected music '%s': %s\n",
                          filename, SDL_GetError());
             return nullptr;
         }
-        SDL_RWops* src = music_offset != 0
-            ? CreateOffsetRW(base, music_offset)
-            : base;
-        if (!src) {
+        if (music_offset != 0 &&
+            SDL_RWseek(src, static_cast<Sint64>(music_offset), RW_SEEK_SET) < 0) {
             std::fprintf(stderr,
-                         "Could not create a music stream for '%s' at byte %lu: %s\n",
-                         filename, static_cast<unsigned long>(music_offset),
+                         "Could not seek to MP3 frame at byte %lu in '%s': %s\n",
+                         static_cast<unsigned long>(music_offset), filename,
                          SDL_GetError());
+            SDL_RWclose(src);
             return nullptr;
         }
         Mix_Music* music = Mix_LoadMUSType_RW(src, type, 1);
@@ -337,19 +248,7 @@ signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
     // not. Mix_OpenAudio is the authoritative test for audio availability.
     const int optional_codecs = MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
     (void)Mix_Init(optional_codecs);
-
-    // Match the conservative configuration used by the working SDL2 PSP
-    // example: mono 22.05 kHz output with a larger callback buffer. The PSP
-    // resamples decoded 44.1 kHz stereo music into this device format.
-    int output_rate = mixrate;
-    int output_channels = 2;
-    int output_buffer = 1024;
-#if defined(__PSP__) || defined(__psp__)
-    output_rate = 22050;
-    output_channels = 1;
-    output_buffer = 2048;
-#endif
-    if (Mix_OpenAudio(output_rate, MIX_DEFAULT_FORMAT, output_channels, output_buffer) == -1) {
+    if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
         std::fprintf(stderr, "Mix_OpenAudio: %s\n", Mix_GetError());
         Mix_Quit();
         return 0;
