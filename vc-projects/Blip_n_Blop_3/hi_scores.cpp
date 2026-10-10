@@ -84,48 +84,54 @@ bool HiScores::save(const char * file)
 
 bool HiScores::load(const char * file)
 {
-    debug << "HiScores::load: opening " << file << "\n";
+    debug << "HSLOAD T01: entered; path=" << file << "\n";
     FILE *f = fopen(file, "rb");
-    if (f == NULL) {
-        debug << "HiScores::load: fopen failed\n";
-        return false;
+    debug << "HSLOAD T02: fopen returned " << (f ? "non-null" : "NULL") << "\n";
+    if (f == NULL) return false;
+
+    if (fseek(f, 0, SEEK_END) != 0) {
+        debug << "HSLOAD T03: fseek-end failed\n";
+        fclose(f); return false;
     }
-    debug << "HiScores::load: fopen succeeded; reading records\n";
+    long fileSize = ftell(f);
+    debug << "HSLOAD T04: ftell size=" << fileSize << " expected="
+          << (HS_NB_SCORES * (static_cast<long>(sizeof(int)) + HS_NAME_LENGTH) + sizeof(int)) << "\n";
+    if (fileSize < 0 || fseek(f, 0, SEEK_SET) != 0) {
+        debug << "HSLOAD T05: rewind failed\n";
+        fclose(f); return false;
+    }
+    const long expectedSize = HS_NB_SCORES * (static_cast<long>(sizeof(int)) + HS_NAME_LENGTH) + sizeof(int);
+    if (fileSize != expectedSize) {
+        debug << "HSLOAD T06: unexpected file size; refusing to parse\n";
+        fclose(f); return false;
+    }
 
     int som = 0;
     for (int i = 0; i < HS_NB_SCORES; ++i) {
-        size_t scoreBytes = fread(&scores[i], 1, sizeof(scores[i]), f);
-        if (scoreBytes != sizeof(scores[i])) {
-            debug << "HiScores::load: short score read at record " << i
-                  << ", bytes=" << scoreBytes << "\n";
-            fclose(f);
-            return false;
-        }
-        size_t nameBytes = fread(names[i], 1, HS_NAME_LENGTH, f);
-        if (nameBytes != HS_NAME_LENGTH) {
-            debug << "HiScores::load: short name read at record " << i
-                  << ", bytes=" << nameBytes << "\n";
-            fclose(f);
-            return false;
-        }
+        debug << "HSLOAD T07: before score fread index=" << i << "\n";
+        size_t nr = fread(&scores[i], sizeof(scores[i]), 1, f);
+        debug << "HSLOAD T08: score fread index=" << i << " items=" << nr << "\n";
+        if (nr != 1) { fclose(f); init(); return false; }
+        debug << "HSLOAD T09: before name fread index=" << i << "\n";
+        nr = fread(names[i], 1, HS_NAME_LENGTH, f);
+        debug << "HSLOAD T10: name fread index=" << i << " bytes=" << nr << "\n";
+        if (nr != HS_NAME_LENGTH) { fclose(f); init(); return false; }
     }
-
-    if (fread(&som, 1, sizeof(som), f) != sizeof(som)) {
-        debug << "HiScores::load: short checksum read\n";
-        fclose(f);
-        return false;
+    debug << "HSLOAD T11: before checksum fread\n";
+    if (fread(&som, sizeof(som), 1, f) != 1) {
+        debug << "HSLOAD T12: checksum fread failed\n";
+        fclose(f); init(); return false;
     }
-    debug << "HiScores::load: all bytes read; decrypting/checking checksum\n";
-
+    debug << "HSLOAD T13: checksum read; before decrypt\n";
     crypte();
+    debug << "HSLOAD T14: decrypt done; before checksum validation\n";
     int crc = 0;
     for (int i = 0; i < HS_NB_SCORES; ++i) {
         crc += scores[i];
-        for (int j = 0; j < HS_NAME_LENGTH; ++j)
-            crc += names[i][j];
+        for (int j = 0; j < HS_NAME_LENGTH; ++j) crc += names[i][j];
     }
-
+    debug << "HSLOAD T15: checksum calculated; stored=" << som << " calculated=" << crc << "\n";
     fclose(f);
-    debug << "HiScores::load: checksum complete; valid=" << (som == crc) << "\n";
+    debug << "HSLOAD T16: fclose done; returning " << (som == crc) << "\n";
     return som == crc;
 }
