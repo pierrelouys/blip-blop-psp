@@ -30,6 +30,7 @@
 
 #include "graphics.h"
 #include "dd_gfx.h"
+#include <stddef.h>
 
 
 //-----------------------------------------------------------------------------
@@ -111,7 +112,7 @@ public:
 	int createLGX_1(HDC hdc, int xs, int ys, void * & ptr);
 #endif
 
-	SDL::Surface * loadLGX(void * ptr, int flag = DDSURF_BEST, int * version = NULL);
+	SDL::Surface * loadLGX(void * ptr, int flag = DDSURF_BEST, int * version = NULL, size_t blobSize = 0);
 	SDL::Surface * loadLGX(const char * fic, int flag = DDSURF_BEST);
 
 	int	findColor(Pixel rgb);
