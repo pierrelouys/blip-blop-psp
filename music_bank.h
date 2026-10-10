@@ -40,8 +40,7 @@ class Mp3Music : public Music {
    public:
     Mp3Music(const std::string& fname, bool loop = true) {
         int loopflag = loop ? FSOUND_LOOP_NORMAL : FSOUND_LOOP_OFF;
-        mp3_ = FSOUND_Stream_OpenFile(
-            fname.c_str(), FSOUND_LOOP_NORMAL | loopflag, 0);
+        mp3_ = FSOUND_Stream_OpenFile(fname.c_str(), loopflag, 0);
         if (!mp3_) {
             debug << "Mp3Music(\"" << fname << "\") failed\n";
             throw std::runtime_error("Mp3Music failed loading");

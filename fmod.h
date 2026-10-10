@@ -9,7 +9,7 @@
 /* DEFINITIONS                                                                                */
 /* ========================================================================================== */
 
-#if defined(PLATFORM_LINUX) || defined(__linux__) || (defined(__GNUC__) && defined(WIN32))
+#if defined(PLATFORM_LINUX) || defined(__linux__) || defined(__PSP__) || (defined(__GNUC__) && defined(WIN32))
 #ifndef _cdecl
 #define _cdecl
 #endif
