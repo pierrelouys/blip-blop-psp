@@ -9,9 +9,7 @@
 /* DEFINITIONS                                                                                */
 /* ========================================================================================== */
 
-/* The original FMOD 3 header only enabled GNU calling-convention aliases for Linux or GNU/Win32.
-   PSPDEV uses GCC on a non-Windows target, so include GNU/Clang here as well. */
-#if defined(PLATFORM_LINUX) || defined(__linux__) || defined(__GNUC__) || defined(__clang__)
+#if defined(PLATFORM_LINUX) || defined(__linux__) || (defined(__GNUC__) && defined(WIN32))
 #ifndef _cdecl
 #define _cdecl
 #endif
