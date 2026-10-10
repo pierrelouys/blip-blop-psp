@@ -3,9 +3,6 @@
 
 #include "errors.h"
 #include <stdio.h>
-#include <fstream>
-#include <string>
-#include <cstring>
 
 #if defined(__PSP__)
 #include <pspkernel.h>
@@ -196,27 +193,7 @@ SDL::Surface* Graphics::LoadBMP(char* file, int flags) {
         std::cout << SDL_GetError() << std::endl;
         return 0;
     }
-    SDL::Surface* loaded = new SDL::Surface(bmp);
-    if (loaded) {
-        loaded->MarkPrescaledAsset();
-#if BB_PRESCALED_ASSETS
-        // Raster assets have an optional exact-size sidecar, generated alongside
-        // the resized file. Without one, Surface falls back to inverse scaling.
-        std::string sidecarPath(file ? file : "");
-        sidecarPath += ".bbscale";
-        std::ifstream meta(sidecarPath.c_str(), std::ios::binary);
-        char magic[4] = {0, 0, 0, 0};
-        int width = 0, height = 0;
-        if (meta.good()) {
-            meta.read(magic, sizeof(magic));
-            meta.read(reinterpret_cast<char*>(&width), sizeof(int));
-            meta.read(reinterpret_cast<char*>(&height), sizeof(int));
-            if (meta && std::memcmp(magic, "BIM1", 4) == 0 && width > 0 && height > 0)
-                loaded->SetLogicalSize(width, height);
-        }
-#endif
-    }
-    return loaded;
+    return new SDL::Surface(bmp);
 }
 
 bool Graphics::SetColorKey(SDL::Surface* surf, Pixel rgb) {
