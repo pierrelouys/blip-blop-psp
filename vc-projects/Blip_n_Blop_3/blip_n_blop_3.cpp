@@ -8,6 +8,7 @@
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #include "ben_debug.h"
 #include "ben_divers.h"
@@ -29,9 +30,12 @@
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
 #include <pspdebug.h>
+#include <pspiofilemgr.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
 #endif
+
+
 
 Game game;
 
@@ -167,6 +171,9 @@ static bool InitApp(int nCmdShow) {
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
     DDInitDirectDraw();
+#ifdef BLIP_PSP
+    pspDebugScreenPrintf("DDInitDirectDraw returned\n");
+#endif
     debug << "InitApp: SDL video/runtime initialized\n";
 
     //------------------------------------------------------------------
@@ -494,8 +501,14 @@ static bool InitApp(int nCmdShow) {
 #undef main
 int main(int argc, char** argv) {
 #ifdef BLIP_PSP
-    // PSPSDK native debug console is the startup trace sink on PSP.
+    // Initialize known PSPSDK debug-screen output before any startup logging.
     pspDebugScreenInit();
+    pspDebugScreenPrintf("Blip & Blop PSP startup\n");
+    // Do not probe the current directory here. On the tested PSP this startup
+    // diagnostic stopped at sceIoDopen(".") before InitApp was entered. PSPDEV
+    // normally starts homebrew in the EBOOT directory; let the actual required
+    // file open in loadTxtData determine whether relative data/ paths work.
+    debug << "PSP paths: skipping directory enumeration; entering InitApp\n";
 #endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
