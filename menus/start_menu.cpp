@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 #include <cstdio>
 #include "start_menu.h"
 
@@ -7,11 +8,11 @@
 #include "txt_defines.h"
 
 StartMenu::StartMenu() {
-    fprintf(stderr, "[BB-DIAG] StartMenu ctor: begin\n"); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] StartMenu ctor: begin\n"); fflush(stderr);
     items_.AddEntry(txt_data[TXT_START_GAME1]);
     items_.AddEntry(txt_data[TXT_START_GAME2]);
     items_.AddEntry(txt_data[TXT_RETURN]);
-    fprintf(stderr, "[BB-DIAG] StartMenu ctor: end items=%d\n", items_.size()); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] StartMenu ctor: end items=%d\n", items_.size()); fflush(stderr);
 }
 
 int StartMenu::ProcessEvent() {

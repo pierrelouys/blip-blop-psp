@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 #include <cstdio>
 #include "keys_menu.h"
 
@@ -9,7 +10,7 @@
 #include "txt_defines.h"
 
 KeysMenu::KeysMenu(int nb_player) {
-    fprintf(stderr, "[BB-DIAG] KeysMenu ctor: begin player=%d\n", nb_player); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] KeysMenu ctor: begin player=%d\n", nb_player); fflush(stderr);
     player_ = nb_player;
     if (nb_player == 1) {
         dat_ = {std::make_tuple(0, TXT_UP, ALIAS_P1_UP),
@@ -36,7 +37,7 @@ KeysMenu::KeysMenu(int nb_player) {
     }
 
     items_.AddEntry(txt_data[TXT_RETURN]);
-    fprintf(stderr, "[BB-DIAG] KeysMenu ctor: end player=%d items=%d\n", nb_player, items_.size()); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] KeysMenu ctor: end player=%d items=%d\n", nb_player, items_.size()); fflush(stderr);
 }
 
 std::string KeysMenu::WaitText(int n) const {

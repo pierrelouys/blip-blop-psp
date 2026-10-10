@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 #define NAME "Blip'n Blop"
 #define CONFIG_FILE "data/bb.cfg"
 #define HISCORES_FILE "data/bb.scr"
@@ -461,6 +462,8 @@ static bool InitApp(int nCmdShow) {
 
 #undef main
 int main(int argc, char** argv) {
+    BB_DiagInit();
+    BB_DiagPrintf("[BB-DIAG] main: argc=%d\n", argc);
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -478,24 +481,25 @@ int main(int argc, char** argv) {
     //                      Initialise l'application
     //------------------------------------------------------------------
 
-    fprintf(stderr, "[BB-DIAG] main: InitApp begin\n");
+    BB_DiagPrintf( "[BB-DIAG] main: InitApp begin\n");
     fflush(stderr);
     if (!InitApp(nCmdShow)) {
-        fprintf(stderr, "[BB-DIAG] main: InitApp returned failure\n");
+        BB_DiagPrintf( "[BB-DIAG] main: InitApp returned failure\n");
         fflush(stderr);
+        BB_DiagClose();
         return -1;
     }
-    fprintf(stderr, "[BB-DIAG] main: InitApp returned success\n");
+    BB_DiagPrintf( "[BB-DIAG] main: InitApp returned success\n");
     fflush(stderr);
 
     //------------------------------------------------------------------
     //                      Joue la partie
     //------------------------------------------------------------------
 
-    fprintf(stderr, "[BB-DIAG] main: game.go begin\n");
+    BB_DiagPrintf( "[BB-DIAG] main: game.go begin\n");
     fflush(stderr);
     game.go();
-    fprintf(stderr, "[BB-DIAG] main: game.go returned\n");
+    BB_DiagPrintf( "[BB-DIAG] main: game.go returned\n");
     fflush(stderr);
 
     //------------------------------------------------------------------
@@ -523,6 +527,7 @@ int main(int argc, char** argv) {
     //
     save_BB3_config(CONFIG_FILE);
 
+    BB_DiagPrintf("[BB-DIAG] main: normal shutdown\n");
+    BB_DiagClose();
     return 0;
-
 }  // WinMain ------------------------

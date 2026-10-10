@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 /******************************************************************
 *
 *
@@ -28,10 +29,16 @@
 //-----------------------------------------------------------------------------
 
 #include <cstring>
+#include <cstdio>
+
+#if defined(__PSP__)
+#include <pspctrl.h>
+#endif
 
 #include "graphics.h"
 #include "input.h"
 #include "ben_debug.h"
+#include "control_alias.h"
 
 //-----------------------------------------------------------------------------
 //		Déclaration REELLE de l'objet 'in' global
@@ -64,18 +71,54 @@ Input::~Input()
 
 bool Input::open(int flags)
 {
+#if defined(__PSP__)
+	// Use the Allegrex controller API as the authoritative PSP input source.
+	// SDL2 PSP builds have differed in whether controller buttons are emitted
+	// as keyboard, joystick, or game-controller events.
+	sceCtrlSetSamplingCycle(0);
+	sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+	BB_DiagPrintf( "[BB-DIAG] input.open: PSP direct controller polling enabled\n");
+	fflush(stderr);
+
+	// A Windows bb.cfg can contain keyboard bindings that have no physical
+	// equivalent on PSP. Set Player 1 to the virtual keys mapped below.
+	setAlias(ALIAS_P1_UP, DIK_UP);
+	setAlias(ALIAS_P1_DOWN, DIK_DOWN);
+	setAlias(ALIAS_P1_LEFT, DIK_LEFT);
+	setAlias(ALIAS_P1_RIGHT, DIK_RIGHT);
+	setAlias(ALIAS_P1_FIRE, DIK_LCONTROL);
+	setAlias(ALIAS_P1_JUMP, DIK_LMENU);
+	setAlias(ALIAS_P1_SUPER, DIK_SPACE);
+#endif
 
 	SDL_JoystickEventState(SDL_TRUE);
 
 	this->n_joy = SDL_NumJoysticks();
+	if (this->n_joy < 0) this->n_joy = 0;
+	if (this->n_joy > MAX_JOY) this->n_joy = MAX_JOY;
+#if defined(__PSP__)
+	BB_DiagPrintf( "[BB-DIAG] input.open: SDL_NumJoysticks=%d\n", this->n_joy);
+	fflush(stderr);
+#endif
 
 	for (int i = 0; i < n_joy; i++)
 	{
 		js[i].handle = SDL_JoystickOpen(i);
-		strcpy(this->js[i].name, SDL_JoystickName(js[i].handle));
+		const char *joyName = js[i].handle ? SDL_JoystickName(js[i].handle) : 0;
+		if (joyName) {
+			strncpy(this->js[i].name, joyName, sizeof(this->js[i].name) - 1);
+			this->js[i].name[sizeof(this->js[i].name) - 1] = '\0';
+		} else {
+			this->js[i].name[0] = '\0';
+		}
 
 		memset(this->js[i].buttons, 0, sizeof(this->js[i].buttons));
 		memset(&this->js[i].directions, 0, sizeof(this->js[i].directions));
+#if defined(__PSP__)
+		BB_DiagPrintf( "[BB-DIAG] input.open: joystick[%d]=%p name='%s'\n", i,
+		        (void*)js[i].handle, this->js[i].name);
+		fflush(stderr);
+#endif
 	}
 
 	/*if (dinput != NULL) {
@@ -290,6 +333,71 @@ void Input::update()
 		}
 
 	}
+
+#if defined(__PSP__)
+	// Poll PSP's controller after the SDL queue so the physical state is the
+	// final state written for these virtual keys on this update.
+	SceCtrlData pad;
+	memset(&pad, 0, sizeof(pad));
+	int ctrlRead = sceCtrlPeekBufferPositive(&pad, 1);
+	if (ctrlRead > 0) {
+		const unsigned int b = (unsigned int)pad.Buttons;
+		const bool up = (b & PSP_CTRL_UP) || pad.Ly < (128 - 45);
+		const bool down = (b & PSP_CTRL_DOWN) || pad.Ly > (128 + 45);
+		const bool left = (b & PSP_CTRL_LEFT) || pad.Lx < (128 - 45);
+		const bool right = (b & PSP_CTRL_RIGHT) || pad.Lx > (128 + 45);
+		const bool cross = (b & PSP_CTRL_CROSS) != 0;
+		const bool circle = (b & PSP_CTRL_CIRCLE) != 0;
+		const bool triangle = (b & PSP_CTRL_TRIANGLE) != 0;
+		const bool square = (b & PSP_CTRL_SQUARE) != 0;
+		const bool start = (b & PSP_CTRL_START) != 0;
+		const bool select = (b & PSP_CTRL_SELECT) != 0;
+
+		// Mirror physical PSP buttons into the SDL key symbols consumed by the
+		// legacy game and menu code. Preserve the keyboard/special-key storage
+		// convention used by scanKey().
+		const auto setVirtualKey = [this](SDL_Keycode key, bool pressed) {
+			if ((unsigned int)key < 255u)
+				buffer[(unsigned int)key] = pressed ? 1 : 0;
+			else
+				specialsbuffer[(unsigned int)key & 0xFFFu] = pressed ? 1 : 0;
+		};
+		setVirtualKey(SDLK_UP, up);
+		setVirtualKey(SDLK_DOWN, down);
+		setVirtualKey(SDLK_LEFT, left);
+		setVirtualKey(SDLK_RIGHT, right);
+		setVirtualKey(SDLK_RETURN, cross || start);
+		setVirtualKey(SDLK_LCTRL, cross);
+		setVirtualKey(SDLK_MENU, triangle);
+		setVirtualKey(SDLK_SPACE, triangle);
+		setVirtualKey(SDLK_ESCAPE, circle || select);
+		setVirtualKey(SDLK_TAB, square);
+		setVirtualKey(SDLK_LALT, circle);
+
+		// Log only meaningful state changes; analog-stick noise won't flood the
+		// PPSSPP log. Direction bits: up=1, down=2, left=4, right=8.
+		const unsigned char directions = (up ? 1 : 0) | (down ? 2 : 0) |
+		                                 (left ? 4 : 0) | (right ? 8 : 0);
+		static unsigned int lastButtons = 0xFFFFFFFFu;
+		static unsigned char lastDirections = 0xFF;
+		if (b != lastButtons || directions != lastDirections) {
+			BB_DiagPrintf( "[BB-DIAG] input.pad: buttons=0x%08lx directions=0x%02x analog=(%u,%u) result=%d\n",
+			        (unsigned long)b, (unsigned int)directions,
+			        (unsigned int)pad.Lx, (unsigned int)pad.Ly, ctrlRead);
+			fflush(stderr);
+			lastButtons = b;
+			lastDirections = directions;
+		}
+	} else {
+		static bool warnedNoCtrl = false;
+		if (!warnedNoCtrl) {
+			BB_DiagPrintf( "[BB-DIAG] input.pad: sceCtrlPeekBufferPositive returned %d\n", ctrlRead);
+			fflush(stderr);
+			warnedNoCtrl = true;
+		}
+	}
+#endif
+
 	/*if (dikeyb != NULL)
 		dikeyb->GetDeviceState(sizeof(buffer), (void *)&buffer);
 

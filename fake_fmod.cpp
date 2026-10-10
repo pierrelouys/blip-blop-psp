@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 #include "fmod.h"
 
 #include <SDL2/SDL_mixer.h>
@@ -10,13 +11,12 @@ namespace {
 // Focused diagnostics for the PSP/PPSSPP audio-thread crash. Keep these logs
 // on the calling thread, not inside SDL_mixer's real-time audio callback.
 void AudioDiag(const char* format, ...) {
-    std::fputs("[BB-DIAG] ", stderr);
+    char message[1024];
     va_list args;
     va_start(args, format);
-    std::vfprintf(stderr, format, args);
+    std::vsnprintf(message, sizeof(message), format, args);
     va_end(args);
-    std::fputc('\n', stderr);
-    std::fflush(stderr);
+    BB_DiagPrintf("[BB-DIAG] %s", message);
 }
 
 // MPEG audio files can have junk/padding before the first frame. This is
@@ -166,7 +166,7 @@ Mix_Music* LoadMusicBySignature(const char* filename) {
         AudioDiag("music.load: decoder end music=%p error='%s'",
                   static_cast<void*>(music), Mix_GetError());
         if (music) return music;
-        std::fprintf(stderr,
+        BB_DiagPrintf(
                      "SDL_mixer detected music type %d at byte %lu in '%s' but its decoder failed: %s\n",
                      static_cast<int>(type),
                      static_cast<unsigned long>(music_offset), filename, Mix_GetError());
@@ -217,7 +217,7 @@ FSOUND_SAMPLE* FSOUND_Sample_Load(int, const char* source,
     }
 
     if (!sample->chunk) {
-        std::fprintf(stderr, "SDL_mixer could not load sound: %s\n", Mix_GetError());
+        BB_DiagPrintf( "SDL_mixer could not load sound: %s\n", Mix_GetError());
         delete sample;
         return nullptr;
     }
@@ -257,7 +257,7 @@ FSOUND_STREAM* FSOUND_Stream_OpenFile(const char* filename,
     if (!stream->music) {
         AudioDiag("stream.open: music load failed path='%s' mixer='%s'",
                   filename, Mix_GetError());
-        std::fprintf(stderr,
+        BB_DiagPrintf(
                      "SDL_mixer cannot decode music '%s' (format unsupported or invalid): %s\n",
                      filename, Mix_GetError());
         delete stream;
@@ -369,7 +369,7 @@ FMUSIC_MODULE* FMUSIC_LoadSong(const char* filename) {
     if (!module) return nullptr;
     module->music = Mix_LoadMUS(filename);
     if (!module->music) {
-        std::fprintf(stderr, "SDL_mixer could not load tracker music '%s': %s\n",
+        BB_DiagPrintf( "SDL_mixer could not load tracker music '%s': %s\n",
                      filename, Mix_GetError());
         delete module;
         return nullptr;

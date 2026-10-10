@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 /******************************************************************
 *
 *
@@ -482,10 +483,10 @@ int LGXpacker::createLGX_1(HDC hdc, int xs, int ys, void * & ptr)
 
 SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 {
-    fprintf(stderr, "[BB-DIAG] lgx: decoder entry ptr=%p flags=%d tables=%p/%p\n", ptr, flags, (void*)tab_0, (void*)tab_1);
+    BB_DiagPrintf( "[BB-DIAG] lgx: decoder entry ptr=%p flags=%d tables=%p/%p\n", ptr, flags, (void*)tab_0, (void*)tab_1);
     fflush(stderr);
 	if (ptr == NULL) {
-        fprintf(stderr, "[BB-DIAG] lgx: null image pointer\n"); fflush(stderr);
+        BB_DiagPrintf( "[BB-DIAG] lgx: null image pointer\n"); fflush(stderr);
         return NULL;
     }
 	if (tab_0 == NULL || tab_1 == NULL) {
@@ -507,94 +508,18 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 
 	int		xs = lh->xsize;
 	int		ys = lh->ysize;
-    fprintf(stderr, "[BB-DIAG] lgx: header version=%u dims=%dx%d depth=%u\n", (unsigned int)(unsigned char)lh->version, xs, ys, (unsigned int)lh->depth);
+    BB_DiagPrintf( "[BB-DIAG] lgx: header version=%u dims=%dx%d depth=%u\n", (unsigned int)(unsigned char)lh->version, xs, ys, (unsigned int)lh->depth);
     fflush(stderr);
-
-    // PSP asset-converter format: LGX v2 / depth 8. Payload is 256
-    // little-endian RGB565 palette entries followed by width*height indices.
-    // Palette entry zero is reserved for the legacy transparent color key.
-    if ((unsigned char)lh->version == 2 && lh->depth == 8) {
-        const size_t pixelCount = (size_t)xs * (size_t)ys;
-        const unsigned char* bytes = static_cast<const unsigned char*>(ptr);
-        const unsigned char* payload = bytes + sizeof(LGX_HEADER);
-        const unsigned int paletteCount = (unsigned int)payload[0] |
-                                          ((unsigned int)payload[1] << 8);
-        if (paletteCount == 0 || paletteCount > 256) {
-            fprintf(stderr, "[BB-DIAG] lgx: indexed8 invalid palette count=%u\\n", paletteCount);
-            fflush(stderr);
-            return NULL;
-        }
-        const size_t paletteBytes = (size_t)paletteCount * sizeof(unsigned short);
-        const unsigned char* paletteData = payload + sizeof(unsigned short);
-        const unsigned char* indexData = paletteData + paletteBytes;
-        SDL_Surface* indexed = SDL_CreateRGBSurface(0, xs, ys, 8, 0, 0, 0, 0);
-        if (!indexed || !indexed->format || !indexed->format->palette ||
-            indexed->format->palette->ncolors < (int)paletteCount) {
-            fprintf(stderr, "[BB-DIAG] lgx: indexed8 surface create failed %dx%d: %s\n",
-                    xs, ys, SDL_GetError());
-            fflush(stderr);
-            if (indexed) SDL_FreeSurface(indexed);
-            return NULL;
-        }
-        SDL_Color colours[256];
-        for (unsigned int i = 0; i < paletteCount; ++i) {
-            const unsigned short p = (unsigned short)paletteData[i * 2] |
-                                     ((unsigned short)paletteData[i * 2 + 1] << 8);
-            colours[i].r = (Uint8)((((p >> 11) & 31) * 255 + 15) / 31);
-            colours[i].g = (Uint8)((((p >> 5) & 63) * 255 + 31) / 63);
-            colours[i].b = (Uint8)(((p & 31) * 255 + 15) / 31);
-            colours[i].a = 255;
-        }
-        if (SDL_SetPaletteColors(indexed->format->palette, colours, 0, (int)paletteCount) != 0) {
-            fprintf(stderr, "[BB-DIAG] lgx: indexed8 palette setup failed: %s\n", SDL_GetError());
-            fflush(stderr);
-            SDL_FreeSurface(indexed);
-            return NULL;
-        }
-        if (SDL_LockSurface(indexed) != 0) {
-            fprintf(stderr, "[BB-DIAG] lgx: indexed8 lock failed: %s\n", SDL_GetError());
-            fflush(stderr);
-            SDL_FreeSurface(indexed);
-            return NULL;
-        }
-        for (int y = 0; y < ys; ++y) {
-            memcpy((unsigned char*)indexed->pixels + (size_t)y * (size_t)indexed->pitch,
-                   indexData + (size_t)y * (size_t)xs, (size_t)xs);
-        }
-        for (size_t i = 0; i < pixelCount; ++i) {
-            if (indexData[i] >= paletteCount) {
-                fprintf(stderr, "[BB-DIAG] lgx: indexed8 pixel index out of range at %lu value=%u palette=%u\\n",
-                        (unsigned long)i, (unsigned int)indexData[i], paletteCount);
-                SDL_UnlockSurface(indexed);
-                SDL_FreeSurface(indexed);
-                fflush(stderr);
-                return NULL;
-            }
-        }
-        SDL_UnlockSurface(indexed);
-        SDL::Surface* wrapped = NULL;
-        try {
-            wrapped = new SDL::Surface(indexed);
-        } catch (...) {
-            SDL_FreeSurface(indexed);
-            return NULL;
-        }
-        if (version) *version = 2;
-        fprintf(stderr, "[BB-DIAG] lgx: indexed8 decoded %dx%d palette=256 pixels=%lu bytes=%lu\n",
-                xs, ys, (unsigned long)pixelCount, (unsigned long)pixelCount);
-        fflush(stderr);
-        return wrapped;
-    }
 
 	// On crée la surface correspondante
 
-    fprintf(stderr, "[BB-DIAG] lgx: DDCreateSurface begin dims=%dx%d flags=%d\n", xs, ys, flags);
+    BB_DiagPrintf( "[BB-DIAG] lgx: DDCreateSurface begin dims=%dx%d flags=%d\n", xs, ys, flags);
     fflush(stderr);
 	surf = DDCreateSurface(xs, ys, flags);
-    fprintf(stderr, "[BB-DIAG] lgx: DDCreateSurface end wrapper=%p\n", (void*)surf);
+    BB_DiagPrintf( "[BB-DIAG] lgx: DDCreateSurface end wrapper=%p\n", (void*)surf);
     fflush(stderr);
 	if (surf == NULL || surf->Get() == NULL) {
-        fprintf(stderr, "[BB-DIAG] lgx: surface creation failed wrapper=%p sdl=%p error='%s'\n", (void*)surf, surf ? (void*)surf->Get() : NULL, SDL_GetError());
+        BB_DiagPrintf( "[BB-DIAG] lgx: surface creation failed wrapper=%p sdl=%p error='%s'\n", (void*)surf, surf ? (void*)surf->Get() : NULL, SDL_GetError());
         fflush(stderr);
         if (surf != NULL) surf->Release();
 		debug << "LGXpacker::LoadLGX() / Ne peut pas créer la surface\n";
@@ -606,21 +531,21 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 
 	SDL::SurfaceInfo	ddsd;
 
-    fprintf(stderr, "[BB-DIAG] lgx: surface Lock begin surface=%p\n", (void*)surf->Get()); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] lgx: surface Lock begin surface=%p\n", (void*)surf->Get()); fflush(stderr);
 	if (surf->Lock(&ddsd, DDLOCK_WAIT | DDLOCK_WRITEONLY | DDLOCK_SURFACEMEMORYPTR, NULL) != DD_OK) {
-        fprintf(stderr, "[BB-DIAG] lgx: surface Lock FAILED error='%s'\n", SDL_GetError()); fflush(stderr);
+        BB_DiagPrintf( "[BB-DIAG] lgx: surface Lock FAILED error='%s'\n", SDL_GetError()); fflush(stderr);
 		debug << "LGXpacker::LoadLGX() / Impossible d'obtenir l'adresse de la surface\n";
         surf->Release();
 		return NULL;
 	}
-    fprintf(stderr, "[BB-DIAG] lgx: surface Lock ok pixels=%p pitch=%d\n", ddsd.lpSurface, ddsd.lPitch); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] lgx: surface Lock ok pixels=%p pitch=%d\n", ddsd.lpSurface, ddsd.lPitch); fflush(stderr);
 
 
 	// Decode according to the actual SDL surface format. PSP surfaces use
 	// RGB565 to reduce intro-bank memory use; non-PSP builds keep 32bpp.
 	const int bytesPerPixel = surf->Get()->format->BytesPerPixel;
 	if (bytesPerPixel != 2 && bytesPerPixel != 4) {
-        fprintf(stderr, "[BB-DIAG] lgx: unsupported surface bpp=%d\n", bytesPerPixel);
+        BB_DiagPrintf( "[BB-DIAG] lgx: unsupported surface bpp=%d\n", bytesPerPixel);
         fflush(stderr);
         surf->Unlock();
         surf->Release();
@@ -678,7 +603,7 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 		decodeOk = false;
 	}
 	if (!decodeOk || produced != totalPixels) {
-        fprintf(stderr, "[BB-DIAG] lgx: decode bounds/version failure produced=%lu expected=%lu version=%d\n",
+        BB_DiagPrintf( "[BB-DIAG] lgx: decode bounds/version failure produced=%lu expected=%lu version=%d\n",
                 (unsigned long)produced, (unsigned long)totalPixels, (int)lh->version);
         fflush(stderr);
         surf->Unlock();
@@ -687,7 +612,7 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
     }
 
 	surf->Unlock();
-    fprintf(stderr, "[BB-DIAG] lgx: decode complete dims=%dx%d\n", xs, ys); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] lgx: decode complete dims=%dx%d\n", xs, ys); fflush(stderr);
 
 	static int counter = 0;
 	char buf[128];
@@ -728,7 +653,7 @@ SDL::Surface * LGXpacker::loadLGX(const char * fic, int flags)
         void * ptr = malloc(size);
 
         if (!ptr) {
-            fprintf(stderr, "[BB-DIAG] lgx: file buffer allocation failed path=%s size=%d\n", fic, size);
+            BB_DiagPrintf( "[BB-DIAG] lgx: file buffer allocation failed path=%s size=%d\n", fic, size);
             fflush(stderr);
             return NULL;
         }
@@ -786,22 +711,7 @@ void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
 
 	const int bpp = surf->Get()->format->BytesPerPixel;
         unsigned char* base = (unsigned char*)ddsd.lpSurface;
-        if (bpp == 1 && surf->Get()->format->palette) {
-            // Indexed LGX v2: darken the palette instead of rewriting every
-            // pixel index. Preserve entry zero, which is the transparent key.
-            SDL_Palette* palette = surf->Get()->format->palette;
-            SDL_Color colours[256];
-            const int count = palette->ncolors < 256 ? palette->ncolors : 256;
-            for (int i = 0; i < count; ++i) {
-                colours[i] = palette->colors[i];
-                if (i != 0) {
-                    colours[i].r = (Uint8)(colours[i].r / 2);
-                    colours[i].g = (Uint8)(colours[i].g / 2);
-                    colours[i].b = (Uint8)(colours[i].b / 2);
-                }
-            }
-            SDL_SetPaletteColors(palette, colours, 0, count);
-        } else if (bpp == 2) {
+        if (bpp == 2) {
             SDL_PixelFormat *fmt = surf->Get()->format;
             for (int y = r->top; y < r->bottom; ++y) {
                 unsigned short* row = (unsigned short*)(base + y * ddsd.lPitch);

@@ -115,6 +115,8 @@ protected:
 
 public:
 	bool loadPBK(const char * f);
+	// Release decoded cinematic images once a scene no longer needs them.
+	void releaseGraphics(const char * reason);
 	bool playScene(const char * file, SDL::Surface * s1, SDL::Surface * s2);
 
 };
