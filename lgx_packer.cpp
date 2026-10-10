@@ -479,6 +479,12 @@ int LGXpacker::createLGX_1(HDC hdc, int xs, int ys, void * & ptr)
 
 SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 {
+    fprintf(stderr, "[BB-DIAG] lgx: decoder entry ptr=%p flags=%d tables=%p/%p\n", ptr, flags, (void*)tab_0, (void*)tab_1);
+    fflush(stderr);
+	if (ptr == NULL) {
+        fprintf(stderr, "[BB-DIAG] lgx: null image pointer\n"); fflush(stderr);
+        return NULL;
+    }
 	if (tab_0 == NULL || tab_1 == NULL) {
 		debug << "LGXpaker::loadLGX() - LGXpaker non initialisé!\n";
 		return NULL;
@@ -498,11 +504,20 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 
 	int		xs = lh->xsize;
 	int		ys = lh->ysize;
+    fprintf(stderr, "[BB-DIAG] lgx: header version=%u dims=%dx%d depth=%u\n", (unsigned int)(unsigned char)lh->version, xs, ys, (unsigned int)lh->depth);
+    fflush(stderr);
 
 	// On crée la surface correspondante
 
+    fprintf(stderr, "[BB-DIAG] lgx: DDCreateSurface begin dims=%dx%d flags=%d\n", xs, ys, flags);
+    fflush(stderr);
 	surf = DDCreateSurface(xs, ys, flags);
-	if (surf == NULL) {
+    fprintf(stderr, "[BB-DIAG] lgx: DDCreateSurface end wrapper=%p\n", (void*)surf);
+    fflush(stderr);
+	if (surf == NULL || surf->Get() == NULL) {
+        fprintf(stderr, "[BB-DIAG] lgx: surface creation failed wrapper=%p sdl=%p error='%s'\n", (void*)surf, surf ? (void*)surf->Get() : NULL, SDL_GetError());
+        fflush(stderr);
+        if (surf != NULL) surf->Release();
 		debug << "LGXpacker::LoadLGX() / Ne peut pas créer la surface\n";
 		return NULL;
 	}
@@ -512,10 +527,14 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 
 	SDL::SurfaceInfo	ddsd;
 
+    fprintf(stderr, "[BB-DIAG] lgx: surface Lock begin surface=%p\n", (void*)surf->Get()); fflush(stderr);
 	if (surf->Lock(&ddsd, DDLOCK_WAIT | DDLOCK_WRITEONLY | DDLOCK_SURFACEMEMORYPTR, NULL) != DD_OK) {
+        fprintf(stderr, "[BB-DIAG] lgx: surface Lock FAILED error='%s'\n", SDL_GetError()); fflush(stderr);
 		debug << "LGXpacker::LoadLGX() / Impossible d'obtenir l'adresse de la surface\n";
-		return surf;
+        surf->Release();
+		return NULL;
 	}
+    fprintf(stderr, "[BB-DIAG] lgx: surface Lock ok pixels=%p pitch=%d\n", ddsd.lpSurface, ddsd.lPitch); fflush(stderr);
 
 
 	// data pointe sur les données du fichier (après le header)
@@ -630,7 +649,7 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 		}
 	}
 	surf->Unlock();
-
+    fprintf(stderr, "[BB-DIAG] lgx: decode complete dims=%dx%d\n", xs, ys); fflush(stderr);
 
 	static int counter = 0;
 	char buf[128];
