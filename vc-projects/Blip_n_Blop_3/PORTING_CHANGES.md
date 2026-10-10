@@ -6,9 +6,14 @@ packages. This file records the main source changes from the supplied archive.
 - `CMakeLists.txt`: adds a PSPDEV configuration path and PBP generation with
   `MEMSIZE=1`; avoids section garbage collection so PSP import/NID metadata remains
   available to `psp-fixup-imports`; leaves the native desktop path available.
-- `graphics.cpp`, `graphics.h`: initializes only the SDL subsystems needed on PSP,
-  uses the native 480×272 screen, reuses frame textures and tiles the legacy
-  640×480 32-bit software frame into six 256×256 GE-safe textures on PSP.
+- `graphics.cpp`, `graphics.h`: creates the PSP SDL window and accelerated
+  renderer immediately after video initialization, uploads the legacy 640×480
+  software frame through one renderer-supported 480×272 streaming texture, and
+  presents with the standard SDL clear/copy/present sequence.
+- `ben_debug.cpp`, `blip_n_blop_3.cpp`: no longer initialize or write to the
+  PSPSDK debug-screen framebuffer alongside SDL video; diagnostic output goes
+  to `BlipBlop.log` instead. Audio initialization is attempted after video is
+  live so an audio-subsystem failure does not block renderer startup.
 - `input.cpp`, `config.cpp`: bounds joystick handling, maps SDL2 PSP button IDs,
   D-pad and analog axis state into the game's legacy input aliases, and selects
   handheld defaults instead of PC keyboard bindings.
@@ -23,7 +28,8 @@ packages. This file records the main source changes from the supplied archive.
 
 The game is a 2D legacy software-surface renderer, so changing all surfaces to
 RGB565 would invalidate code that writes 32-bit pixels directly. The port keeps
-that path compatible and limits new work by reusing the uploaded frame tiles.
+that path compatible and converts only the output upload surface to a format
+advertised by SDL's PSP renderer.
 It does not add Media Engine code, scratchpad tricks, VFPU assembly or custom GE
 micro-optimizations without profiling evidence. The 32 MiB PSP-1000 and its
 2 MiB VRAM are the baseline; measured runtime memory use still needs checking on
