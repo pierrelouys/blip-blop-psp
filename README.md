@@ -12,6 +12,11 @@ CI can verify compilation and produce an `EBOOT.PBP` without the original data, 
 
 Requirements: the PSPDEV toolchain, the PSP SDL2 and SDL2_mixer packages, CMake, and a PSP with custom firmware or PPSSPP for running the output.
 
+The canonical CMake configuration is at the repository root. A compatibility
+entry point at `Blip_n_Blop_3/CMakeLists.txt` is also provided for CI scripts
+that expect the original source-directory name; both configure the same source
+tree and generate the package in the selected build directory.
+
 With a local PSPDEV installation:
 
 ```sh

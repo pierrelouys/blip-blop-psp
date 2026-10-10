@@ -6,11 +6,21 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# The original game is software-rendered into a 640x480 SDL_Surface.  The PSP
+# Support both the PSP port's repository root and the original source-folder
+# entry point (Blip_n_Blop_3/CMakeLists.txt), which some CI scripts expect.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/blip_n_blop_3.cpp")
+    set(GAME_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../blip_n_blop_3.cpp")
+    get_filename_component(GAME_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+else()
+    message(FATAL_ERROR "Could not locate blip_n_blop_3.cpp relative to ${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+
+# The original game is software-rendered into a 640x480 SDL_Surface. The PSP
 # display path scales that surface to a PSP-sized RGB565 presentation surface.
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/menus/*.cpp"
+    "${GAME_SOURCE_DIR}/*.cpp"
+    "${GAME_SOURCE_DIR}/menus/*.cpp"
 )
 
 find_package(PkgConfig REQUIRED)
@@ -19,8 +29,8 @@ pkg_search_module(SDL2_MIXER REQUIRED SDL2_mixer)
 
 add_executable(blipblop ${GAME_SOURCES})
 target_include_directories(blipblop PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/menus"
+    "${GAME_SOURCE_DIR}"
+    "${GAME_SOURCE_DIR}/menus"
     ${SDL2_INCLUDE_DIRS}
     ${SDL2_MIXER_INCLUDE_DIRS}
 )
@@ -41,12 +51,12 @@ if(PSP)
         TARGET blipblop
         TITLE "Blip'n Blop PSP"
         VERSION 01.00
-        ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/ICON0.png"
+        ICON_PATH "${GAME_SOURCE_DIR}/assets/ICON0.png"
         OUTPUT_DIR "${PSP_PACKAGE_DIR}"
     )
 
-    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/data/uk.dat" AND
-       NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/data/fr.dat")
+    if(NOT EXISTS "${GAME_SOURCE_DIR}/data/uk.dat" AND
+       NOT EXISTS "${GAME_SOURCE_DIR}/data/fr.dat")
         message(WARNING "Original Blip'n Blop data assets are missing. The EBOOT will build, but the game will not start until the original data/ files are copied in.")
     endif()
 
@@ -55,7 +65,7 @@ if(PSP)
     add_custom_command(TARGET blipblop POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${PSP_PACKAGE_DIR}/data"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                "${CMAKE_CURRENT_SOURCE_DIR}/data" "${PSP_PACKAGE_DIR}/data"
+                "${GAME_SOURCE_DIR}/data" "${PSP_PACKAGE_DIR}/data"
         COMMENT "Copying Blip'n Blop data files into the PSP package"
         VERBATIM
     )
