@@ -25,6 +25,7 @@
 #include "scroll.h"
 #include "sound_bank_bb.h"
 #include "txt_data.h"
+#include "psp_paths.h"
 
 #if defined(BLIP_PSP)
 #include <pspdebug.h>
@@ -496,6 +497,12 @@ int main(int argc, char** argv) {
 #ifdef BLIP_PSP
     // PSPSDK native debug console is the startup trace sink on PSP.
     pspDebugScreenInit();
+    // Initialize newlib/PSPSDK relative-path handling from the real EBOOT.PBP
+    // location before any configuration, high-score, language, or asset access.
+    if (!pspInitializeWorkingDirectory()) {
+        debug << "FATAL: could not initialize PSP application working directory\n";
+        return -1;
+    }
 #endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
