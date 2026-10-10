@@ -65,22 +65,30 @@ jobs:
               raise SystemExit("Could not find the expected FMOD platform conditional in fmod.h.")
           PY
 
-      - name: Verify SDL2main owns PSP module metadata
+      - name: Ensure PSP module metadata exists
         shell: bash
         run: |
           set -euo pipefail
-          # SDL2main's PSP entry point already defines module_info. Do not inject
-          # a second PSP_MODULE_INFO into the game's translation unit.
-          if grep -Eq '^[[:space:]]*PSP_MODULE_INFO[[:space:]]*\(' \
-              "$PSP_PROJECT_DIR/blip_n_blop_3.cpp"; then
-            echo "::error::The game source defines PSP_MODULE_INFO even though SDL2main is linked."
-            exit 1
-          fi
-          if ! grep -q 'SDL2main' "$PSP_PROJECT_DIR/CMakeLists.txt"; then
-            echo "::error::SDL2main is not linked; review the PSP entry-point setup before building."
-            exit 1
-          fi
-          echo "SDL2main is the sole provider of PSP module metadata."
+          python3 - "$PSP_PROJECT_DIR/blip_n_blop_3.cpp" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          source = p.read_text(encoding="utf-8")
+          if "PSP_MODULE_INFO(BlipBlop3" not in source:
+              block = (
+                  "#if defined(BLIP_PSP)\n"
+                  "#include <pspmoduleinfo.h>\n"
+                  "PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);\n"
+                  "#endif\n\n"
+              )
+              if "Game game;" not in source:
+                  raise SystemExit("Could not find insertion point for PSP_MODULE_INFO")
+              source = source.replace("Game game;", block + "Game game;", 1)
+              p.write_text(source, encoding="utf-8")
+              print("Added PSP_MODULE_INFO.")
+          else:
+              print("PSP_MODULE_INFO already present.")
+          PY
 
       - name: Preserve PSP import and NID sections
         shell: bash

@@ -18,15 +18,12 @@ if(PSP)
     pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
 
     add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})
-    target_compile_definitions(blipblop PRIVATE BLIP_PSP=1 BLIP_PSP_IO_BATTERY=1)
+    target_compile_definitions(blipblop PRIVATE BLIP_PSP=1)
     target_compile_options(blipblop PRIVATE
         -O2 -G0
         -fno-strict-aliasing
     )
-    # Match working PSP SDL2 applications: SDL2main supplies the PSP entry
-    # point, module info, user/VFPU main-thread attributes, and exit callback.
     target_link_libraries(blipblop PRIVATE
-        SDL2main
         PkgConfig::SDL2_MIXER
         PkgConfig::SDL2
         m
