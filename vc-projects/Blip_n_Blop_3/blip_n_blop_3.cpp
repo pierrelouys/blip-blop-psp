@@ -208,6 +208,12 @@ static bool InitApp(int nCmdShow) {
     hi_scores.init();
     debug << "InitApp: hi_scores.init returned\n";
 
+#ifdef BLIP_PSP
+    // PSP workaround: hi_scores.init() above already populated the default
+    // table. Skip the legacy hi-score file read on PSP to get past the observed
+    // startup hang. Desktop builds retain the original load behavior.
+    debug << "InitApp: PSP build skips hi-score file read; default table retained\n";
+#else
     debug << "InitApp: about to load hi-scores file " << HISCORES_FILE << "\n";
     if (!hi_scores.load(HISCORES_FILE)) {
         debug << "Cannot load hi-scores file. Use default hi-scores\n";
@@ -215,6 +221,7 @@ static bool InitApp(int nCmdShow) {
     } else {
         debug << "Using " << HISCORES_FILE << " as hiscores file\n";
     }
+#endif
 
     //------------------------------------------------------------------
     //                      Les fichiers textes
@@ -541,11 +548,16 @@ int main(int argc, char** argv) {
 
     // Sauvegarde les hi-scores
     //
+#ifdef BLIP_PSP
+    // Do not overwrite the existing score file while PSP loading is bypassed.
+    debug << "PSP build skips hi-score file save\n";
+#else
     if (!hi_scores.save(HISCORES_FILE)) {
         debug << "Cannot save hi-scores\n";
     } else {
         debug << "Saving " << HISCORES_FILE << " as hi-scores file.\n";
     }
+#endif
 
     // Sauvegarde la configuration
     //
