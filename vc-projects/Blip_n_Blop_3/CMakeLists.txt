@@ -18,12 +18,15 @@ if(PSP)
     pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
 
     add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})
-    target_compile_definitions(blipblop PRIVATE BLIP_PSP=1)
+    target_compile_definitions(blipblop PRIVATE BLIP_PSP=1 BLIP_PSP_IO_BATTERY=1)
     target_compile_options(blipblop PRIVATE
         -O2 -G0
         -fno-strict-aliasing
     )
+    # This source relies on SDL2main for PSP module metadata, entry point,
+    # main-thread attributes, and exit callback. Keep it before SDL libraries.
     target_link_libraries(blipblop PRIVATE
+        SDL2main
         PkgConfig::SDL2_MIXER
         PkgConfig::SDL2
         m
@@ -33,19 +36,26 @@ if(PSP)
         pspaudiolib pspaudio pspgu pspvfpu pspuser
     )
 
-    # MEMSIZE=1 is deliberate: keep the EBOOT compatible with the PSP-1000's
-    # 32 MiB main memory instead of assuming a later model's extra RAM.
-    create_pbp_file(
-        TARGET blipblop
-        TITLE "BlipBlop"
-        VERSION 01.00
-        ICON_PATH NULL
-        ANIM_PATH NULL
-        PREVIEW_PATH NULL
-        BACKGROUND_PATH NULL
-        MUSIC_PATH NULL
-        PSAR_PATH NULL
-        MEMSIZE 1
+    # Build the PBP using PSPSDK's known-good makefile order. Import fixup must
+    # happen while the linked ELF still has its symbol table; only then make a
+    # stripped copy for packaging. The PSPDEV CreatePBP.cmake helper used in
+    # some releases strips the target before calling psp-fixup-imports, which
+    # is the reverse of PSPSDK's build.mak sequence and can leave bad imports.
+    set(PSPDEV_BIN "$ENV{PSPDEV}/bin")
+    if(NOT EXISTS "${PSPDEV_BIN}/psp-fixup-imports")
+        message(FATAL_ERROR "PSPDEV tools not found at ${PSPDEV_BIN}")
+    endif()
+    set(PSP_STRIPPED_ELF "${CMAKE_CURRENT_BINARY_DIR}/blipblop_stripped.elf")
+    set(PSP_PARAM_SFO "${CMAKE_CURRENT_BINARY_DIR}/PARAM.SFO")
+    set(PSP_EBOOT_PBP "${CMAKE_CURRENT_BINARY_DIR}/EBOOT.PBP")
+    add_custom_command(TARGET blipblop POST_BUILD
+        COMMAND "${PSPDEV_BIN}/psp-fixup-imports" "$<TARGET_FILE:blipblop>"
+        COMMAND "${PSPDEV_BIN}/psp-strip" "$<TARGET_FILE:blipblop>" -o "${PSP_STRIPPED_ELF}"
+        COMMAND "${PSPDEV_BIN}/mksfoex" -d MEMSIZE=1 -s APP_VER=01.00 "BlipBlop" "${PSP_PARAM_SFO}"
+        COMMAND "${PSPDEV_BIN}/pack-pbp" "${PSP_EBOOT_PBP}" "${PSP_PARAM_SFO}" NULL NULL NULL NULL NULL "${PSP_STRIPPED_ELF}" NULL
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${PSP_PARAM_SFO}" "${PSP_STRIPPED_ELF}"
+        COMMENT "Fixing PSP imports before stripping, then packaging EBOOT.PBP"
+        VERBATIM
     )
     return()
 endif()

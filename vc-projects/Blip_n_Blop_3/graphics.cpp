@@ -2,6 +2,14 @@
 
 #include "errors.h"
 
+#include <string>
+
+#ifdef BLIP_PSP
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 extern SDL::Surface* backSurface;
 
 Graphics::~Graphics() {
@@ -20,21 +28,106 @@ Graphics::~Graphics() {
     SDL_Quit();
 }
 
+#ifdef BLIP_PSP
+namespace {
+// Diagnostic only: repeat the same native file-open that succeeds before
+// SDL startup. The last printed stage distinguishes an SDL subsystem that
+// changes PSP file-I/O behavior from a later game-loading problem.
+void pspProbeFileOpenAfterSDL(const char* stage) {
+    debug << "\nSDL FILEIO PROBE " << stage << ": before open(data/bb.scr)\n";
+    errno = 0;
+    const int fd = ::open("data/bb.scr", O_RDONLY);
+    const int savedErrno = errno;
+    debug << "SDL FILEIO PROBE " << stage << ": open returned fd=" << fd
+          << " errno=" << savedErrno << "\n";
+    if (fd >= 0) {
+        const int closeResult = ::close(fd);
+        debug << "SDL FILEIO PROBE " << stage << ": close returned="
+              << closeResult << "\n";
+    }
+}
+}
+#endif
+
 void Graphics::Init() {
 #ifdef BLIP_PSP
-    // Keep PSP SDL initialization to the subsystems the renderer/audio need.
-    // The PSP SDL joystick subsystem has been correlated with a subsequent
-    // native file-open stall. Poll the PSP controller through sceCtrl instead
-    // of initializing SDL_JOYSTICK/GAMECONTROLLER; don't start SDL's timer
-    // subsystem explicitly either (the game does not register SDL timers).
-    const Uint32 wanted = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS;
-#else
-    const Uint32 wanted = SDL_INIT_EVERYTHING;
-#endif
-    if (SDL_Init(wanted) == -1) {
+    // Probe SDL's independently initializable subsystems before VIDEO.
+    // SDL_INIT_VIDEO can also initialize dependencies, including event/timer
+    // infrastructure, and the PSP SDL video backend starts its input thread.
+    debug << "Graphics::Init: before SDL_Init(0)\n";
+    if (SDL_Init(0) < 0) {
         throw std::runtime_error(std::string("Can't initialize SDL: ") +
                                  SDL_GetError());
     }
+    debug << "Graphics::Init: SDL_Init(0) returned\n";
+    pspProbeFileOpenAfterSDL("after SDL_Init(0), no subsystems");
+
+    struct SubsystemProbe {
+        Uint32 flag;
+        const char* name;
+    };
+    // The previous run showed file open stops immediately after TIMER
+    // initialization returns. SDL2's timer subsystem starts its SDLTimer
+    // worker thread, so omit TIMER here to see whether the game can continue
+    // through the other subsystems and reach normal initialization.
+    // This game uses SDL_GetTicks/SDL_Delay but contains no SDL_AddTimer call.
+    debug << "Graphics::Init: intentionally skipping SDL_INIT_TIMER for this test\n";
+    // The last hardware run could open/close data/bb.scr after the other
+    // tested subsystems, but the probe immediately after JOYSTICK init did
+    // not return. Skip only the explicit JOYSTICK initialization here.
+    // Keep GAMECONTROLLER enabled, since its previous probe completed.
+    // input.cpp is instrumented separately below in case SDL initializes
+    // joystick support on demand later in Input::open().
+    const SubsystemProbe subsystems[] = {
+        {SDL_INIT_EVENTS, "EVENTS"},
+        {SDL_INIT_AUDIO, "AUDIO"},
+        {SDL_INIT_GAMECONTROLLER, "GAMECONTROLLER"},
+    };
+    for (const SubsystemProbe& subsystem : subsystems) {
+        debug << "Graphics::Init: before SDL_InitSubSystem(" << subsystem.name
+              << ")\n";
+        const int result = SDL_InitSubSystem(subsystem.flag);
+        debug << "Graphics::Init: SDL_InitSubSystem(" << subsystem.name
+              << ") returned " << result << "\n";
+        if (result < 0) {
+            throw std::runtime_error(std::string("Can't initialize SDL ") +
+                                     subsystem.name + ": " + SDL_GetError());
+        }
+        const std::string stage = std::string("after ") + subsystem.name;
+        pspProbeFileOpenAfterSDL(stage.c_str());
+    }
+
+    debug << "Graphics::Init: before SDL_InitSubSystem(VIDEO)\n";
+    const int videoResult = SDL_InitSubSystem(SDL_INIT_VIDEO);
+    debug << "Graphics::Init: SDL_InitSubSystem(VIDEO) returned "
+          << videoResult << "\n";
+    if (videoResult < 0) {
+        throw std::runtime_error(std::string("Can't initialize SDL VIDEO: ") +
+                                 SDL_GetError());
+    }
+
+    // The previous diagnostic stopped at the post-VIDEO open. Test whether
+    // file I/O recovers when VIDEO is shut down (which also stops the PSP
+    // backend's input polling thread). Then restore VIDEO for normal startup.
+    debug << "Graphics::Init: before SDL_QuitSubSystem(VIDEO) control test\n";
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    debug << "Graphics::Init: SDL_QuitSubSystem(VIDEO) returned\n";
+    pspProbeFileOpenAfterSDL("after VIDEO quit (control test)");
+
+    debug << "Graphics::Init: before restoring SDL VIDEO\n";
+    const int videoRestoreResult = SDL_InitSubSystem(SDL_INIT_VIDEO);
+    debug << "Graphics::Init: restoring SDL VIDEO returned "
+          << videoRestoreResult << "\n";
+    if (videoRestoreResult < 0) {
+        throw std::runtime_error(std::string("Can't restore SDL VIDEO: ") +
+                                 SDL_GetError());
+    }
+#else
+    if (SDL_Init(SDL_INIT_EVERYTHING) == -1) {
+        throw std::runtime_error(std::string("Can't initialize SDL: ") +
+                                 SDL_GetError());
+    }
+#endif
 }
 
 void Graphics::ToggleFullscreen() {

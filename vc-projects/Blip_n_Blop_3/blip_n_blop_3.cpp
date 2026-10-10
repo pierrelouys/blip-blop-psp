@@ -27,10 +27,27 @@
 #include "txt_data.h"
 
 #if defined(BLIP_PSP)
-#include <pspmoduleinfo.h>
 #include <pspdebug.h>
-// Required by the PSP loader and psp-fixup-imports.
-PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
+#include <pspthreadman.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+// SDL2main supplies PSP_MODULE_INFO, PSP_MAIN_THREAD_ATTR, the PSP entry
+// point, and the exit callback. Keep the debug screen for existing traces.
+static void pspFileOpenBoundaryProbe(const char* stage) {
+    debug << "\nFILEIO PROBE " << stage << ": before open(data/bb.scr)\n";
+    errno = 0;
+    const int fd = ::open("data/bb.scr", O_RDONLY);
+    const int savedErrno = errno;
+    debug << "FILEIO PROBE " << stage << ": open returned fd=" << fd
+          << " errno=" << savedErrno << "\n";
+    if (fd >= 0) {
+        debug << "FILEIO PROBE " << stage << ": before close\n";
+        const int closeResult = ::close(fd);
+        debug << "FILEIO PROBE " << stage << ": close returned=" << closeResult
+              << "\n";
+    }
+}
 #endif
 
 Game game;
@@ -167,6 +184,9 @@ static bool InitApp(int nCmdShow) {
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
     DDInitDirectDraw();
+#ifdef BLIP_PSP
+    pspFileOpenBoundaryProbe("after SDL_Init, before FMOD/audio");
+#endif
     debug << "InitApp: SDL video/runtime initialized\n";
 
     //------------------------------------------------------------------
@@ -176,6 +196,9 @@ static bool InitApp(int nCmdShow) {
     debug << "InitApp: about to call FSOUND_Init\n";
     const signed char fmodInitResult = FSOUND_Init(44100, CHANNEL_NUMBER, 0);
     debug << "InitApp: FSOUND_Init returned " << static_cast<int>(fmodInitResult) << "\n";
+#ifdef BLIP_PSP
+    pspFileOpenBoundaryProbe("after FSOUND_Init/audio");
+#endif
     if (!fmodInitResult) {
         debug << "InitApp: FMOD initialization failed; calling Warning\n";
         Warning("Cannot initialise FMOD. Sound will be turned off");
@@ -491,11 +514,25 @@ static bool InitApp(int nCmdShow) {
     return true;  // C'est fini!
 }
 
-#undef main
+// Do not undefine SDL's main macro on PSP: it must compile as SDL_main so
+// SDL2main can perform PSP-specific entry-point/thread initialization.
+#if defined(BLIP_PSP_IO_BATTERY)
+extern void runPspIoBattery();
+#endif
+
 int main(int argc, char** argv) {
+#if defined(BLIP_PSP_IO_BATTERY)
+    (void)argc;
+    (void)argv;
+    pspDebugScreenInit();
+    pspDebugScreenClear();
+    runPspIoBattery(); // Diagnostic remains on screen when all probes finish.
+#else
 #ifdef BLIP_PSP
     // PSPSDK native debug console is the startup trace sink on PSP.
     pspDebugScreenInit();
+    pspDebugScreenClear();
+    pspFileOpenBoundaryProbe("before InitApp/SDL");
 #endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
@@ -552,5 +589,6 @@ int main(int argc, char** argv) {
     save_BB3_config(CONFIG_FILE);
 
     return 0;
+#endif // BLIP_PSP_IO_BATTERY
 
 }  // WinMain ------------------------
