@@ -18,7 +18,7 @@ if(PSP)
     pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
 
     add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})
-    target_compile_definitions(blipblop PRIVATE BLIP_PSP=1)
+    target_compile_definitions(blipblop PRIVATE BLIP_PSP=1 BLIP_PSP_IO_BATTERY=1)
     target_compile_options(blipblop PRIVATE
         -O2 -G0
         -fno-strict-aliasing

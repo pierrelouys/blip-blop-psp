@@ -28,6 +28,7 @@
 
 #if defined(BLIP_PSP)
 #include <pspdebug.h>
+#include <pspthreadman.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
@@ -515,13 +516,22 @@ static bool InitApp(int nCmdShow) {
 
 // Do not undefine SDL's main macro on PSP: it must compile as SDL_main so
 // SDL2main can perform PSP-specific entry-point/thread initialization.
+#if defined(BLIP_PSP_IO_BATTERY)
+extern void runPspIoBattery();
+#endif
+
 int main(int argc, char** argv) {
+#if defined(BLIP_PSP_IO_BATTERY)
+    (void)argc;
+    (void)argv;
+    pspDebugScreenInit();
+    pspDebugScreenClear();
+    runPspIoBattery(); // Diagnostic remains on screen when all probes finish.
+#else
 #ifdef BLIP_PSP
     // PSPSDK native debug console is the startup trace sink on PSP.
     pspDebugScreenInit();
-    // Baseline test before any SDL initialization. Comparing this with the
-    // two probes in InitApp isolates whether SDL or the audio shim changes
-    // the behavior of a simple file open.
+    pspDebugScreenClear();
     pspFileOpenBoundaryProbe("before InitApp/SDL");
 #endif
     char lpCmdLine[512] = {0};
@@ -579,5 +589,6 @@ int main(int argc, char** argv) {
     save_BB3_config(CONFIG_FILE);
 
     return 0;
+#endif // BLIP_PSP_IO_BATTERY
 
 }  // WinMain ------------------------
