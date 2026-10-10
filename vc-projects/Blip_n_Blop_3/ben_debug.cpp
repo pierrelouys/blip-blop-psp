@@ -1,37 +1,51 @@
 #include "ben_debug.h"
 
-#ifdef BLIP_PSP
+#if defined(BLIP_PSP) || defined(__PSP__)
 #include <pspdebug.h>
 #include <streambuf>
 
 namespace {
-// PSPSDK's own debug-screen output path. This avoids std::ofstream/file I/O
-// during PSP startup while keeping existing `debug << ...` call sites intact.
-class PspDebugScreenStreamBuf final : public std::streambuf {
+// Mirror the existing debug stream to both BlipBlop.log and the PSPSDK debug
+// screen. The screen output uses PSPSDK's documented pspDebugScreenPrintData()
+// API, which the SDK itself uses inside pspDebugScreenPrintf().
+class PspFileAndScreenStreamBuf final : public std::streambuf {
+public:
+    explicit PspFileAndScreenStreamBuf(const char* path) : file_(path) {}
+
 protected:
     std::streamsize xsputn(const char* data, std::streamsize count) override {
-        if (data && count > 0) {
-            pspDebugScreenPrintData(data, static_cast<int>(count));
+        if (data == nullptr || count <= 0) {
+            return 0;
         }
+        file_.write(data, count);
+        pspDebugScreenPrintData(data, static_cast<int>(count));
         return count;
     }
 
     int_type overflow(int_type ch) override {
-        if (!traits_type::eq_int_type(ch, traits_type::eof())) {
-            const char c = traits_type::to_char_type(ch);
-            pspDebugScreenPrintData(&c, 1);
+        if (traits_type::eq_int_type(ch, traits_type::eof())) {
+            return traits_type::not_eof(ch);
         }
-        return traits_type::not_eof(ch);
+        const char c = traits_type::to_char_type(ch);
+        file_.put(c);
+        pspDebugScreenPrintData(&c, 1);
+        return ch;
     }
 
-    int sync() override { return 0; }
+    int sync() override {
+        file_.flush();
+        return 0; // A disk-log failure must not suppress PSP screen diagnostics.
+    }
+
+private:
+    std::ofstream file_;
 };
 
-PspDebugScreenStreamBuf pspDebugScreenStreamBuf;
-std::ostream pspDebugScreenStream(&pspDebugScreenStreamBuf);
+PspFileAndScreenStreamBuf pspDebugBuffer(FILE_LOG);
+std::ostream pspDebugStream(&pspDebugBuffer);
 }  // namespace
 
-std::ostream& debug = pspDebugScreenStream;
+std::ostream& debug = pspDebugStream;
 
 #else
 
@@ -46,6 +60,5 @@ namespace {
 struct DebugAutoFlush {
     DebugAutoFlush() { debug << std::unitbuf; }
 };
-
 DebugAutoFlush debugAutoFlush;
 }  // namespace

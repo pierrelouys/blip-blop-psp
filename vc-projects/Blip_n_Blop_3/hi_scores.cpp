@@ -2,6 +2,11 @@
 #include <stdio.h>
 #include <string.h>
 #include "hi_scores.h"
+#include "ben_debug.h"
+
+#ifdef BLIP_PSP
+#include <pspiofilemgr.h>
+#endif
 
 void HiScores::init()
 {
@@ -83,34 +88,64 @@ bool HiScores::save(const char * file)
 
 bool HiScores::load(const char * file)
 {
-	FILE *	f;
-	int		som;
+#ifdef BLIP_PSP
+    // The PSP version reads this small fixed-format file with PSPSDK I/O
+    // directly. The previous fopen/fread path could stop during startup on
+    // PSP, and ignored short reads. The on-disk format is 10*(int + 20 bytes)+int.
+    debug << "HiScores::load: PSP sceIoOpen begin: " << file << "\n";
+    SceUID fd = sceIoOpen(file, PSP_O_RDONLY, 0);
+    debug << "HiScores::load: PSP sceIoOpen returned " << fd << "\n";
+    if (fd < 0) return false;
 
-	f = fopen(file, "rb");
+    // sceIoRead may legally return a partial read; consume each field fully.
+    const auto readExact = [fd](void* destination, unsigned int wanted) -> int {
+        unsigned int total = 0;
+        char* out = static_cast<char*>(destination);
+        while (total < wanted) {
+            int got = sceIoRead(fd, out + total, wanted - total);
+            if (got <= 0) return got < 0 ? got : (int)total;
+            total += (unsigned int)got;
+        }
+        return (int)total;
+    };
+    int som = 0;
+    for (int i = 0; i < HS_NB_SCORES; ++i) {
+        int got = readExact(&scores[i], sizeof(scores[i]));
+        debug << "HiScores::load: score " << i << " bytes=" << got << "\n";
+        if (got != (int)sizeof(scores[i])) { sceIoClose(fd); return false; }
+        got = readExact(names[i], HS_NAME_LENGTH);
+        debug << "HiScores::load: name " << i << " bytes=" << got << "\n";
+        if (got != HS_NAME_LENGTH) { sceIoClose(fd); return false; }
+    }
+    int got = readExact(&som, sizeof(som));
+    debug << "HiScores::load: checksum bytes=" << got << "\n";
+    if (got != (int)sizeof(som)) { sceIoClose(fd); return false; }
+    int closeResult = sceIoClose(fd);
+    debug << "HiScores::load: close=" << closeResult << "; decrypting\n";
+#else
+    FILE * f = fopen(file, "rb");
+    if (f == NULL) return false;
+    int som = 0;
+    for (int i = 0; i < HS_NB_SCORES; i++) {
+        if (fread(&scores[i], 1, sizeof(scores[i]), f) != sizeof(scores[i]) ||
+            fread(names[i], 1, HS_NAME_LENGTH, f) != HS_NAME_LENGTH) {
+            fclose(f);
+            return false;
+        }
+    }
+    if (fread(&som, 1, sizeof(som), f) != sizeof(som)) {
+        fclose(f);
+        return false;
+    }
+    fclose(f);
+#endif
 
-	if (f == NULL)
-		return false;
-
-
-	for (int i = 0; i < HS_NB_SCORES; i++) {
-		fread(&scores[i], 1, sizeof(scores[i]), f);
-		fread(names[i], 1, HS_NAME_LENGTH, f);
-	}
-
-	fread(&som, 1, sizeof(som), f);
-
-	crypte();
-
-	int crc = 0;
-
-	for (int i = 0; i < HS_NB_SCORES; i++) {
-		crc += scores[i];
-
-		for (int j = 0; j < HS_NAME_LENGTH; j++)
-			crc += names[i][j];
-	}
-
-
-	fclose(f);
-	return (som == crc);
+    crypte();
+    int crc = 0;
+    for (int i = 0; i < HS_NB_SCORES; i++) {
+        crc += scores[i];
+        for (int j = 0; j < HS_NAME_LENGTH; j++) crc += names[i][j];
+    }
+    debug << "HiScores::load: checksum expected=" << som << " calculated=" << crc << "\n";
+    return som == crc;
 }
