@@ -2627,8 +2627,6 @@ void Game::showHighScores() {
 //-----------------------------------------------------------------------------
 
 void Game::go() {
-    std::fprintf(stderr, "[BB-DIAG] Game::go BEGIN\n");
-    std::fflush(stderr);
     TitleScreen menu;
     int r;
     static int zob = 0;
@@ -2648,43 +2646,19 @@ void Game::go() {
 
     CINEPlayer cine;
 
-    std::fprintf(stderr, "[BB-DIAG] Game::go before intro graphics load\n");
-    std::fflush(stderr);
     cine.loadPBK("data/intro.gfx");
-    std::fprintf(stderr, "[BB-DIAG] Game::go after intro graphics load\n");
-    std::fflush(stderr);
-    std::fprintf(stderr, "[BB-DIAG] Game::go before mbk_interl.play(0)\n");
-    std::fflush(stderr);
     mbk_interl.play(0);
-    std::fprintf(stderr, "[BB-DIAG] Game::go after mbk_interl.play(0)\n");
-    std::fflush(stderr);
-    std::fprintf(stderr, "[BB-DIAG] Game::go before intro cinematic\n");
-    std::fflush(stderr);
     cine.playScene("data/intro.cin", primSurface, backSurface);
-    std::fprintf(stderr, "[BB-DIAG] Game::go after intro cinematic\n");
-    std::fflush(stderr);
 
-    std::fprintf(stderr, "[BB-DIAG] Game::go before menu.start\n");
-    std::fflush(stderr);
     menu.start();
-    std::fprintf(stderr, "[BB-DIAG] Game::go after menu.start\n");
-    std::fflush(stderr);
     in.waitClean();
 
     Chrono diff_start;
 
-    unsigned int diag_menu_iterations = 0;
     do {
         r = RET_CONTINUE;
 
         while (!r && !app_killed) {
-            ++diag_menu_iterations;
-            if (diag_menu_iterations <= 5 || (diag_menu_iterations % 300u) == 0u) {
-                std::fprintf(stderr, "[BB-DIAG] Game::go menu-loop iteration=%u r=%d app_killed=%d sfx_channels_playing=%d\n",
-                             diag_menu_iterations, r, app_killed ? 1 : 0,
-                             FSOUND_GetChannelsPlaying());
-                std::fflush(stderr);
-            }
             manageMsg();
             checkRestore();
 
@@ -2769,13 +2743,9 @@ void Game::go() {
 
     } while (r != RET_EXIT && !app_killed);
 
-    std::fprintf(stderr, "[BB-DIAG] Game::go leaving menu r=%d app_killed=%d\n", r, app_killed ? 1 : 0);
-    std::fflush(stderr);
     menu.stop();
 
     mbk_interl.stop();
-    std::fprintf(stderr, "[BB-DIAG] Game::go END\n");
-    std::fflush(stderr);
 }
 
 //-----------------------------------------------------------------------------
