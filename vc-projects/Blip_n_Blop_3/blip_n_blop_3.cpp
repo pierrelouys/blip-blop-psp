@@ -8,6 +8,7 @@
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #include "ben_debug.h"
 #include "ben_divers.h"
@@ -29,9 +30,12 @@
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
 #include <pspdebug.h>
+#include <pspiofilemgr.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
 #endif
+
+
 
 Game game;
 
@@ -167,6 +171,9 @@ static bool InitApp(int nCmdShow) {
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
     DDInitDirectDraw();
+#ifdef BLIP_PSP
+    pspDebugScreenPrintf("DDInitDirectDraw returned\n");
+#endif
     debug << "InitApp: SDL video/runtime initialized\n";
 
     //------------------------------------------------------------------
@@ -494,8 +501,27 @@ static bool InitApp(int nCmdShow) {
 #undef main
 int main(int argc, char** argv) {
 #ifdef BLIP_PSP
-    // PSPSDK native debug console is the startup trace sink on PSP.
+    // Initialize known PSPSDK debug-screen output before any startup logging.
     pspDebugScreenInit();
+    pspDebugScreenPrintf("Blip & Blop PSP startup\n");
+    // Do not inspect argv[0] here: the PSP launcher does not guarantee that it
+    // is a NUL-terminated EBOOT path. Use the runtime's current directory and
+    // report its contents before attempting relative data/ paths.
+    debug << "PSP paths: argv[0] intentionally unused; checking runtime working directory\n";
+    const SceUID cwdDir = sceIoDopen(".");
+    debug << "PSP paths: sceIoDopen(\".\") returned " << cwdDir << "\n";
+    if (cwdDir >= 0) {
+        SceIoDirent entry = {};
+        int entryResult = 0;
+        int entriesShown = 0;
+        while (entriesShown < 24 && (entryResult = sceIoDread(cwdDir, &entry)) > 0) {
+            debug << "PSP cwd entry: " << entry.d_name << "\n";
+            ++entriesShown;
+        }
+        debug << "PSP paths: listed " << entriesShown
+              << " current-directory entries; final read result=" << entryResult << "\n";
+        sceIoDclose(cwdDir);
+    }
 #endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
