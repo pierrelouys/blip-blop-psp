@@ -2,6 +2,14 @@
 
 #include "errors.h"
 
+#if defined(__PSP__)
+#include <pspkernel.h>
+PSP_MODULE_INFO("BlipBlop", 0, 1, 0);
+PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
+#endif
+
+static SDL_Texture* g_frameTexture = 0;
+
 extern SDL::Surface* backSurface;
 
 void Graphics::Init() {
@@ -17,13 +25,20 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
     y_ = y;
     d_ = d;
     fullscreen_ = fullscreen;
+    if (g_frameTexture) {
+        SDL_DestroyTexture(g_frameTexture);
+        g_frameTexture = 0;
+    }
+#if defined(__PSP__)
+    const int screenW = 480, screenH = 272;
     window_.reset(SDL_ErrWrap(SDL_CreateWindow(
-        "Blip&Blop",
-        x,
-        y,
-        x,
-        y,
-        SDL_WINDOW_SHOWN | (fullscreen * SDL_WINDOW_FULLSCREEN))));
+        "Blip&Blop", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+        screenW, screenH, SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN)));
+#else
+    window_.reset(SDL_ErrWrap(SDL_CreateWindow(
+        "Blip&Blop", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        x, y, SDL_WINDOW_SHOWN | (fullscreen * SDL_WINDOW_FULLSCREEN))));
+#endif
 
     renderer_.reset(SDL_ErrWrap(SDL_CreateRenderer(
         window_.get(),
@@ -129,13 +144,24 @@ bool Graphics::SetColorKey(SDL::Surface* surf, Pixel rgb) {
 }
 
 void Graphics::Flip() {
-    SDL_Texture* tex = 0;
-    tex = SDL_CreateTextureFromSurface(renderer_.get(), backSurface->Get());
-    SDL_RenderClear(renderer_.get());
-    SDL_RenderCopy(renderer_.get(), tex, NULL, NULL);
-    SDL_RenderPresent(renderer_.get());
-
-    SDL_DestroyTexture(tex);
+    SDL_Surface* frame = backSurface->Get();
+    if (!g_frameTexture) {
+        g_frameTexture = SDL_CreateTexture(renderer_.get(), frame->format->format,
+                                           SDL_TEXTUREACCESS_STREAMING,
+                                           frame->w, frame->h);
+    }
+    if (g_frameTexture) {
+        SDL_UpdateTexture(g_frameTexture, NULL, frame->pixels, frame->pitch);
+        SDL_RenderClear(renderer_.get());
+#if defined(__PSP__)
+        // Preserve the original 4:3 game canvas on the PSP's 480x272 display.
+        SDL_Rect dst = {59, 0, 362, 272};
+        SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, &dst);
+#else
+        SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, NULL);
+#endif
+        SDL_RenderPresent(renderer_.get());
+    }
     // SDL_Delay(1);
 
     // SDL_SaveBMP(backSurface->Get(), "test/draw.bmp");

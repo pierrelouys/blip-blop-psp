@@ -6,53 +6,18 @@ on:
   workflow_dispatch:
 
 jobs:
-  psp:
+  build:
     runs-on: ubuntu-latest
-    container:
-      image: pspdev/pspdev:latest
+    container: pspdev/pspdev:latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Verify PSP toolchain and host build tools
-        shell: bash
-        run: |
-          set -euxo pipefail
-          : "${PSPDEV:?PSPDEV must be set by the pspdev image}"
-          test -x "$PSPDEV/bin/psp-gcc"
-          test -x "$PSPDEV/bin/psp-g++"
-          test -f "$PSPDEV/psp/share/pspdev.cmake"
-          command -v cmake
-          command -v make
-          command -v "$PSPDEV/bin/psp-pkg-config"
-          command -v "$PSPDEV/bin/psp-pacman"
-
-      - name: Install PSP SDL2 dependencies
-        shell: bash
-        run: |
-          set -euxo pipefail
-          psp-pacman -Sy --noconfirm sdl2 sdl2-mixer
-
-      - name: Configure PSP homebrew build
-        shell: bash
-        run: |
-          set -euxo pipefail
-          cmake -S . -B build -G "Unix Makefiles" \
-            -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" \
-            -DPSP=ON \
-            -DBLIPBLOP_WITH_AUDIO=ON \
-            -DCMAKE_BUILD_TYPE=Release
-
+      - name: Configure PSP build
+        run: cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" -DPSP=ON -DCMAKE_BUILD_TYPE=Release
       - name: Build EBOOT.PBP
-        shell: bash
         run: cmake --build build --parallel 2
-
-      - name: Verify output
-        shell: bash
-        run: test -s build/EBOOT.PBP
-
-      - name: Upload EBOOT.PBP
+      - name: Upload PSP executable
         uses: actions/upload-artifact@v4
         with:
-          name: blip-blop-psp-eboot
+          name: blipblop-psp
           path: build/EBOOT.PBP
           if-no-files-found: error
