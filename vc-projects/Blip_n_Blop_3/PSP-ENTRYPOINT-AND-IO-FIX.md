@@ -1,26 +1,29 @@
-# PSP SDL startup and file-I/O port notes
+# PSP startup and file I/O correction
 
-This port uses SDL2main for PSP entry-point setup, matching the working
-Wolf4SDL-PSP project (`-lSDL2main -lSDL2`). The game entry point remains
-`main`, which SDL's PSP headers map to `SDL_main`; no duplicate
-`PSP_MODULE_INFO` is declared in game code.
+This revision makes two structural changes based on PSP SDL source code, not just additional trace statements.
 
-`Graphics::Init()` now uses one combined SDL initialization call on PSP with
-the same requested subsystems as Wolf4SDL-PSP:
+## 1. Use SDL2main's PSP entry point
 
-```cpp
-SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO |
-         SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
-```
+The prior code used `#undef main`, declared a native `main()`, manually emitted `PSP_MODULE_INFO`, and initialized the PSP debug screen itself. That bypasses SDL's PSP entry point.
 
-It does not split video initialization into `SDL_InitSubSystem`, and does not
-explicitly add `SDL_INIT_TIMER` or `SDL_INIT_EVENTS`. This matches the startup
-sequence at `https://github.com/Wolf3s/Wolf4SDL-PSP/blob/main/wl_main.c`.
+The Wolf3s/Wolf4SDL-PSP Makefile links `-lSDL2main -lSDL2`. SDL 2's PSP implementation of SDL2main provides `PSP_MODULE_INFO`, `PSP_MAIN_THREAD_ATTR(THREAD_ATTR_VFPU | THREAD_ATTR_USER)`, the exit callback thread, calls `SDL_SetMainReady()`, and then invokes `SDL_main()`:
 
-PSP high-score and text-table reads continue to use POSIX `open/read/close`,
-which matches the asset-loading pattern in Wolf4SDL-PSP's `id_ca.c`. Desktop
-file handling is unchanged.
+- https://github.com/Wolf3s/Wolf4SDL-PSP/blob/main/Makefile.psp
+- https://raw.githubusercontent.com/libsdl-org/SDL/release-2.30.11/src/main/psp/SDL_psp_main.c
 
-This package is source-only and has not been compiled with PSPDEV or tested on
-physical PSP hardware in this environment. The user must keep the game's
-`data/` assets alongside the EBOOT as expected by the existing source.
+This build links `SDL2main`, removes the manual module-info block, and allows SDL's `main` macro to rename the game's entry point to `SDL_main`. This is the most important correction because the native file open freezes occurred after SDL had already initialized; the entry point/thread setup was not matching a working PSP SDL2 executable.
+
+## 2. Use the same file API pattern as Wolf4SDL-PSP
+
+Wolf4SDL-PSP's `id_ca.c` uses POSIX `open(filename, O_RDONLY | O_BINARY)`, then `lseek`, `read`, and `close` to load the game data. It calls SDL_Init first, then later invokes `CA_Startup()` to open the resource files. It does not use `sceIoOpen` for these assets:
+
+- https://raw.githubusercontent.com/Wolf3s/Wolf4SDL-PSP/main/id_ca.c
+- https://raw.githubusercontent.com/Wolf3s/Wolf4SDL-PSP/main/wl_main.c
+
+This build uses POSIX `open/read/close` for PSP high-score load/save and for `data/uk.dat`. It deliberately does not use the native `sceIoOpen` call that the prior test got stuck inside. The desktop file paths remain unchanged.
+
+## Test expectation
+
+On the PSP, the first new high-score line should be `HiScores::load: POSIX open returned fd=...`. A valid non-negative descriptor means the open returned and the next checkpoint will be a record read/close. A negative descriptor should make the game fall back to default high scores and proceed to `data/uk.dat`, rather than blocking at C++ stream parsing.
+
+This source archive was not compiled with PSPDEV or tested on physical hardware in this environment.
