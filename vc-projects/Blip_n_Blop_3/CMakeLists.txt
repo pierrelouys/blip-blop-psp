@@ -30,11 +30,8 @@ if(PSP)
         PkgConfig::SDL2_MIXER
         PkgConfig::SDL2
         m
-        # Match the known-working Wolf4SDL-PSP SDL2 link set. These provide
-        # the PSP pthread glue used by SDL's threading layer.
-        pthread pthreadglue
-        # Keep the PSPSDK import libraries after SDL and runtime support.
-        # psp-fixup-imports expects SDK import stubs grouped at the end.
+        # Keep the PSPSDK import libraries after SDL and libm. psp-fixup-imports
+        # expects the SDK import stubs grouped at the end of the link line.
         pspdebug pspdisplay pspge pspctrl pspsdk
         pspaudiolib pspaudio pspgu pspvfpu pspuser
     )
