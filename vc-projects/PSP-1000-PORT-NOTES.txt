@@ -1,6 +1,0 @@
-Blip & Blop 3 PSP-1000 port
-===========================
-
-Start with Blip_n_Blop_3/PSP_PORT_README.md. The PSPDEV CMake build and source
-changes live in Blip_n_Blop_3/. The original source ZIP has no data/ resource
-directory, so provide the original game assets before running the result.

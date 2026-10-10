@@ -1,0 +1,36 @@
+name: PSP build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-psp:
+    runs-on: ubuntu-latest
+    container: pspdev/pspdev:latest
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v4
+
+      - name: Install SDL2 libraries for PSP
+        run: |
+          psp-pacman -Sy --noconfirm
+          psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
+
+      - name: Configure PSP build
+        run: >-
+          cmake -S . -B build-psp
+          -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake"
+          -DCMAKE_BUILD_TYPE=Release
+          -DPSP=ON
+
+      - name: Compile and package EBOOT.PBP
+        run: cmake --build build-psp --parallel 2
+
+      - name: Upload PSP build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Blip-Blop-PSP-EBOOT
+          path: build-psp/PSP/GAME/BLIPBLOP/
+          if-no-files-found: error
