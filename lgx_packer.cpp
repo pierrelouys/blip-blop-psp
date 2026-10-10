@@ -51,7 +51,7 @@ LGXpacker	LGXpaker;
 //		LGXpacker::LGXpacker() - met les pointeurs à NULL
 //-----------------------------------------------------------------------------
 
-LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), half_tone(NULL), tableFormat(NULL)
+LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), half_tone(NULL)
 {
 }
 
@@ -93,8 +93,6 @@ bool LGXpacker::init(SDL::Surface * surf)
 	}
 
 	// Maintenant, on va décortiquer tout ça pour avoir des infos pratiques
-
-	tableFormat = surf->Get()->format;
 
 	if (pf.dwRBitMask == 0 || pf.dwGBitMask == 0 || pf.dwBBitMask == 0) {
 		debug << "LGXpacker::init() / Masques RGB à 0\n";
@@ -562,11 +560,7 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 		unsigned char *dst = dstPixels + (index / (size_t)xs) * dstPitch +
 		                     (index % (size_t)xs) * (size_t)bytesPerPixel;
 		if (bytesPerPixel == 2) {
-			// Lookup tables use the primary surface pixel format. PSP primary
-			// buffers remain 32-bit, while compressed LGX assets can be RGB565.
-			Uint8 r = 0, g = 0, b = 0;
-			SDL_GetRGB((Uint32)colour, tableFormat, &r, &g, &b);
-			const Uint16 pixel = (Uint16)SDL_MapRGB(surf->Get()->format, r, g, b);
+			const unsigned short pixel = (unsigned short)colour;
 			memcpy(dst, &pixel, sizeof(pixel));
 		} else {
 			memcpy(dst, &colour, sizeof(colour));
@@ -711,14 +705,10 @@ void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
 	const int bpp = surf->Get()->format->BytesPerPixel;
         unsigned char* base = (unsigned char*)ddsd.lpSurface;
         if (bpp == 2) {
-            SDL_PixelFormat *fmt = surf->Get()->format;
             for (int y = r->top; y < r->bottom; ++y) {
                 unsigned short* row = (unsigned short*)(base + y * ddsd.lPitch);
-                for (int x = r->left; x < r->right; ++x) {
-                    Uint8 red = 0, green = 0, blue = 0;
-                    SDL_GetRGB(row[x], fmt, &red, &green, &blue);
-                    row[x] = (Uint16)SDL_MapRGB(fmt, red / 2, green / 2, blue / 2);
-                }
+                for (int x = r->left; x < r->right; ++x)
+                    row[x] = half_tone[row[x]];
             }
         } else if (bpp == 4) {
             for (int y = r->top; y < r->bottom; ++y) {

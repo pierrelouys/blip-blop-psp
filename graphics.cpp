@@ -83,29 +83,13 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     int depth;
 
 #if defined(__PSP__)
-    // Keep the primary/back buffers in 32-bit format for SDL_Renderer
-    // presentation. Decoded/off-screen surfaces can use RGB565 to save RAM.
-    // The primary/back buffers are the surfaces created with flags == 0.
-    if (flags == 0) {
-        depth = 32;
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-        rmask = 0xff000000;
-        gmask = 0x00ff0000;
-        bmask = 0x0000ff00;
-        amask = 0x000000ff;
-#else
-        rmask = 0x000000ff;
-        gmask = 0x0000ff00;
-        bmask = 0x00ff0000;
-        amask = 0xff000000;
-#endif
-    } else {
-        depth = 16;
-        rmask = 0xF800;
-        gmask = 0x07E0;
-        bmask = 0x001F;
-        amask = 0;
-    }
+    // LGX assets are 16-bit; keep decoded images and the 640x480 buffers
+    // in RGB565 on the PSP-1000 to halve their memory footprint.
+    depth = 16;
+    rmask = 0xF800;
+    gmask = 0x07E0;
+    bmask = 0x001F;
+    amask = 0;
 #else
     depth = 32;
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN
@@ -196,57 +180,24 @@ bool Graphics::SetColorKey(SDL::Surface* surf, Pixel rgb) {
 }
 
 void Graphics::Flip() {
-    if (!renderer_ || !backSurface || !backSurface->Get()) {
-        static bool warned = false;
-        if (!warned) {
-            fprintf(stderr, "[BB-DIAG] render.flip missing renderer/backSurface\n");
-            fflush(stderr);
-            warned = true;
-        }
-        return;
-    }
     SDL_Surface* frame = backSurface->Get();
     if (!g_frameTexture) {
-        fprintf(stderr, "[BB-DIAG] render.texture create begin frame=%dx%d format=%s pitch=%d\n",
-                frame->w, frame->h,
-                SDL_GetPixelFormatName(frame->format->format), frame->pitch);
-        fflush(stderr);
         g_frameTexture = SDL_CreateTexture(renderer_.get(), frame->format->format,
                                            SDL_TEXTUREACCESS_STREAMING,
                                            frame->w, frame->h);
-        fprintf(stderr, "[BB-DIAG] render.texture create result=%p error='%s'\n",
-                (void*)g_frameTexture, SDL_GetError());
-        fflush(stderr);
     }
-    if (!g_frameTexture) return;
-
-    if (SDL_UpdateTexture(g_frameTexture, NULL, frame->pixels, frame->pitch) != 0) {
-        static bool warnedUpdate = false;
-        if (!warnedUpdate) {
-            fprintf(stderr, "[BB-DIAG] render.update failed: %s\n", SDL_GetError());
-            fflush(stderr);
-            warnedUpdate = true;
-        }
-        return;
-    }
-    SDL_RenderClear(renderer_.get());
+    if (g_frameTexture) {
+        SDL_UpdateTexture(g_frameTexture, NULL, frame->pixels, frame->pitch);
+        SDL_RenderClear(renderer_.get());
 #if defined(__PSP__)
-    // Preserve the original 4:3 game canvas on the PSP's 480x272 display.
-    SDL_Rect dst = {59, 0, 362, 272};
-    const int copyResult = SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, &dst);
+        // Preserve the original 4:3 game canvas on the PSP's 480x272 display.
+        SDL_Rect dst = {59, 0, 362, 272};
+        SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, &dst);
 #else
-    const int copyResult = SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, NULL);
+        SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, NULL);
 #endif
-    if (copyResult != 0) {
-        static bool warnedCopy = false;
-        if (!warnedCopy) {
-            fprintf(stderr, "[BB-DIAG] render.copy failed: %s\n", SDL_GetError());
-            fflush(stderr);
-            warnedCopy = true;
-        }
-        return;
+        SDL_RenderPresent(renderer_.get());
     }
-    SDL_RenderPresent(renderer_.get());
     // SDL_Delay(1);
 
     // SDL_SaveBMP(backSurface->Get(), "test/draw.bmp");
