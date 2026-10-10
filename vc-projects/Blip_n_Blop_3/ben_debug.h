@@ -1,9 +1,10 @@
 #pragma once
 
 #include <fstream>
-#include <ostream>
 #include <string>
 
 #define FILE_LOG "BlipBlop.log"
 
-extern std::ostream& debug;
+#ifndef DEBUG_CPP_FILE
+extern std::ofstream debug;
+#endif
