@@ -22,8 +22,10 @@ target_compile_options(blipblop PRIVATE ${SDL2_CFLAGS_OTHER} ${SDL2_MIXER_CFLAGS
 
 if(PSP)
     target_compile_definitions(blipblop PRIVATE __PSP__ PSP=1)
-    target_compile_options(blipblop PRIVATE -O2 -G0 -ffunction-sections -fdata-sections)
-    target_link_options(blipblop PRIVATE -Wl,--gc-sections)
+    # Keep the PSP import/NID sections intact. PSPSDK's post-link
+    # psp-fixup-imports pass needs these sections and fails if linker GC drops
+    # their metadata, even when the executable itself links successfully.
+    target_compile_options(blipblop PRIVATE -O2 -G0)
     # No icon assets are generated or required for this port.
     create_pbp_file(TARGET blipblop TITLE "Blip'n Blop" VERSION 01.00)
 endif()
