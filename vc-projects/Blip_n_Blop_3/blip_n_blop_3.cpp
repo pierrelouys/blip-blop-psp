@@ -8,6 +8,10 @@
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
 #include <string.h>
+#ifdef BLIP_PSP
+#include <unistd.h>
+#include <errno.h>
+#endif
 
 #include "ben_debug.h"
 #include "ben_divers.h"
@@ -28,6 +32,7 @@
 
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
+#include <pspdebug.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
 #endif
@@ -144,7 +149,85 @@ static void analyseCmdLine(char* cmd) {
     }
 }
 
-static bool InitApp(int nCmdShow) {
+#ifdef BLIP_PSP
+// PSP launches do not guarantee that the process working directory is the
+// directory containing EBOOT.PBP. Resolve it with SDL2 first, then argv[0],
+// before the game's legacy relative "data/..." file opens.
+static bool HasRequiredDataFile() {
+    FILE* probe = fopen("data/uk.dat", "rb");
+    if (!probe) {
+        debug << "PSP files: fopen(data/uk.dat) failed, errno=" << errno << "\n";
+        return false;
+    }
+    fclose(probe);
+    debug << "PSP files: data/uk.dat opened successfully.\n";
+    return true;
+}
+
+static bool SetPSPWorkingDirectory(const char* argv0) {
+    char* basePath = SDL_GetBasePath();
+    char fallback[512] = {0};
+    bool changedDirectory = false;
+
+    if (basePath && *basePath) {
+        if (chdir(basePath) == 0) {
+            changedDirectory = true;
+            debug << "PSP files: chdir(SDL_GetBasePath()) -> " << basePath << "\n";
+            if (HasRequiredDataFile()) {
+                SDL_free(basePath);
+                return true;
+            }
+        } else {
+            debug << "PSP files: chdir(SDL_GetBasePath()) failed, errno="
+                  << errno << ", path=" << basePath << "\n";
+        }
+    } else {
+        debug << "PSP files: SDL_GetBasePath() returned no path.\n";
+    }
+
+    // Some SDL PSP builds may not provide the executable path. Use argv[0]
+    // as the fallback, matching the simple executable-relative layout used
+    // by the SDL2 PSP sample projects.
+    if (argv0 && *argv0) {
+        const char* slash = strrchr(argv0, '/');
+        const char* backslash = strrchr(argv0, '\\');
+        if (backslash && (!slash || backslash > slash))
+            slash = backslash;
+        if (slash) {
+            const size_t length = static_cast<size_t>(slash - argv0 + 1);
+            if (length < sizeof(fallback)) {
+                memcpy(fallback, argv0, length);
+                fallback[length] = '\0';
+                if (!basePath || strcmp(fallback, basePath) != 0) {
+                    if (chdir(fallback) == 0) {
+                        changedDirectory = true;
+                        debug << "PSP files: chdir(argv[0] directory) -> "
+                              << fallback << "\n";
+                        if (HasRequiredDataFile()) {
+                            if (basePath) SDL_free(basePath);
+                            return true;
+                        }
+                    } else {
+                        debug << "PSP files: chdir(argv[0] directory) failed, errno="
+                              << errno << ", path=" << fallback << "\n";
+                    }
+                }
+            }
+        }
+    }
+
+    if (basePath)
+        SDL_free(basePath);
+
+    if (!changedDirectory)
+        debug << "PSP files: could not change to executable directory.\n";
+    debug << "PSP files: required data/uk.dat is not readable. Install the "
+             "original data/ folder beside EBOOT.PBP.\n";
+    return false;
+}
+
+
+static bool InitApp(int nCmdShow, const char* argv0) {
     struct {
         int height;
         int width;
@@ -167,6 +250,12 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
     DDInitDirectDraw();
     debug << "InitApp: SDL video/runtime initialized\n";
+#ifdef BLIP_PSP
+    if (!SetPSPWorkingDirectory(argv0)) {
+        debug << "InitApp: PSP resource directory could not be located.\n";
+        return false;
+    }
+#endif
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
@@ -492,6 +581,10 @@ static bool InitApp(int nCmdShow) {
 
 #undef main
 int main(int argc, char** argv) {
+#ifdef BLIP_PSP
+    // PSPSDK native debug console is the startup trace sink on PSP.
+    pspDebugScreenInit();
+#endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -509,7 +602,7 @@ int main(int argc, char** argv) {
     //                      Initialise l'application
     //------------------------------------------------------------------
 
-    if (!InitApp(nCmdShow)) {
+    if (!InitApp(nCmdShow, (argc > 0 && argv) ? argv[0] : NULL)) {
         return -1;
     }
 

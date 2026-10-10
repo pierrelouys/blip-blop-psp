@@ -10,16 +10,14 @@ coordinates in the legacy game, at the cost of some aspect-ratio distortion.
 
 - Added a PSPDEV CMake path that generates `EBOOT.PBP` and explicitly uses
   `MEMSIZE=1` (the PSP-1000 baseline, not the later models' extra memory).
-- Creates the native 480×272 SDL window and accelerated renderer immediately
-  after SDL video initialization, following the lifecycle used in the PSP SDL2
-  sample projects. The later legacy 640×480 mode request does not recreate the
-  fixed PSP display.
-- Scales the 640×480 software frame to one 480×272 streaming texture in a
-  texture format advertised by the SDL renderer, then uses the standard
-  clear/copy/present sequence. This replaces the previous six-tile upload path.
-- Initializes the video/input/timer subsystems independently from audio. Audio
-  initialization is attempted only after the video renderer is live and is
-  allowed to fail without aborting the display path.
+- Reused streaming textures instead of creating and destroying a full frame
+  texture on every frame. The PSP path splits the 640×480 game surface into six
+  256×256-or-smaller source tiles, avoiding a single texture wider than the PSP
+  GE can handle. Tiles are uploaded and composited at 480×272; the desktop path
+  uses one streaming texture with a compatibility fallback.
+- Initializes SDL before the SDL_mixer-backed legacy audio shim, tries PSP
+  renderer modes in descending order of preference, and initializes only the
+  needed SDL subsystems on PSP.
 - Maps the PSP D-pad/analog stick and face buttons to the game's existing input
   aliases; Cross/Start also serve as Return/Escape in menus and pause.
 - Made audio initialization tolerant of optional codecs absent from a given
@@ -27,14 +25,13 @@ coordinates in the legacy game, at the cost of some aspect-ratio distortion.
 - Uses `-O2 -G0` as a conservative starting point and deliberately keeps PSP
   import/NID sections intact for `psp-fixup-imports`; measure other flags on hardware.
 
-The renderer remains a software-surface compositor upstream of SDL2: sprites
-are blitted into a 32-bit 640×480 game surface, then scaled into a native-size
-480×272 upload surface whose format is supported by the SDL renderer. The legacy
-LGX decoder and half-tone routines explicitly write 32-bit pixels, so changing
-all game surfaces to RGB565 without a wider renderer/data-path refactor would
-corrupt the output. Per the supplied optimisation guide, the port avoids custom
-Media Engine code (which would introduce asynchronous pipeline/PPSSPP
-compatibility risk) and does not add unmeasured VFPU/GE micro-optimisations.
+The renderer is still a software-surface compositor upstream of SDL2: sprites
+are blitted into a 32-bit 640×480 surface, then uploaded as six tiled chunks on
+the PSP. The legacy LGX decoder and half-tone routines explicitly write 32-bit
+pixels, so changing all surfaces to RGB565 without a wider renderer/data-path
+refactor would corrupt the output. Per the supplied optimisation guide, the port avoids custom Media
+Engine code (which would introduce asynchronous pipeline/PPSSPP compatibility
+risk) and does not add unmeasured VFPU/GE micro-optimisations.
 
 ## Build prerequisites
 

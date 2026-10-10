@@ -60,12 +60,9 @@ class Graphics {
     std::unique_ptr<SDL_Window, WindowDeleter> window_;
     std::unique_ptr<SDL_Renderer, RendererDeleter> renderer_;
     SDL_Texture* frameTexture_ = nullptr;
-#ifdef BLIP_PSP
-    // Upload a renderer-supported, native-size texture on PSP. The legacy
-    // game surface remains 640x480; it is scaled into this 480x272 surface.
-    SDL_Surface* pspFrameSurface_ = nullptr;
-    Uint32 pspTextureFormat_ = SDL_PIXELFORMAT_UNKNOWN;
-#endif
+    // PSP GE textures are limited; the 640x480 game frame is uploaded as
+    // six 256x256 tiles instead of requesting one over-wide texture.
+    SDL_Texture* frameTiles_[6] = {};
     bool streamingTextureFailed_ = false;
     bool fullscreen_;
     int x_;

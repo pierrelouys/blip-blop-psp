@@ -2,8 +2,6 @@
 
 #include "errors.h"
 
-#include <string>
-
 extern SDL::Surface* backSurface;
 
 Graphics::~Graphics() {
@@ -11,12 +9,12 @@ Graphics::~Graphics() {
         SDL_DestroyTexture(frameTexture_);
         frameTexture_ = nullptr;
     }
-#ifdef BLIP_PSP
-    if (pspFrameSurface_) {
-        SDL_FreeSurface(pspFrameSurface_);
-        pspFrameSurface_ = nullptr;
+    for (int i = 0; i < 6; ++i) {
+        if (frameTiles_[i]) {
+            SDL_DestroyTexture(frameTiles_[i]);
+            frameTiles_[i] = nullptr;
+        }
     }
-#endif
     renderer_.reset();
     window_.reset();
     SDL_Quit();
@@ -24,10 +22,10 @@ Graphics::~Graphics() {
 
 void Graphics::Init() {
 #ifdef BLIP_PSP
-    // Match the working PSP SDL2 sample for the critical video/input path.
-    // Keep audio separate so an unavailable PSP audio device cannot abort
-    // SDL video initialization before a window and renderer exist.
-    const Uint32 wanted = SDL_INIT_VIDEO | SDL_INIT_TIMER |
+    // Keep the SDL subsystem set small on the PSP-1000. Audio is shared with
+    // the legacy FMOD shim, while SDL2 supplies rendering, timers and controls.
+    const Uint32 wanted = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER |
+                          SDL_INIT_EVENTS | SDL_INIT_JOYSTICK |
                           SDL_INIT_GAMECONTROLLER;
 #else
     const Uint32 wanted = SDL_INIT_EVERYTHING;
@@ -36,15 +34,6 @@ void Graphics::Init() {
         throw std::runtime_error(std::string("Can't initialize SDL: ") +
                                  SDL_GetError());
     }
-#ifdef BLIP_PSP
-    // The samples create the native 480x272 window and accelerated renderer
-    // immediately after SDL_Init. Do the same before any game data is opened.
-    SetGfxMode(480, 272, 32, true);
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
-        debug << "SDL audio subsystem unavailable; continuing without audio: "
-              << SDL_GetError() << "\n";
-    }
-#endif
 }
 
 void Graphics::ToggleFullscreen() {
@@ -61,16 +50,10 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
     y_ = y;
     d_ = d;
 #ifdef BLIP_PSP
-    fullscreen_ = true;
-    // The PSP backend has one fixed display. Init() has already created it;
-    // the legacy game later requests its original 640x480 mode here.
-    if (window_ && renderer_) {
-        return;
-    }
-
     const int displayWidth = 480;
     const int displayHeight = 272;
-    const Uint32 windowFlags = 0;
+    fullscreen_ = true;
+    const Uint32 windowFlags = 0; // SDL PSP uses a single full-screen display.
 #else
     const int displayWidth = x;
     const int displayHeight = y;
@@ -83,86 +66,40 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
         SDL_DestroyTexture(frameTexture_);
         frameTexture_ = nullptr;
     }
-#ifdef BLIP_PSP
-    if (pspFrameSurface_) {
-        SDL_FreeSurface(pspFrameSurface_);
-        pspFrameSurface_ = nullptr;
+    for (int i = 0; i < 6; ++i) {
+        if (frameTiles_[i]) {
+            SDL_DestroyTexture(frameTiles_[i]);
+            frameTiles_[i] = nullptr;
+        }
     }
-    pspTextureFormat_ = SDL_PIXELFORMAT_UNKNOWN;
-#endif
     streamingTextureFailed_ = false;
     renderer_.reset();
     window_.reset(SDL_ErrWrap(SDL_CreateWindow(
         "Blip&Blop", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
         displayWidth, displayHeight, windowFlags)));
 
-#ifdef BLIP_PSP
-    // This is the renderer creation sequence used by PSP SDL2 samples.
+    // SDL's PSP renderer backend varies between SDK package revisions. Prefer
+    // GE acceleration and vsync, but fall back rather than failing at startup.
     SDL_Renderer* renderer = SDL_CreateRenderer(
-        window_.get(), -1, SDL_RENDERER_ACCELERATED);
-#else
-    SDL_Renderer* renderer = SDL_CreateRenderer(
-        window_.get(), -1,
-        SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+        window_.get(), -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!renderer)
         renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_ACCELERATED);
     if (!renderer)
         renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_SOFTWARE);
-#endif
     if (!renderer) {
-        throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") +
-                                 SDL_GetError());
+        debug << "Graphics::SetGfxMode: all SDL renderer backends failed: "
+              << SDL_GetError() << "\n";
     }
-    renderer_.reset(renderer);
+    renderer_.reset(SDL_ErrWrap(renderer));
     SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_NONE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-
     SDL_RendererInfo rendererInfo;
     if (SDL_GetRendererInfo(renderer_.get(), &rendererInfo) == 0) {
         debug << "Graphics::SetGfxMode: renderer="
               << (rendererInfo.name ? rendererInfo.name : "(unknown)")
               << ", texture formats=" << rendererInfo.num_texture_formats
               << "\n";
-#ifdef BLIP_PSP
-        // Prefer the exact 32-bit format used by the legacy surface when the
-        // backend advertises it. Otherwise use the renderer's first supported
-        // format and let SDL_BlitScaled perform the pixel conversion.
-        pspTextureFormat_ = SDL_PIXELFORMAT_ABGR8888;
-        bool formatSupported = false;
-        for (Uint32 i = 0; i < rendererInfo.num_texture_formats; ++i) {
-            if (rendererInfo.texture_formats[i] == pspTextureFormat_) {
-                formatSupported = true;
-                break;
-            }
-        }
-        if (!formatSupported && rendererInfo.num_texture_formats > 0) {
-            pspTextureFormat_ = rendererInfo.texture_formats[0];
-        }
-#endif
     }
-#ifdef BLIP_PSP
-    if (pspTextureFormat_ == SDL_PIXELFORMAT_UNKNOWN) {
-        pspTextureFormat_ = SDL_PIXELFORMAT_ABGR8888;
-    }
-    pspFrameSurface_ = SDL_CreateRGBSurfaceWithFormat(
-        0, displayWidth, displayHeight, SDL_BITSPERPIXEL(pspTextureFormat_),
-        pspTextureFormat_);
-    if (!pspFrameSurface_) {
-        throw std::runtime_error(std::string("SDL_CreateRGBSurfaceWithFormat failed: ") +
-                                 SDL_GetError());
-    }
-    frameTexture_ = SDL_CreateTexture(
-        renderer_.get(), pspTextureFormat_, SDL_TEXTUREACCESS_STREAMING,
-        displayWidth, displayHeight);
-    if (!frameTexture_) {
-        throw std::runtime_error(std::string("SDL_CreateTexture failed: ") +
-                                 SDL_GetError());
-    }
-    SDL_SetTextureBlendMode(frameTexture_, SDL_BLENDMODE_NONE);
-    SDL_SetRenderDrawColor(renderer_.get(), 0, 0, 0, 255);
-    SDL_RenderClear(renderer_.get());
-    SDL_RenderPresent(renderer_.get());
-#endif
     debug << "Graphics::SetGfxMode: renderer initialized\n";
 }
 
@@ -269,24 +206,64 @@ void Graphics::Flip() {
 
     SDL_Surface* frame = backSurface->Get();
 #ifdef BLIP_PSP
-    // The PSP renderer's texture limit is respected by scaling the legacy
-    // 640x480 software frame to one 480x272 streaming texture. The calls below
-    // intentionally follow the sample's clear -> copy -> present loop.
-    if (!pspFrameSurface_ || !frameTexture_) {
-        debug << "PSP frame surface/texture was not initialized\n";
-        SDL_RenderPresent(renderer_.get());
+    // The original game renders into 640x480, wider than a native PSP GE
+    // texture. Upload fixed 256x256 chunks and composite them at 480x272.
+    // Keeping tiles power-of-two also avoids backend-specific NPOT handling.
+    const int tileSize = 256;
+    const int columns = (frame->w + tileSize - 1) / tileSize;
+    const int rows = (frame->h + tileSize - 1) / tileSize;
+    if (columns * rows > 6) {
+        debug << "Frame larger than PSP tile cache supports\n";
         return;
     }
 
-    SDL_RenderClear(renderer_.get());
-    if (SDL_BlitScaled(frame, NULL, pspFrameSurface_, NULL) != 0) {
-        debug << "PSP frame scale failed: " << SDL_GetError() << "\n";
-    } else if (SDL_UpdateTexture(frameTexture_, NULL,
-                                 pspFrameSurface_->pixels,
-                                 pspFrameSurface_->pitch) != 0) {
-        debug << "PSP frame upload failed: " << SDL_GetError() << "\n";
-    } else if (SDL_RenderCopy(renderer_.get(), frameTexture_, NULL, NULL) != 0) {
-        debug << "PSP frame copy failed: " << SDL_GetError() << "\n";
+    SDL_Rect source;
+    SDL_Rect destination;
+    for (int row = 0; row < rows; ++row) {
+        for (int col = 0; col < columns; ++col) {
+            const int index = row * columns + col;
+            const int srcX = col * tileSize;
+            const int srcY = row * tileSize;
+            const int tileW = (srcX + tileSize <= frame->w) ? tileSize : frame->w - srcX;
+            const int tileH = (srcY + tileSize <= frame->h) ? tileSize : frame->h - srcY;
+            if (!frameTiles_[index]) {
+                frameTiles_[index] = SDL_CreateTexture(
+                    renderer_.get(), frame->format->format,
+                    SDL_TEXTUREACCESS_STREAMING, tileSize, tileSize);
+                if (!frameTiles_[index]) {
+                    debug << "Cannot create PSP frame tile: " << SDL_GetError() << "\n";
+                    for (int i = 0; i < 6; ++i) {
+                        if (frameTiles_[i]) {
+                            SDL_DestroyTexture(frameTiles_[i]);
+                            frameTiles_[i] = nullptr;
+                        }
+                    }
+                    return;
+                }
+                SDL_SetTextureBlendMode(frameTiles_[index], SDL_BLENDMODE_NONE);
+            }
+
+            source.x = 0;
+            source.y = 0;
+            source.w = tileW;
+            source.h = tileH;
+            const Uint8* pixels = static_cast<const Uint8*>(frame->pixels) +
+                                  srcY * frame->pitch +
+                                  srcX * frame->format->BytesPerPixel;
+            if (SDL_UpdateTexture(frameTiles_[index], &source, pixels, frame->pitch) != 0) {
+                debug << "PSP frame tile upload failed: " << SDL_GetError() << "\n";
+                return;
+            }
+
+            destination.x = srcX * 480 / frame->w;
+            destination.y = srcY * 272 / frame->h;
+            destination.w = (srcX + tileW) * 480 / frame->w - destination.x;
+            destination.h = (srcY + tileH) * 272 / frame->h - destination.y;
+            if (SDL_RenderCopy(renderer_.get(), frameTiles_[index], &source, &destination) != 0) {
+                debug << "PSP frame tile draw failed: " << SDL_GetError() << "\n";
+                return;
+            }
+        }
     }
     SDL_RenderPresent(renderer_.get());
 #else

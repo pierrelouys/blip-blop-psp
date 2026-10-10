@@ -29,7 +29,7 @@ if(PSP)
         m
         # Keep the PSPSDK import libraries after SDL and libm. psp-fixup-imports
         # expects the SDK import stubs grouped at the end of the link line.
-        pspdisplay pspge pspctrl pspsdk
+        pspdebug pspdisplay pspge pspctrl pspsdk
         pspaudiolib pspaudio pspgu pspvfpu pspuser
     )
 
