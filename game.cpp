@@ -23,7 +23,6 @@
 #include <fcntl.h>
 #include <malloc.h>
 #include <cstdio>
-#include <cctype>
 #include <cstring>
 #include <fstream>
 
@@ -113,16 +112,10 @@ void Game::jouePartie(int nbj, int idj) {
 
     // Charge Tout
     //
-    fprintf(stderr, "[BB-DIAG] gameplay: chargePartie begin selectedPlayers=%d character=%d\n", nbj, idj);
-    fflush(stderr);
     if (!chargePartie()) {
-        fprintf(stderr, "[BB-DIAG] gameplay: chargePartie FAILED; returning to title menu\n");
-        fflush(stderr);
         releasePartie();
         return;
     }
-    fprintf(stderr, "[BB-DIAG] gameplay: chargePartie complete partCount=%d\n", nb_part);
-    fflush(stderr);
 
     wait_for_death = 0;
     current_zik = -1;
@@ -153,14 +146,8 @@ void Game::jouePartie(int nbj, int idj) {
     i = 0;
 
     while (i < nb_part && letsgo && !app_killed) {
-        fprintf(stderr, "[BB-DIAG] gameplay: part begin index=%d type=%d levelType=%d path='%s'\n",
-                i, type_part[i], (type_part[i] == PART_LEVEL) ? type_lvl[i] : -1,
-                fic_names[i]);
-        fflush(stderr);
         if (type_part[i] == PART_LEVEL) {
             letsgo = joueNiveau(fic_names[i], type_lvl[i]);
-            fprintf(stderr, "[BB-DIAG] gameplay: part level returned index=%d success=%d\n", i, letsgo ? 1 : 0);
-            fflush(stderr);
 
             if (!cowBombOn) {
                 if (player1 != NULL) player1->nb_cow_bomb = 1;
@@ -282,13 +269,7 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
     clearTexteCool();
 
-    if (!chargeNiveau(nom_niveau)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.level: chargeNiveau FAILED path='%s'\n", nom_niveau);
-        fflush(stderr);
-        return false;
-    }
-    fprintf(stderr, "[BB-DIAG] gameplay.level: start loop path='%s'\n", nom_niveau);
-    fflush(stderr);
+    if (!chargeNiveau(nom_niveau)) return false;
 
     if (strcmp(nom_niveau, "data/snorkniv.lvl") == 0 ||
         strcmp(nom_niveau, "data/snorkniv2.lvl") == 0) {
@@ -473,16 +454,10 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
     // Boucle principale
     //
-    fprintf(stderr, "[BB-DIAG] gameplay.loop: begin path='%s'\n", nom_niveau);
-    fflush(stderr);
     while (!joueurs_morts && !niveau_fini && !skipped && !app_killed) {
         gameLoop();
         updateVictoryAndDefeat();
     }
-    fprintf(stderr, "[BB-DIAG] gameplay.loop: end path='%s' dead=%d finished=%d skipped=%d killed=%d\n",
-            nom_niveau, joueurs_morts ? 1 : 0, niveau_fini ? 1 : 0,
-            skipped ? 1 : 0, app_killed ? 1 : 0);
-    fflush(stderr);
 
     if (joueurs_morts) debug << "Players died\n";
     if (niveau_fini) debug << "Level complete\n";
@@ -569,19 +544,12 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     char buffer[20];
     char buffer2[70];
 
-    fprintf(stderr, "[BB-DIAG] gameplay.level: open begin path='%s'\n", nom_niveau ? nom_niveau : "(null)");
-    fflush(stderr);
     std::ifstream fic(nom_niveau, std::ios::binary);
 
     if (!fic.good()) {
-        fprintf(stderr, "[BB-DIAG] gameplay.level: OPEN FAILED path='%s' (check bb.lst CRLF/path case/separators)\n",
-                nom_niveau ? nom_niveau : "(null)");
-        fflush(stderr);
         debug << "Game::chargeNiveau() -> Cannot load <" << nom_niveau << ">\n";
         return false;
     }
-    fprintf(stderr, "[BB-DIAG] gameplay.level: open OK path='%s'\n", nom_niveau);
-    fflush(stderr);
 
     debug
         << "---------------------------------------------------------------\n";
@@ -596,8 +564,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     strcat(buffer2, buffer);
 
     if (!pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.level: background GFX FAILED path='%s'\n", buffer2);
-        fflush(stderr);
         debug << "Game::chargeNiveau() -> Cannot load " << buffer2
               << " as background\n";
         return false;
@@ -613,8 +579,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         strcat(buffer2, buffer);
 
         if (!pbk_niveau.loadGFX(buffer2, mem_flag)) {
-            fprintf(stderr, "[BB-DIAG] gameplay.level: level GFX FAILED path='%s'\n", buffer2);
-            fflush(stderr);
             debug << "Game::chargeNiveau() -> Cannot load " << buffer2
                   << " as level stuff\n";
             return false;
@@ -631,8 +595,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         strcat(buffer2, buffer);
 
         if (!pbk_ennemis.loadGFX(buffer2, mem_flag)) {
-            fprintf(stderr, "[BB-DIAG] gameplay.level: enemy GFX FAILED path='%s'\n", buffer2);
-            fflush(stderr);
             debug << "Game::chargeNiveau() -> Cannot load " << buffer2
                   << " as ennemies\n";
             return false;
@@ -650,8 +612,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         strcat(buffer2, buffer);
 
         if (!sbk_niveau.loadSFX(buffer2)) {
-            fprintf(stderr, "[BB-DIAG] gameplay.level: enemy SFX FAILED path='%s'\n", buffer2);
-            fflush(stderr);
             debug << "Game::chargeNiveau() -> Cannot load " << buffer2
                   << " as SBK\n";
             return false;
@@ -670,8 +630,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
 
         if (music_on) {
             if (!mbk_niveau.open(buffer2)) {
-                fprintf(stderr, "[BB-DIAG] gameplay.level: music bank FAILED path='%s'\n", buffer2);
-                fflush(stderr);
                 debug << "Game::chargeNiveau() -> Cannot load " << buffer2
                       << " as MKB\n";
                 return false;
@@ -704,8 +662,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         strcat(buffer2, buffer);
 
         if (!pbk_rpg.loadGFX(buffer2, mem_flag)) {
-            fprintf(stderr, "[BB-DIAG] gameplay.level: RPG GFX FAILED path='%s'\n", buffer2);
-            fflush(stderr);
             debug << "Game::chargeNiveau() -> Cannot load " << buffer2
                   << " as RPG GFX\n";
             return false;
@@ -988,9 +944,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         }
     }
 
-    fprintf(stderr, "[BB-DIAG] gameplay.level: parsed all metadata path='%s' screens=%d events=%d\n",
-            nom_niveau, scr_level_size, nb_events);
-    fflush(stderr);
     debug << "Successfully loaded all level files\n";
 
     return true;
@@ -1259,119 +1212,71 @@ bool Game::chargePartie() {
     debug
         << "---------------------------------------------------------------\n";
 
-    if (!pbk_blip.loadGFX("data/blip.gfx", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/blip.gfx'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!pbk_blip.loadGFX("data/blip.gfx", mem_flag)) return false;
 
     debug << "Successfully loaded <blip.gfx>\n";
 
-    if (!pbk_blop.loadGFX("data/blop.gfx", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/blop.gfx'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!pbk_blop.loadGFX("data/blop.gfx", mem_flag)) return false;
 
     debug << "Successfully loaded <blop.gfx>\n";
 
     // Charge BB
     //
-    if (!pbk_bb.loadGFX("data/bb.gfx", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/bb.gfx'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!pbk_bb.loadGFX("data/bb.gfx", mem_flag)) return false;
 
     debug << "Successfully loaded <bb.gfx>\n";
 
     // Charge Divers
     //
-    if (!pbk_misc.loadGFX("data/misc.gfx", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/misc.gfx'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!pbk_misc.loadGFX("data/misc.gfx", mem_flag)) return false;
 
     debug << "Successfully loaded <misc.gfx>\n";
 
     // Charge gueules BB
     //
-    if (!pbk_rpg_bb.loadGFX("data/rpg_bb.gfx", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/rpg_bb.gfx'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!pbk_rpg_bb.loadGFX("data/rpg_bb.gfx", mem_flag)) return false;
 
     debug << "Successfully loaded <rpg_bb.gfx>\n";
 
     // Fonte score blip
     //
-    if (!fnt_score_blip.load("data/scorei.lft", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/scorei.lft'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!fnt_score_blip.load("data/scorei.lft", mem_flag)) return false;
 
     debug << "Successfully loaded <scorei.lft>\n";
 
     // Fonte score blop
     //
-    if (!fnt_score_blop.load("data/scoreo.lft", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/scoreo.lft'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!fnt_score_blop.load("data/scoreo.lft", mem_flag)) return false;
 
     debug << "Successfully loaded <scoreo.lft>\n";
 
     // Fonte munitions
     //
-    if (!fnt_ammo.load("data/ammo1.lft", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/ammo1.lft'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!fnt_ammo.load("data/ammo1.lft", mem_flag)) return false;
 
     debug << "Successfully loaded <ammo1.lft>\n";
 
     // Fonte munitions utilisées
     //
-    if (!fnt_ammo_used.load("data/ammo2.lft", mem_flag)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/ammo2.lft'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!fnt_ammo_used.load("data/ammo2.lft", mem_flag)) return false;
 
     debug << "Successfully loaded <ammo2.lft>\n";
 
     // Sons globaux
     //
-    if (!sbk_misc.loadSFX("data/misc.sfx")) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/misc.sfx'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!sbk_misc.loadSFX("data/misc.sfx")) return false;
 
     debug << "Successfully loaded <misc.sfx>\n";
 
     // Sons BB
     //
-    if (!sbk_bb.loadSFX("data/bb.sfx")) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/bb.sfx'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!sbk_bb.loadSFX("data/bb.sfx")) return false;
 
     debug << "Successfully loaded <bb.sfx>\n";
 
     // La liste des niveaux
     //
-    if (!loadList("data/bb.lst")) {
-        fprintf(stderr, "[BB-DIAG] gameplay.assets: FAILED 'data/bb.lst'\n");
-        fflush(stderr);
-        return false;
-    }
+    if (!loadList("data/bb.lst")) return false;
 
     debug << "Successfully loaded <bb.lst>\n";
     debug << "Successfully loaded all needed global game files\n";
@@ -2481,112 +2386,50 @@ void Game::drawTremblements() {
 
 //-----------------------------------------------------------------------------
 
-static void NormalizeListAssetPath(char* path, size_t capacity) {
-    if (!path || capacity == 0) return;
-    path[capacity - 1] = '\0';
-
-    // PSP file access is not Windows text mode: CR from CRLF list files can
-    // otherwise become part of the filename ("level.lvl\r") and make the
-    // first level fail to open. Trim whitespace and normalize separators.
-    size_t len = strlen(path);
-    while (len > 0 && (path[len - 1] == '\r' || path[len - 1] == '\n' ||
-                       path[len - 1] == ' ' || path[len - 1] == '\t')) {
-        path[--len] = '\0';
-    }
-    size_t first = 0;
-    while (path[first] == ' ' || path[first] == '\t') ++first;
-    if (first != 0) memmove(path, path + first, strlen(path + first) + 1);
-
-    for (char* c = path; *c; ++c) {
-        if (*c == '\\') *c = '/';
-    }
-}
-
 bool Game::loadList(const char* fic) {
     std::ifstream f;
     int n;
 
-    fprintf(stderr, "[BB-DIAG] gameplay.list: open begin path='%s'\n", fic);
-    fflush(stderr);
     f.open(fic);
 
-    if (!f.is_open()) {
-        fprintf(stderr, "[BB-DIAG] gameplay.list: open FAILED path='%s'\n", fic);
-        fflush(stderr);
+    if (f.is_open() == 0) {
         debug << "Cannot open " << fic << "\n";
         return false;
     }
 
     nb_part = 0;
-    if (!(f >> n)) {
-        fprintf(stderr, "[BB-DIAG] gameplay.list: missing/invalid first entry\n");
-        fflush(stderr);
-        return false;
-    }
+    f >> n;
 
-    while (f) {
-        if (nb_part >= MAX_PART || n < 0 || n > 2) {
-            fprintf(stderr, "[BB-DIAG] gameplay.list: invalid entry index=%d type=%d\n", nb_part, n);
-            fflush(stderr);
+    while (!f.eof()) {
+        if (n < 0 || n > 2) {
             debug << "File " << fic << " corrupted!\n";
+            f.close();
             return false;
         }
 
         type_part[nb_part] = n;
-        fic_names[nb_part][0] = '\0';
+
         if (n == PART_CINE || n == PART_BRIEFING) {
             f.getline(fic_names[nb_part], 200, '*');
-            if (!f) {
-                fprintf(stderr, "[BB-DIAG] gameplay.list: malformed cine/briefing entry index=%d\n", nb_part);
-                fflush(stderr);
-                return false;
-            }
             f.getline(fic_names[nb_part], 200);
         } else {
-            if (!(f >> type_lvl[nb_part])) {
-                fprintf(stderr, "[BB-DIAG] gameplay.list: missing level type index=%d\n", nb_part);
-                fflush(stderr);
-                return false;
-            }
+            f >> type_lvl[nb_part];
             f.getline(fic_names[nb_part], 200, '*');
-            if (!f) {
-                fprintf(stderr, "[BB-DIAG] gameplay.list: missing '*' delimiter index=%d\n", nb_part);
-                fflush(stderr);
-                return false;
-            }
             f.getline(fic_names[nb_part], 200);
         }
-        if (!f && !f.eof()) {
-            fprintf(stderr, "[BB-DIAG] gameplay.list: read error index=%d\n", nb_part);
-            fflush(stderr);
-            return false;
-        }
 
-        NormalizeListAssetPath(fic_names[nb_part], sizeof(fic_names[nb_part]));
-        fprintf(stderr, "[BB-DIAG] gameplay.list: item=%d type=%d levelType=%d path='%s'\n",
-                nb_part, type_part[nb_part],
-                (type_part[nb_part] == PART_LEVEL) ? type_lvl[nb_part] : -1,
-                fic_names[nb_part]);
-        fflush(stderr);
-        if (fic_names[nb_part][0] == '\0') {
-            fprintf(stderr, "[BB-DIAG] gameplay.list: empty path at item=%d\n", nb_part);
-            fflush(stderr);
-            return false;
-        }
+        nb_part += 1;
+        f >> n;
 
-        ++nb_part;
-        if (!(f >> n)) {
-            if (f.eof()) break;
-            fprintf(stderr, "[BB-DIAG] gameplay.list: failed reading next item after=%d\n", nb_part - 1);
-            fflush(stderr);
+        if (nb_part > MAX_PART) {
+            debug << "File " << fic << " corrupted!\n";
+            f.close();
             return false;
         }
     }
 
-    fprintf(stderr, "[BB-DIAG] gameplay.list: loaded entries=%d\n", nb_part);
-    fflush(stderr);
     f.close();
-    return nb_part > 0;
+    return true;
 }
 
 //-----------------------------------------------------------------------------
