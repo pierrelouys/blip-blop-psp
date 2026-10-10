@@ -464,6 +464,7 @@ static bool InitApp(int nCmdShow) {
 int main(int argc, char** argv) {
     BB_DiagInit();
     BB_DiagPrintf("[BB-DIAG] main: argc=%d\n", argc);
+    BB_DiagMemory("main before InitApp");
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -490,6 +491,7 @@ int main(int argc, char** argv) {
         return -1;
     }
     BB_DiagPrintf( "[BB-DIAG] main: InitApp returned success\n");
+    BB_DiagMemory("main after InitApp");
     fflush(stderr);
 
     //------------------------------------------------------------------
@@ -500,6 +502,7 @@ int main(int argc, char** argv) {
     fflush(stderr);
     game.go();
     BB_DiagPrintf( "[BB-DIAG] main: game.go returned\n");
+    BB_DiagMemory("main after game.go");
     fflush(stderr);
 
     //------------------------------------------------------------------

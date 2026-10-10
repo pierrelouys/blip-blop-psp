@@ -135,6 +135,7 @@ void Game::jouePartie(int nbj, int idj) {
     BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie begin (global player assets + data/bb.lst)\n");
     const bool partieLoaded = chargePartie();
     BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie end success=%d\n", partieLoaded ? 1 : 0);
+    BB_DiagMemory("after chargePartie");
     if (partieLoaded) BB_DiagPrintf("[BB-DIAG] gameplay: loaded part count=%d\n", nb_part);
     if (!partieLoaded) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: global asset or data/bb.lst loading returned false\n");
@@ -597,6 +598,7 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
     BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau EXIT path='%s' niveau_fini=%d joueurs_morts=%d skipped=%d app_killed=%d\n",
                   nom_niveau, niveau_fini ? 1 : 0, joueurs_morts ? 1 : 0, skipped ? 1 : 0, app_killed ? 1 : 0);
+    BB_DiagMemory("after releaseNiveau");
     return niveau_fini;
 }
 
@@ -1274,6 +1276,17 @@ void Game::drawAll(bool flip) {
 //-----------------------------------------------------------------------------
 
 void Game::gameLoop() {
+#if defined(__PSP__) || defined(PSP)
+    // Sample infrequently so memory-trend diagnostics don't flood the log
+    // or add per-frame I/O overhead during gameplay. Unsigned subtraction
+    // also handles SDL_GetTicks() wrapping around.
+    static Uint32 lastMemoryLogTick = 0;
+    const Uint32 nowMemoryLogTick = SDL_GetTicks();
+    if (nowMemoryLogTick - lastMemoryLogTick >= 5000u) {
+        BB_DiagMemory("gameplay (5-second sample)");
+        lastMemoryLogTick = nowMemoryLogTick;
+    }
+#endif
     int n_updates = update_regulator_.Step();
     for (; n_updates > 0; --n_updates) {
         updateAll();
