@@ -20,7 +20,7 @@ jobs:
 
       - name: Configure PSP build
         run: >-
-          cmake -S Blip_n_Blop_3 -B build-psp
+          cmake -S . -B build-psp
           -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake"
           -DCMAKE_BUILD_TYPE=Release
           -DPSP=ON
