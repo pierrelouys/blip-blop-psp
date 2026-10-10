@@ -2,6 +2,14 @@
 
 #include "errors.h"
 
+#include <string>
+
+#ifdef BLIP_PSP
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 extern SDL::Surface* backSurface;
 
 Graphics::~Graphics() {
@@ -20,20 +28,71 @@ Graphics::~Graphics() {
     SDL_Quit();
 }
 
+#ifdef BLIP_PSP
+namespace {
+// Diagnostic only: repeat the same native file-open that succeeds before
+// SDL startup. The last printed stage distinguishes an SDL subsystem that
+// changes PSP file-I/O behavior from a later game-loading problem.
+void pspProbeFileOpenAfterSDL(const char* stage) {
+    debug << "\nSDL FILEIO PROBE " << stage << ": before open(data/bb.scr)\n";
+    errno = 0;
+    const int fd = ::open("data/bb.scr", O_RDONLY);
+    const int savedErrno = errno;
+    debug << "SDL FILEIO PROBE " << stage << ": open returned fd=" << fd
+          << " errno=" << savedErrno << "\n";
+    if (fd >= 0) {
+        const int closeResult = ::close(fd);
+        debug << "SDL FILEIO PROBE " << stage << ": close returned="
+              << closeResult << "\n";
+    }
+}
+}
+#endif
+
 void Graphics::Init() {
 #ifdef BLIP_PSP
-    // Keep the SDL subsystem set small on the PSP-1000. Audio is shared with
-    // the legacy FMOD shim, while SDL2 supplies rendering, timers and controls.
-    const Uint32 wanted = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER |
-                          SDL_INIT_EVENTS | SDL_INIT_JOYSTICK |
-                          SDL_INIT_GAMECONTROLLER;
-#else
-    const Uint32 wanted = SDL_INIT_EVERYTHING;
-#endif
-    if (SDL_Init(wanted) == -1) {
+    // Diagnostic build: initialize one subsystem at a time and test native
+    // file access after each. SDL_Init(wanted) initializes these together,
+    // which obscures which subsystem triggers the observed PSP I/O hang.
+    debug << "Graphics::Init: before SDL_Init(0)\n";
+    if (SDL_Init(0) < 0) {
         throw std::runtime_error(std::string("Can't initialize SDL: ") +
                                  SDL_GetError());
     }
+    debug << "Graphics::Init: SDL_Init(0) returned\n";
+    pspProbeFileOpenAfterSDL("after SDL_Init(0), no subsystems");
+
+    struct SubsystemProbe {
+        Uint32 flag;
+        const char* name;
+    };
+    const SubsystemProbe subsystems[] = {
+        {SDL_INIT_VIDEO, "VIDEO"},
+        {SDL_INIT_AUDIO, "AUDIO"},
+        {SDL_INIT_TIMER, "TIMER"},
+        {SDL_INIT_EVENTS, "EVENTS"},
+        {SDL_INIT_JOYSTICK, "JOYSTICK"},
+        {SDL_INIT_GAMECONTROLLER, "GAMECONTROLLER"},
+    };
+    for (const SubsystemProbe& subsystem : subsystems) {
+        debug << "Graphics::Init: before SDL_InitSubSystem(" << subsystem.name
+              << ")\n";
+        const int result = SDL_InitSubSystem(subsystem.flag);
+        debug << "Graphics::Init: SDL_InitSubSystem(" << subsystem.name
+              << ") returned " << result << "\n";
+        if (result < 0) {
+            throw std::runtime_error(std::string("Can't initialize SDL ") +
+                                     subsystem.name + ": " + SDL_GetError());
+        }
+        const std::string stage = std::string("after ") + subsystem.name;
+        pspProbeFileOpenAfterSDL(stage.c_str());
+    }
+#else
+    if (SDL_Init(SDL_INIT_EVERYTHING) == -1) {
+        throw std::runtime_error(std::string("Can't initialize SDL: ") +
+                                 SDL_GetError());
+    }
+#endif
 }
 
 void Graphics::ToggleFullscreen() {
