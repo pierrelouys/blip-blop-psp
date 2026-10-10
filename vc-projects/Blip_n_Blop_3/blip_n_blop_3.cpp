@@ -8,6 +8,9 @@
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
 #include <string.h>
+#if defined(BLIP_PSP)
+#include <cstring>
+#endif
 
 #include "ben_debug.h"
 #include "ben_divers.h"
@@ -29,8 +32,8 @@
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
 #include <pspdebug.h>
-#include <errno.h>
 #include <unistd.h>
+#include <errno.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
 #endif
@@ -78,7 +81,9 @@ void Bug(const char* txt) {
     MessageBox(
         WinHandle, txt, "Blip'n Blop : Error reporting", MB_OK | MB_ICONERROR);
 #else
-    std::cerr << txt << "n";
+    // On PSP, stderr is not the visible debug console. Route fatal file-load
+    // messages through the pspDebugScreen-backed `debug` stream instead.
+    debug << "ERROR: " << txt << "\n";
 #endif
 }
 
@@ -86,7 +91,7 @@ void Warning(const char* txt) {
 #if _WIN32
     MessageBox(WinHandle, txt, "Blip'n Blop : Warning", MB_OK | MB_ICONWARNING);
 #else
-    std::cerr << txt << "\n";
+    debug << "WARNING: " << txt << "\n";
 #endif
 }
 
@@ -147,51 +152,6 @@ static void analyseCmdLine(char* cmd) {
     }
 }
 
-#ifdef BLIP_PSP
-// The game uses legacy relative paths ("data/..."). Verify those paths first;
-// if the PSP loader's current directory is elsewhere, switch to SDL's
-// executable base directory and verify again.
-static bool PSPProbeGameData() {
-    FILE* probe = fopen("data/uk.dat", "rb");
-    if (probe == NULL) {
-        debug << "PSP file access: fopen(data/uk.dat) failed, errno="
-              << errno << "\n";
-        return false;
-    }
-    fclose(probe);
-    debug << "PSP file access: data/uk.dat opened successfully\n";
-    return true;
-}
-
-static bool PSPSetWorkingDirectory() {
-    if (PSPProbeGameData())
-        return true;
-
-    char* basePath = SDL_GetBasePath();
-    if (basePath == NULL || basePath[0] == '\0') {
-        debug << "PSP file access: SDL_GetBasePath returned an empty path; "
-                 "cannot resolve relative data/ paths\n";
-        if (basePath != NULL) SDL_free(basePath);
-        return false;
-    }
-
-    debug << "PSP file access: SDL base path = " << basePath << "\n";
-    if (chdir(basePath) != 0) {
-        debug << "PSP file access: chdir failed, errno=" << errno
-              << " for path " << basePath << "\n";
-        SDL_free(basePath);
-        return false;
-    }
-    SDL_free(basePath);
-
-    char cwd[512] = {0};
-    if (getcwd(cwd, sizeof(cwd)) != NULL)
-        debug << "PSP file access: working directory = " << cwd << "\n";
-
-    return PSPProbeGameData();
-}
-#endif
-
 static bool InitApp(int nCmdShow) {
     struct {
         int height;
@@ -215,13 +175,6 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
     DDInitDirectDraw();
     debug << "InitApp: SDL video/runtime initialized\n";
-#ifdef BLIP_PSP
-    if (!PSPSetWorkingDirectory()) {
-        debug << "InitApp: PSP working-directory setup failed; stopping before "
-                 "relative file loads\n";
-        return false;
-    }
-#endif
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
@@ -545,11 +498,52 @@ static bool InitApp(int nCmdShow) {
     return true;  // C'est fini!
 }
 
+#ifdef BLIP_PSP
+// The SDL2-PSP sample stores its WAV beside EBOOT.PBP and opens it by a
+// relative filename. Blip & Blop keeps its original relative data/... paths.
+// Anchor those paths to the launched EBOOT's directory, independent of the
+// caller's initial CWD (and without hard-coding ms0:/ vs ef0:/).
+static void SetPspWorkingDirectory(const char* argv0) {
+    char executablePath[512];
+    executablePath[0] = '\0';
+    if (argv0 && argv0[0]) {
+        std::strncpy(executablePath, argv0, sizeof(executablePath) - 1);
+        executablePath[sizeof(executablePath) - 1] = '\0';
+        char* slash = std::strrchr(executablePath, '/');
+        char* backslash = std::strrchr(executablePath, '\\');
+        if (!slash || (backslash && backslash > slash))
+            slash = backslash;
+        if (slash) {
+            // Keep a root slash intact (for paths such as /EBOOT.PBP).
+            if (slash == executablePath)
+                slash[1] = '\0';
+            else
+                *slash = '\0';
+            if (chdir(executablePath) != 0) {
+                debug << "PSP chdir failed for [" << executablePath
+                      << "], errno=" << errno << "\n";
+            }
+        } else {
+            debug << "PSP argv[0] has no directory: [" << argv0 << "]\n";
+        }
+    } else {
+        debug << "PSP argv[0] is empty; keeping loader working directory\n";
+    }
+
+    char cwd[512];
+    if (getcwd(cwd, sizeof(cwd)))
+        debug << "PSP file base directory: [" << cwd << "]\n";
+    else
+        debug << "PSP getcwd failed, errno=" << errno << "\n";
+}
+#endif
+
 #undef main
 int main(int argc, char** argv) {
 #ifdef BLIP_PSP
     // PSPSDK native debug console is the startup trace sink on PSP.
     pspDebugScreenInit();
+    SetPspWorkingDirectory(argc > 0 ? argv[0] : nullptr);
 #endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {

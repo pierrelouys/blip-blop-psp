@@ -21,6 +21,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <fstream>
+#if defined(BLIP_PSP)
+#include <unistd.h>
+#endif
 
 #include "ben_debug.h"
 
@@ -30,6 +33,12 @@ bool loadTxtData(const char* file) {
     std::ifstream f(file);
 
     if (!f.is_open()) {
+        debug << "loadTxtData: failed to open [" << file << "]\n";
+#if defined(BLIP_PSP)
+        char cwd[512];
+        if (getcwd(cwd, sizeof(cwd)))
+            debug << "loadTxtData: current directory [" << cwd << "]\n";
+#endif
         return false;
     }
 
