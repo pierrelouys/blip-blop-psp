@@ -13,9 +13,13 @@ aux_source_directory(menus MENUS_SRC)
 #   psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
 # SDL2/SDL2_mixer are provided by the PSPDEV package repository.
 if(PSP)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
-    pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
+    # Follow Steel Blossom's working SDL2 PSP CMake pattern: discover the
+    # SDL packages with pkg_search_module and link only the SDL libraries here.
+    # The PSP toolchain/package metadata provides its native dependencies;
+    # avoid appending a hand-maintained PSP SDK library list with a bad stub order.
+    include(FindPkgConfig)
+    pkg_search_module(SDL2 REQUIRED sdl2)
+    pkg_search_module(SDL2_MIXER REQUIRED SDL2_mixer)
 
     add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})
     target_compile_definitions(blipblop PRIVATE BLIP_PSP=1)
@@ -23,14 +27,13 @@ if(PSP)
         -O2 -G0
         -fno-strict-aliasing
     )
+    target_include_directories(blipblop PRIVATE
+        ${SDL2_INCLUDE_DIRS}
+        ${SDL2_MIXER_INCLUDE_DIRS}
+    )
     target_link_libraries(blipblop PRIVATE
-        PkgConfig::SDL2_MIXER
-        PkgConfig::SDL2
-        m
-        # Keep the PSPSDK import libraries after SDL and libm. psp-fixup-imports
-        # expects the SDK import stubs grouped at the end of the link line.
-        pspdebug pspdisplay pspge pspctrl pspsdk
-        pspaudiolib pspaudio pspgu pspvfpu pspuser
+        ${SDL2_LIBRARIES}
+        ${SDL2_MIXER_LIBRARIES}
     )
 
     # MEMSIZE=1 is deliberate: keep the EBOOT compatible with the PSP-1000's

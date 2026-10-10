@@ -119,7 +119,7 @@ jobs:
               print("No section-GC flags found; PSP import/NID sections will be retained by this build config.")
           PY
 
-      - name: Use shell-safe PBP title and keep PSPSDK libraries last
+      - name: Use shell-safe PBP title
         shell: bash
         run: |
           set -euo pipefail
@@ -135,26 +135,8 @@ jobs:
               raise SystemExit("Could not find TITLE inside create_pbp_file()")
           cmake = cmake[:match.start(2)] + '"BlipBlop"' + cmake[match.end(2):]
 
-          old_libs = """    target_link_libraries(blipblop PRIVATE
-                  PkgConfig::SDL2_MIXER
-                  PkgConfig::SDL2
-                  pspdebug pspdisplay pspge pspctrl pspsdk pspuser
-                  pspaudiolib pspaudio pspgu pspvfpu m
-              )"""
-          new_libs = """    target_link_libraries(blipblop PRIVATE
-                  PkgConfig::SDL2_MIXER
-                  PkgConfig::SDL2
-                  m
-                  # Keep PSPSDK import libraries after SDL and libm for psp-fixup-imports.
-                  pspdebug pspdisplay pspge pspctrl pspsdk
-                  pspaudiolib pspaudio pspgu pspvfpu pspuser
-              )"""
-          if old_libs in cmake:
-              cmake = cmake.replace(old_libs, new_libs, 1)
-          elif not re.search(r"(?s)PkgConfig::SDL2_MIXER.*?PkgConfig::SDL2.*?\bm\b.*?pspdebug.*?pspuser", cmake):
-              raise SystemExit("Could not verify PSP link order in CMakeLists.txt")
           cmake_path.write_text(cmake, encoding="utf-8")
-          print('Set shell-safe PBP title and moved libm before the PSPSDK import libraries.')
+          print('Set shell-safe PBP title.')
 
           # Keep the pause menu active when no menu selection was made.
           pause = pause_path.read_text(encoding="utf-8")
@@ -175,22 +157,22 @@ jobs:
           PSPDEV_IMAGE: ghcr.io/pspdev/pspdev:v20261001
         run: |
           set -euo pipefail
-          docker run --rm \
+          docker run --rm -i \
             --volume "$GITHUB_WORKSPACE:/workspace" \
             --workdir "/workspace/${{ steps.locate.outputs.project_dir }}" \
             "$PSPDEV_IMAGE" \
-            sh -eu -c '
+            sh -eu <<'PSP_BUILD'
               psp-pacman -Sy --noconfirm
               psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
               psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
               cmake --build build-psp --parallel 2
               test -s build-psp/EBOOT.PBP
-              # The SDL2 PSP examples use files next to EBOOT.PBP. Keep the
-              # game's relative data/... paths valid in the downloadable artifact.
+              # The SDL2 PSP examples load resources beside EBOOT.PBP.
+              # Keep the game's relative data/... paths valid in the artifact.
               rm -rf build-psp/data
               if [ -d data ]; then cp -R data build-psp/data; fi
               echo "Build succeeded: build-psp/EBOOT.PBP"
-            '
+          PSP_BUILD
 
       - name: Upload EBOOT.PBP and the adjacent data directory
         uses: actions/upload-artifact@v4
