@@ -1,6 +1,7 @@
 #include "dd_gfx.h"
 #include <stdio.h>
 #include "ben_debug.h"
+#include "psp_trace.h"
 #include "config.h"
 #include "globals.h"
 #include "lgx_packer.h"
@@ -19,11 +20,16 @@ static int oldRefreshRate = -1;
 //-----------------------------------------------------------------------------
 
 void DDInitDirectDraw() {
+    PSPTrace("DDInitDirectDraw: entered");
     if (graphicInstance != NULL) {
         debug << "Graphic engine already initialized!\n";
     }
+    PSPTrace("DDInitDirectDraw: before new Graphics");
     graphicInstance = new Graphics();
+    PSPTrace("DDInitDirectDraw: after new Graphics");
+    PSPTrace("DDInitDirectDraw: before Graphics::Init");
     graphicInstance->Init();
+    PSPTrace("DDInitDirectDraw: after Graphics::Init");
 }
 
 //-----------------------------------------------------------------------------

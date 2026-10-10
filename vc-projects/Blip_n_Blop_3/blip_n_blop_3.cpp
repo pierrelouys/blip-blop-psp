@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "ben_debug.h"
+#include "psp_trace.h"
 #include "ben_divers.h"
 #include "config.h"
 #include "dd_gfx.h"
@@ -159,26 +160,37 @@ static bool InitApp(int nCmdShow) {
     debug << "Blip & Blop - (c) LOADED Studio - " << __DATE__ << "\n";
     debug
         << "---------------------------------------------------------------\n";
+    PSPTrace("InitApp: entering before first regular-log write");
     debug << "InitApp: beginning initialization\n";
+    PSPTrace("InitApp: regular-log initialization message written");
 
     //------------------------------------------------------------------
     // SDL runtime first: SDL_mixer (the legacy FMOD shim) requires SDL's
     // audio subsystem to be initialized before opening the audio device.
     //------------------------------------------------------------------
+    PSPTrace("InitApp: immediately before DDInitDirectDraw");
     DDInitDirectDraw();
+    PSPTrace("InitApp: DDInitDirectDraw returned");
+    PSPTrace("InitApp: immediately before SDL video/runtime log write");
     debug << "InitApp: SDL video/runtime initialized\n";
+    PSPTrace("InitApp: immediately after SDL video/runtime log write");
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
+    PSPTrace("InitApp: immediately before FSOUND_Init regular-log write");
     debug << "InitApp: calling FSOUND_Init\n";
+    PSPTrace("InitApp: immediately after FSOUND_Init regular-log write");
+    PSPTrace("InitApp: immediately before FSOUND_Init call");
     if (!FSOUND_Init(44100, CHANNEL_NUMBER, 0)) {
+        PSPTrace("InitApp: FSOUND_Init call returned failure");
         debug << "InitApp: FSOUND_Init returned failure\n";
         Warning("Cannot initialise FMOD. Sound will be turned off");
         sound_on = false;
         music_on = false;
     } else {
+        PSPTrace("InitApp: FSOUND_Init call returned success");
         debug << "InitApp: FSOUND_Init returned success\n";
         // Pour éviter que les musiques ne se fassent écraser par les sons
         //
@@ -480,6 +492,8 @@ static bool InitApp(int nCmdShow) {
 
 #undef main
 int main(int argc, char** argv) {
+    PSPTrace("TRACE_BUILD=PSP_TRACE_20261010_A");
+    PSPTrace("main: entered");
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);

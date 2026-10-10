@@ -1,5 +1,6 @@
 #include "fmod.h"
 #include "ben_debug.h"
+#include "psp_trace.h"
 
 #include <stdio.h>
 #include <SDL2/SDL_mixer.h>
@@ -113,8 +114,11 @@ signed char FSOUND_Init(int mixrate,
     (void)flags;
     const int requestedCodecs =
         MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG;
+    PSPTrace("fake_fmod: FSOUND_Init entered");
+    PSPTrace("fake_fmod: before Mix_Init");
     debug << "FSOUND_Init: before Mix_Init\n";
     const int initializedCodecs = Mix_Init(requestedCodecs);
+    PSPTrace("fake_fmod: after Mix_Init");
     debug << "FSOUND_Init: after Mix_Init codecs=" << initializedCodecs << " error=" << Mix_GetError() << "\n";
     mixerInitialized = true;
     if ((initializedCodecs & requestedCodecs) != requestedCodecs) {
@@ -123,6 +127,7 @@ signed char FSOUND_Init(int mixrate,
         printf("Mix_Init: optional codecs unavailable: %s\n", Mix_GetError());
     }
 
+    PSPTrace("fake_fmod: before Mix_OpenAudio");
     debug << "FSOUND_Init: before Mix_OpenAudio rate=" << mixrate << "\n";
     if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
         debug << "FSOUND_Init: Mix_OpenAudio failed: " << Mix_GetError() << "\n";
@@ -131,9 +136,11 @@ signed char FSOUND_Init(int mixrate,
         mixerInitialized = false;
         return 0;
     }
+    PSPTrace("fake_fmod: Mix_OpenAudio succeeded");
     debug << "FSOUND_Init: Mix_OpenAudio succeeded\n";
     audioDeviceOpen = true;
     Mix_AllocateChannels(maxsoftwarechannels > 0 ? maxsoftwarechannels : 8);
+    PSPTrace("fake_fmod: Mix_AllocateChannels returned");
     debug << "FSOUND_Init: Mix_AllocateChannels completed\n";
     return 1;
 }

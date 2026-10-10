@@ -1,6 +1,7 @@
 #include "graphics.h"
 
 #include "errors.h"
+#include "psp_trace.h"
 
 extern SDL::Surface* backSurface;
 
@@ -21,6 +22,7 @@ Graphics::~Graphics() {
 }
 
 void Graphics::Init() {
+    PSPTrace("Graphics::Init: entered");
 #ifdef BLIP_PSP
     // Keep the SDL subsystem set small on the PSP-1000. Audio is shared with
     // the legacy FMOD shim, while SDL2 supplies rendering, timers and controls.
@@ -30,10 +32,13 @@ void Graphics::Init() {
 #else
     const Uint32 wanted = SDL_INIT_EVERYTHING;
 #endif
+    PSPTrace("Graphics::Init: immediately before SDL_Init");
     if (SDL_Init(wanted) == -1) {
+        PSPTrace("Graphics::Init: SDL_Init returned error");
         throw std::runtime_error(std::string("Can't initialize SDL: ") +
                                  SDL_GetError());
     }
+    PSPTrace("Graphics::Init: SDL_Init returned success");
 }
 
 void Graphics::ToggleFullscreen() {
