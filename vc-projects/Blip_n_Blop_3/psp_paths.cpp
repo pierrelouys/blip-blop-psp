@@ -3,7 +3,6 @@
 #ifdef BLIP_PSP
 #include "ben_debug.h"
 
-#include <pspinit.h>
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
@@ -12,19 +11,20 @@ namespace {
 constexpr size_t PSP_APP_DIR_CAPACITY = 512;
 }
 
-bool pspInitializeWorkingDirectory()
+bool pspInitializeWorkingDirectory(const char* executable)
 {
-    // SDL2main may provide an argv[0] which is not suitable for newlib's
-    // __init_cwd(). Ask the PSP kernel for the actual EBOOT path instead.
-    const char* executable = sceKernelInitFileName();
+    // This is a user-mode SDL application. Do not call sceKernelInitFileName():
+    // it is declared by PSPSDK's InitForKernel header and is not a user-mode
+    // import. SDL2main forwards the process arguments to SDL_main, so use the
+    // executable path passed as argv[0].
     if (executable == NULL || executable[0] == '\0') {
-        debug << "PSP paths: sceKernelInitFileName returned no executable path\n";
+        debug << "PSP paths: argv[0] did not contain an executable path\n";
         return false;
     }
 
     const size_t executableLength = strlen(executable);
     if (executableLength >= PSP_APP_DIR_CAPACITY) {
-        debug << "PSP paths: executable path is too long: " << executableLength << " bytes\n";
+        debug << "PSP paths: argv[0] path is too long: " << executableLength << " bytes\n";
         return false;
     }
 
@@ -33,7 +33,7 @@ bool pspInitializeWorkingDirectory()
 
     char* finalSlash = strrchr(appDirectory, '/');
     if (finalSlash == NULL) {
-        debug << "PSP paths: executable path has no directory separator: " << executable << "\n";
+        debug << "PSP paths: argv[0] has no directory separator: " << executable << "\n";
         return false;
     }
     // Preserve the root slash for a path such as ms0:/EBOOT.PBP.

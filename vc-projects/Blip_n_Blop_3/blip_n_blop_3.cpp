@@ -499,7 +499,7 @@ int main(int argc, char** argv) {
     pspDebugScreenInit();
     // Initialize newlib/PSPSDK relative-path handling from the real EBOOT.PBP
     // location before any configuration, high-score, language, or asset access.
-    if (!pspInitializeWorkingDirectory()) {
+    if (!pspInitializeWorkingDirectory(argc > 0 && argv != nullptr ? argv[0] : nullptr)) {
         debug << "FATAL: could not initialize PSP application working directory\n";
         return -1;
     }
