@@ -1,38 +1,13 @@
 #include "ben_debug.h"
 
 #ifdef BLIP_PSP
-#include <pspdebug.h>
-#include <streambuf>
-
 namespace {
-// PSPSDK's own debug-screen output path. This avoids std::ofstream/file I/O
-// during PSP startup while keeping existing `debug << ...` call sites intact.
-class PspDebugScreenStreamBuf final : public std::streambuf {
-protected:
-    std::streamsize xsputn(const char* data, std::streamsize count) override {
-        if (data && count > 0) {
-            pspDebugScreenPrintData(data, static_cast<int>(count));
-        }
-        return count;
-    }
-
-    int_type overflow(int_type ch) override {
-        if (!traits_type::eq_int_type(ch, traits_type::eof())) {
-            const char c = traits_type::to_char_type(ch);
-            pspDebugScreenPrintData(&c, 1);
-        }
-        return traits_type::not_eof(ch);
-    }
-
-    int sync() override { return 0; }
-};
-
-PspDebugScreenStreamBuf pspDebugScreenStreamBuf;
-std::ostream pspDebugScreenStream(&pspDebugScreenStreamBuf);
-}  // namespace
-
-std::ostream& debug = pspDebugScreenStream;
-
+// SDL owns the PSP display after SDL_Init. A pspDebugScreen-backed ostream
+// can therefore appear to stop logging even while startup continues. Keep a
+// durable log on the Memory Stick that can be inspected after an early exit.
+std::ofstream debugFile("ms0:/BlipBlop.log", std::ios::out | std::ios::trunc);
+}
+std::ostream& debug = debugFile;
 #else
 
 namespace {

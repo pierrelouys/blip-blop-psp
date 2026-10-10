@@ -1,14 +1,23 @@
-# PSP black-screen/startup fix
+# PSP black-screen follow-up
 
-This update retains the PSP compile/link fixes already in the package and makes three focused startup/runtime changes:
+This source update makes the earlier diagnostics actionable. See
+`PSP-BLACKSCREEN-ROOT-CAUSE-ANALYSIS.md` for the source analysis and comparison
+to the official PSPDEV SDL2 example, SDL's PSP renderer, and PSPSDK startup
+macros.
 
-1. `BlipBlop.log` is configured for immediate flushing, so messages remain available if the process stalls instead of exiting normally.
-2. `Game::go()` presents the existing `PLEASE WAIT` message before it starts opening/parsing the intro cinematic.
-3. The cinematic parser now treats an unexpected end-of-file as the end of that cinematic instead of allowing `playScene()` to spin forever with `fini == false`. Renderer startup and major `InitApp()` stages are also logged.
-4. New fine-grained trace points start immediately after `InitApp: SDL video/runtime initialized`, including before entering `FSOUND_Init()` and around each SDL_mixer operation (`Mix_Init`, `Mix_OpenAudio`, and `Mix_AllocateChannels`). This is intended to pinpoint the exact call that stops making progress.
+Main changes in the current package:
 
-## Testing on the PSP
+1. Sets `PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU)` because SDL's
+   PSP renderer uses VFPU instructions during `SDL_RenderCopy` command setup.
+2. Explicitly sets a 512 KiB main thread stack and `PSP_HEAP_SIZE_KB(-1024)` as
+   starting memory settings for the PSP-1000.
+3. Writes logs to `ms0:/BlipBlop.log`, not the debug-screen buffer that SDL takes
+   over when video initializes.
+4. Reports fatal file-load errors through the log, logs SDL base path and tests
+   whether the game's first language file is present via both base-relative and
+   current-relative paths, catches startup/game exceptions, and guards a failed
+   software-surface allocation.
 
-Build `EBOOT.PBP` with the included `.github/workflows/psp-build.yml`, then place it in the normal PSP homebrew folder alongside the original `data/` assets. After launch, inspect `BlipBlop.log` in the application's working directory. The last `InitApp:` / `Graphics::SetGfxMode:` / `CINEPlayer:` entry should narrow down where startup stopped.
-
-A successful build has not been run in this environment, and the actual PSP display/runtime behavior still needs validation on hardware or an emulator. This package is a source-level fix plus better diagnostics, not a claim that the black-screen issue has been verified resolved.
+This is a focused diagnostic patch, **not a verified working EBOOT**. Build with
+PSPDEV, inspect `ms0:/BlipBlop.log` after a launch, and confirm the original game
+resources are installed. The uploaded source archive did not contain `data/`.

@@ -65,21 +65,30 @@ jobs:
               raise SystemExit("Could not find the expected FMOD platform conditional in fmod.h.")
           PY
 
-      - name: Verify SDL2main owns PSP module metadata
+      - name: Ensure PSP module metadata exists
         shell: bash
         run: |
           set -euo pipefail
-          # The PSP source explicitly relies on SDL2main for module info and entrypoint.
-          if grep -Eq '^[[:space:]]*PSP_MODULE_INFO[[:space:]]*\(' \
-              "$PSP_PROJECT_DIR/blip_n_blop_3.cpp"; then
-            echo "::error::The game source defines PSP_MODULE_INFO but the build delegates metadata to SDL2main."
-            exit 1
-          fi
-          if ! grep -q 'SDL2main' "$PSP_PROJECT_DIR/CMakeLists.txt"; then
-            echo "::error::SDL2main is required by this project's PSP startup path."
-            exit 1
-          fi
-          echo "Verified SDL2main provides PSP module metadata and startup."
+          python3 - "$PSP_PROJECT_DIR/blip_n_blop_3.cpp" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          source = p.read_text(encoding="utf-8")
+          if "PSP_MODULE_INFO(BlipBlop3" not in source:
+              block = (
+                  "#if defined(BLIP_PSP)\n"
+                  "#include <pspmoduleinfo.h>\n"
+                  "PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);\n"
+                  "#endif\n\n"
+              )
+              if "Game game;" not in source:
+                  raise SystemExit("Could not find insertion point for PSP_MODULE_INFO")
+              source = source.replace("Game game;", block + "Game game;", 1)
+              p.write_text(source, encoding="utf-8")
+              print("Added PSP_MODULE_INFO.")
+          else:
+              print("PSP_MODULE_INFO already present.")
+          PY
 
       - name: Preserve PSP import and NID sections
         shell: bash
@@ -110,7 +119,7 @@ jobs:
               print("No section-GC flags found; PSP import/NID sections will be retained by this build config.")
           PY
 
-      - name: Verify PSP link order and ensure pause menu has a defined return
+      - name: Use shell-safe PBP title and keep PSPSDK libraries last
         shell: bash
         run: |
           set -euo pipefail
@@ -119,8 +128,12 @@ jobs:
           import re, sys
           cmake_path, pause_path = map(Path, sys.argv[1:])
           cmake = cmake_path.read_text(encoding="utf-8")
-          if "psp-fixup-imports" not in cmake or "blipblop_stripped.elf" not in cmake:
-              raise SystemExit("PSP packaging must fix imports before stripping the ELF")
+
+          # Avoid spaces and shell metacharacters in TITLE for older CreatePBP.cmake.
+          match = re.search(r"(?ms)(create_pbp_file\s*\(.*?^\s*TITLE\s+)([^\n]+)", cmake)
+          if not match:
+              raise SystemExit("Could not find TITLE inside create_pbp_file()")
+          cmake = cmake[:match.start(2)] + '"BlipBlop"' + cmake[match.end(2):]
 
           old_libs = """    target_link_libraries(blipblop PRIVATE
                   PkgConfig::SDL2_MIXER
@@ -141,7 +154,7 @@ jobs:
           elif not re.search(r"(?s)PkgConfig::SDL2_MIXER.*?PkgConfig::SDL2.*?\bm\b.*?pspdebug.*?pspuser", cmake):
               raise SystemExit("Could not verify PSP link order in CMakeLists.txt")
           cmake_path.write_text(cmake, encoding="utf-8")
-          print('Verified import-fixup-before-strip packaging and PSPSDK link order.')
+          print('Set shell-safe PBP title and moved libm before the PSPSDK import libraries.')
 
           # Keep the pause menu active when no menu selection was made.
           pause = pause_path.read_text(encoding="utf-8")

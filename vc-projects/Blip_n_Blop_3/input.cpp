@@ -68,19 +68,9 @@ Input::~Input()
 bool Input::open(int flags)
 {
     (void)flags; // SDL keyboard support is always available; joy is optional.
-#ifdef BLIP_PSP
-    debug << "Input::open: before SDL_JoystickEventState\n";
-#endif
-    const int eventState = SDL_JoystickEventState(SDL_ENABLE);
-#ifdef BLIP_PSP
-    debug << "Input::open: SDL_JoystickEventState returned " << eventState << "\n";
-    debug << "Input::open: before SDL_NumJoysticks\n";
-#endif
+    SDL_JoystickEventState(SDL_ENABLE);
 
     int count = SDL_NumJoysticks();
-#ifdef BLIP_PSP
-    debug << "Input::open: SDL_NumJoysticks returned " << count << "\n";
-#endif
     if (count < 0)
         count = 0;
     if (count > MAX_JOY)
@@ -89,13 +79,7 @@ bool Input::open(int flags)
 
     for (int i = 0; i < MAX_JOY; ++i) {
         if (js[i].handle) {
-#ifdef BLIP_PSP
-            debug << "Input::open: before SDL_JoystickClose index=" << i << "\n";
-#endif
             SDL_JoystickClose(js[i].handle);
-#ifdef BLIP_PSP
-            debug << "Input::open: SDL_JoystickClose returned index=" << i << "\n";
-#endif
             js[i].handle = NULL;
         }
         memset(js[i].name, 0, sizeof(js[i].name));
@@ -104,26 +88,13 @@ bool Input::open(int flags)
     }
 
     for (int i = 0; i < n_joy; ++i) {
-#ifdef BLIP_PSP
-        debug << "Input::open: before SDL_JoystickOpen index=" << i << "\n";
-#endif
         js[i].handle = SDL_JoystickOpen(i);
-#ifdef BLIP_PSP
-        debug << "Input::open: SDL_JoystickOpen returned index=" << i
-              << " handle=" << static_cast<const void*>(js[i].handle) << "\n";
-#endif
         const char* name = js[i].handle ? SDL_JoystickName(js[i].handle) : NULL;
-#ifdef BLIP_PSP
-        debug << "Input::open: SDL_JoystickName returned\n";
-#endif
         if (!name || !*name)
             name = "PSP controls";
         std::strncpy(js[i].name, name, sizeof(js[i].name) - 1);
         js[i].name[sizeof(js[i].name) - 1] = '\0';
     }
-#ifdef BLIP_PSP
-    debug << "Input::open: completed successfully; n_joy=" << n_joy << "\n";
-#endif
     return true;
 }
 
