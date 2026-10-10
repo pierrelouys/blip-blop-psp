@@ -19,7 +19,6 @@
 #pragma once
 
 #include <memory>
-#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -39,6 +38,4 @@ class PictureBank {
     PictureBank();
     bool loadGFX(const char* file, int flag = DDSURF_BEST, bool trans = true);
     bool restoreAll();
-    // Release all decoded surfaces so PSP-1000 heap memory can be reused.
-    std::size_t clear();
 };

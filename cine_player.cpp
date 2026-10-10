@@ -1,4 +1,3 @@
-#include "bb_diag.h"
 #include <cctype>
 #include <cstring>
 //#include <fcntl.h>
@@ -61,7 +60,7 @@ bool CINEPlayer::playScene(const char * file, SDL::Surface * s1, SDL::Surface * 
 	Precache(file);
 
 	fic_.open(file);
-	BB_DiagPrintf( "[BB-DIAG] cine: open path='%s' result=%d back=%p primary=%p\n",
+	fprintf(stderr, "[BB-DIAG] cine: open path='%s' result=%d back=%p primary=%p\n",
 	        file ? file : "(null)", fic_.is_open() ? 1 : 0, (void*)s2, (void*)s1);
 	fflush(stderr);
 
@@ -194,14 +193,14 @@ void CINEPlayer::updateState()
 		if (!getCommand()) {
 			// Avoid spinning forever at EOF with no pending frame; that would
 			// also prevent the scene from polling for PSP input.
-			BB_DiagPrintf( "[BB-DIAG] cine: EOF/no command at line=%d; ending scene safely\n", num_ligne);
+			fprintf(stderr, "[BB-DIAG] cine: EOF/no command at line=%d; ending scene safely\n", num_ligne);
 			fflush(stderr);
 			fini = true;
 			break;
 		}
 		static int diagCommandCount = 0;
 		if (diagCommandCount < 32) {
-			BB_DiagPrintf( "[BB-DIAG] cine: line=%d command='%s' argc=%d arg0='%s'\n",
+			fprintf(stderr, "[BB-DIAG] cine: line=%d command='%s' argc=%d arg0='%s'\n",
 			        num_ligne, cmd_name, nb_args,
 			        nb_args > 0 ? str_arg[0] : "(none)");
 			fflush(stderr);
@@ -394,7 +393,7 @@ void CINEPlayer::drawScene()
 {
 	static int diagDrawCount = 0;
 	if (diagDrawCount < 5) {
-		BB_DiagPrintf( "[BB-DIAG] cine: drawScene #%d back=%p frame_to_draw=%d\n",
+		fprintf(stderr, "[BB-DIAG] cine: drawScene #%d back=%p frame_to_draw=%d\n",
 		        diagDrawCount, (void*)back_surf, frame_to_draw);
 		fflush(stderr);
 		diagDrawCount++;
@@ -572,22 +571,6 @@ bool CINEPlayer::getCommand()
 bool CINEPlayer::loadPBK(const char * f)
 {
 	return pbk.loadGFX(f);
-}
-
-void CINEPlayer::releaseGraphics(const char * reason)
-{
-    const std::size_t imageCount = pbk.getSize();
-    for (int i = 0; i < NB_OBJ; ++i) {
-        obj[i].show = false;
-        obj[i].pic = 0;
-        obj[i].nb_anim = 0;
-    }
-    const std::size_t released = pbk.clear();
-    BB_DiagPrintf("[BB-DIAG] cine: release graphics reason='%s' images=%lu bank_size=%lu\n",
-                  reason ? reason : "(unspecified)",
-                  static_cast<unsigned long>(released),
-                  static_cast<unsigned long>(imageCount));
-    BB_DiagFlush();
 }
 
 //---------------------------------------------------------------------------

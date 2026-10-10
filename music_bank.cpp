@@ -1,4 +1,3 @@
-#include "bb_diag.h"
 #include "music_bank.h"
 #include <fcntl.h>
 #include <stdio.h>
@@ -15,11 +14,11 @@
 #define TYPE_MP3 1
 
 bool MusicBank::open(const char* file, bool loop) {
-    BB_DiagPrintf( "[BB-DIAG] musicbank.open: begin file='%s' loop=%d music_on=%d\n",
+    fprintf(stderr, "[BB-DIAG] musicbank.open: begin file='%s' loop=%d music_on=%d\n",
                  file ? file : "(null)", loop ? 1 : 0, music_on ? 1 : 0);
     fflush(stderr);
     if (!music_on) {
-        BB_DiagPrintf( "[BB-DIAG] musicbank.open: skipped because music is disabled\n");
+        fprintf(stderr, "[BB-DIAG] musicbank.open: skipped because music is disabled\n");
         fflush(stderr);
         return true;
     }
@@ -34,7 +33,7 @@ bool MusicBank::open(const char* file, bool loop) {
 
     int nb_musics;
     f >> nb_musics;
-    BB_DiagPrintf( "[BB-DIAG] musicbank.open: count=%d file='%s'\n",
+    fprintf(stderr, "[BB-DIAG] musicbank.open: count=%d file='%s'\n",
                  nb_musics, file ? file : "(null)");
     fflush(stderr);
 
@@ -54,7 +53,7 @@ bool MusicBank::open(const char* file, bool loop) {
         f >> fname;
         std::replace(fname.begin(), fname.end(), '\\', '/');
 
-        BB_DiagPrintf( "[BB-DIAG] musicbank.open: entry index=%d type=%d path='%s'\n",
+        fprintf(stderr, "[BB-DIAG] musicbank.open: entry index=%d type=%d path='%s'\n",
                      i, type, fname.c_str());
         fflush(stderr);
         if (type == TYPE_MOD) {
@@ -62,24 +61,24 @@ bool MusicBank::open(const char* file, bool loop) {
         } else {  // TYPE_MP3
             musics_[i].reset(new Mp3Music(fname, loop));
         }
-        BB_DiagPrintf( "[BB-DIAG] musicbank.open: entry loaded index=%d object=%p\n",
+        fprintf(stderr, "[BB-DIAG] musicbank.open: entry loaded index=%d object=%p\n",
                      i, static_cast<void*>(musics_[i].get()));
         fflush(stderr);
     }
 
     f.close();
-    BB_DiagPrintf( "[BB-DIAG] musicbank.open: end file='%s' count=%d\n",
+    fprintf(stderr, "[BB-DIAG] musicbank.open: end file='%s' count=%d\n",
                  file ? file : "(null)", nb_musics);
     fflush(stderr);
     return true;
 }
 
 void MusicBank::play(int n) {
-    BB_DiagPrintf( "[BB-DIAG] musicbank.play: begin index=%d count=%lu music_on=%d\n",
+    fprintf(stderr, "[BB-DIAG] musicbank.play: begin index=%d count=%lu music_on=%d\n",
                  n, static_cast<unsigned long>(musics_.size()), music_on ? 1 : 0);
     fflush(stderr);
     if (!music_on) {
-        BB_DiagPrintf( "[BB-DIAG] musicbank.play: skipped because music is disabled\n");
+        fprintf(stderr, "[BB-DIAG] musicbank.play: skipped because music is disabled\n");
         fflush(stderr);
         return;
     }
@@ -92,11 +91,11 @@ void MusicBank::play(int n) {
     }
 
     Music* selected = musics_[n].get();
-    BB_DiagPrintf( "[BB-DIAG] musicbank.play: dispatch index=%d object=%p\n",
+    fprintf(stderr, "[BB-DIAG] musicbank.play: dispatch index=%d object=%p\n",
                  n, static_cast<void*>(selected));
     fflush(stderr);
     selected->Play();
-    BB_DiagPrintf( "[BB-DIAG] musicbank.play: returned index=%d\n", n);
+    fprintf(stderr, "[BB-DIAG] musicbank.play: returned index=%d\n", n);
     fflush(stderr);
 }
 

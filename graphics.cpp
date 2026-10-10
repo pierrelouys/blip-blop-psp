@@ -1,4 +1,3 @@
-#include "bb_diag.h"
 #include "graphics.h"
 
 #include "errors.h"
@@ -135,7 +134,7 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     SDL_Surface* surf =
         SDL_CreateRGBSurface(0, x, y, depth, rmask, gmask, bmask, amask);
     if (!surf) {
-        BB_DiagPrintf( "[BB-DIAG] surface.create failed %dx%d depth=%d: %s\n",
+        fprintf(stderr, "[BB-DIAG] surface.create failed %dx%d depth=%d: %s\n",
                 x, y, depth, SDL_GetError());
         fflush(stderr);
         return 0;
@@ -146,7 +145,7 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
         tmp = new SDL::Surface(surf);
     } catch (...) {
         SDL_FreeSurface(surf);
-        BB_DiagPrintf( "[BB-DIAG] surface.wrapper allocation failed %dx%d\n", x, y);
+        fprintf(stderr, "[BB-DIAG] surface.wrapper allocation failed %dx%d\n", x, y);
         fflush(stderr);
         return 0;
     }
@@ -211,7 +210,7 @@ void Graphics::Flip() {
     if (!renderer_ || !backSurface || !backSurface->Get()) {
         static bool warned = false;
         if (!warned) {
-            BB_DiagPrintf( "[BB-DIAG] render.flip missing renderer/backSurface\n");
+            fprintf(stderr, "[BB-DIAG] render.flip missing renderer/backSurface\n");
             fflush(stderr);
             warned = true;
         }
@@ -220,7 +219,7 @@ void Graphics::Flip() {
 
     SDL_Surface* frame = backSurface->Get();
     if (!frame->format || !frame->pixels || frame->w <= 0 || frame->h <= 0) {
-        BB_DiagPrintf( "[BB-DIAG] render.flip invalid frame surface\n");
+        fprintf(stderr, "[BB-DIAG] render.flip invalid frame surface\n");
         fflush(stderr);
         return;
     }
@@ -231,7 +230,7 @@ void Graphics::Flip() {
     const int leftWidth = (frame->w > 512) ? 512 : frame->w;
     const int rightWidth = frame->w - leftWidth;
     if (!g_frameTexture) {
-        BB_DiagPrintf(
+        fprintf(stderr,
                 "[BB-DIAG] render.texture left create begin dims=%dx%d format=%s pitch=%d\n",
                 leftWidth, frame->h,
                 SDL_GetPixelFormatName(frame->format->format), frame->pitch);
@@ -244,12 +243,12 @@ void Graphics::Flip() {
                                            frame->format->format,
                                            SDL_TEXTUREACCESS_STREAMING,
                                            leftWidth, textureHeight);
-        BB_DiagPrintf( "[BB-DIAG] render.texture left result=%p error='%s'\n",
+        fprintf(stderr, "[BB-DIAG] render.texture left result=%p error='%s'\n",
                 (void*)g_frameTexture, SDL_GetError());
         fflush(stderr);
     }
     if (rightWidth > 0 && !g_frameTextureRight) {
-        BB_DiagPrintf( "[BB-DIAG] render.texture right create begin dims=%dx%d\n",
+        fprintf(stderr, "[BB-DIAG] render.texture right create begin dims=%dx%d\n",
                 rightWidth, frame->h);
         fflush(stderr);
         const int textureHeight = (frame->h <= 256) ? 256 : 512;
@@ -257,14 +256,14 @@ void Graphics::Flip() {
                                                 frame->format->format,
                                                 SDL_TEXTUREACCESS_STREAMING,
                                                 rightWidth, textureHeight);
-        BB_DiagPrintf( "[BB-DIAG] render.texture right result=%p error='%s'\n",
+        fprintf(stderr, "[BB-DIAG] render.texture right result=%p error='%s'\n",
                 (void*)g_frameTextureRight, SDL_GetError());
         fflush(stderr);
     }
     if (!g_frameTexture || (rightWidth > 0 && !g_frameTextureRight)) {
         static bool warnedCreate = false;
         if (!warnedCreate) {
-            BB_DiagPrintf(
+            fprintf(stderr,
                     "[BB-DIAG] render.texture create failed left=%p right=%p: %s\n",
                     (void*)g_frameTexture, (void*)g_frameTextureRight, SDL_GetError());
             fflush(stderr);
@@ -277,7 +276,7 @@ void Graphics::Flip() {
     if (SDL_UpdateTexture(g_frameTexture, &leftSource, frame->pixels, frame->pitch) != 0) {
         static bool warnedLeftUpdate = false;
         if (!warnedLeftUpdate) {
-            BB_DiagPrintf( "[BB-DIAG] render.texture left update failed: %s\n",
+            fprintf(stderr, "[BB-DIAG] render.texture left update failed: %s\n",
                     SDL_GetError());
             fflush(stderr);
             warnedLeftUpdate = true;
@@ -287,7 +286,7 @@ void Graphics::Flip() {
     if (rightWidth > 0) {
         const int bytesPerPixel = frame->format->BytesPerPixel;
         if (bytesPerPixel <= 0 || frame->pitch < frame->w * bytesPerPixel) {
-            BB_DiagPrintf(
+            fprintf(stderr,
                     "[BB-DIAG] render.texture invalid frame pitch=%d width=%d bpp=%d\n",
                     frame->pitch, frame->w, bytesPerPixel);
             fflush(stderr);
@@ -299,7 +298,7 @@ void Graphics::Flip() {
         if (SDL_UpdateTexture(g_frameTextureRight, &rightSource, rightPixels, frame->pitch) != 0) {
             static bool warnedRightUpdate = false;
             if (!warnedRightUpdate) {
-                BB_DiagPrintf( "[BB-DIAG] render.texture right update failed: %s\n",
+                fprintf(stderr, "[BB-DIAG] render.texture right update failed: %s\n",
                         SDL_GetError());
                 fflush(stderr);
                 warnedRightUpdate = true;
@@ -319,7 +318,7 @@ void Graphics::Flip() {
         if (SDL_RenderCopy(renderer_.get(), g_frameTexture, &srcLeft, &dstLeft) != 0) {
             static bool warnedLeftCopy = false;
             if (!warnedLeftCopy) {
-                BB_DiagPrintf( "[BB-DIAG] render.texture left copy failed: %s\n",
+                fprintf(stderr, "[BB-DIAG] render.texture left copy failed: %s\n",
                         SDL_GetError());
                 fflush(stderr);
                 warnedLeftCopy = true;
@@ -329,7 +328,7 @@ void Graphics::Flip() {
         if (SDL_RenderCopy(renderer_.get(), g_frameTextureRight, &srcRight, &dstRight) != 0) {
             static bool warnedRightCopy = false;
             if (!warnedRightCopy) {
-                BB_DiagPrintf( "[BB-DIAG] render.texture right copy failed: %s\n",
+                fprintf(stderr, "[BB-DIAG] render.texture right copy failed: %s\n",
                         SDL_GetError());
                 fflush(stderr);
                 warnedRightCopy = true;
@@ -341,7 +340,7 @@ void Graphics::Flip() {
         if (SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, &dst) != 0) {
             static bool warnedCopy = false;
             if (!warnedCopy) {
-                BB_DiagPrintf( "[BB-DIAG] render.copy failed: %s\n", SDL_GetError());
+                fprintf(stderr, "[BB-DIAG] render.copy failed: %s\n", SDL_GetError());
                 fflush(stderr);
                 warnedCopy = true;
             }
@@ -350,7 +349,7 @@ void Graphics::Flip() {
     }
 #else
     if (!g_frameTexture) {
-        BB_DiagPrintf(
+        fprintf(stderr,
                 "[BB-DIAG] render.texture create begin frame=%dx%d format=%s pitch=%d\n",
                 frame->w, frame->h,
                 SDL_GetPixelFormatName(frame->format->format), frame->pitch);
@@ -358,7 +357,7 @@ void Graphics::Flip() {
         g_frameTexture = SDL_CreateTexture(renderer_.get(), frame->format->format,
                                            SDL_TEXTUREACCESS_STREAMING,
                                            frame->w, frame->h);
-        BB_DiagPrintf( "[BB-DIAG] render.texture create result=%p error='%s'\n",
+        fprintf(stderr, "[BB-DIAG] render.texture create result=%p error='%s'\n",
                 (void*)g_frameTexture, SDL_GetError());
         fflush(stderr);
     }
@@ -367,7 +366,7 @@ void Graphics::Flip() {
     if (SDL_UpdateTexture(g_frameTexture, NULL, frame->pixels, frame->pitch) != 0) {
         static bool warnedUpdate = false;
         if (!warnedUpdate) {
-            BB_DiagPrintf( "[BB-DIAG] render.update failed: %s\n", SDL_GetError());
+            fprintf(stderr, "[BB-DIAG] render.update failed: %s\n", SDL_GetError());
             fflush(stderr);
             warnedUpdate = true;
         }
@@ -377,7 +376,7 @@ void Graphics::Flip() {
     if (SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, NULL) != 0) {
         static bool warnedCopy = false;
         if (!warnedCopy) {
-            BB_DiagPrintf( "[BB-DIAG] render.copy failed: %s\n", SDL_GetError());
+            fprintf(stderr, "[BB-DIAG] render.copy failed: %s\n", SDL_GetError());
             fflush(stderr);
             warnedCopy = true;
         }

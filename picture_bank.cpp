@@ -1,4 +1,3 @@
-#include "bb_diag.h"
 /******************************************************************
  *
  *
@@ -31,32 +30,16 @@
 #include "dd_gfx.h"
 #include "lgx_packer.h"
 
-PictureBank::PictureBank() : flag_fic(0), trans_fic(true) {}
+PictureBank::PictureBank() : flag_fic(0) {}
 
 static void GfxDiag(const char* fmt, ...) {
-    char message[1200];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(message, sizeof(message), fmt, ap);
+    fprintf(stderr, "[BB-DIAG] gfx: ");
+    vfprintf(stderr, fmt, ap);
+    fprintf(stderr, "\n");
+    fflush(stderr);
     va_end(ap);
-    BB_DiagPrintf("[BB-DIAG] gfx: %s", message);
-}
-
-std::size_t PictureBank::clear() {
-    const std::size_t oldCount = tab_.size();
-    // Picture::~Picture() releases each SDL surface as the unique_ptr is
-    // destroyed. Swapping with an empty vector also releases the pointer array.
-    tab_.clear();
-    std::vector<std::unique_ptr<Picture> > empty;
-    tab_.swap(empty);
-    filename_.clear();
-    flag_fic = 0;
-    trans_fic = true;
-    if (oldCount != 0) {
-        GfxDiag("bank clear released images=%lu\n",
-                static_cast<unsigned long>(oldCount));
-    }
-    return oldCount;
 }
 
 static bool ValidateLGXBlob(const void* blob, size_t size,
@@ -71,8 +54,9 @@ static bool ValidateLGXBlob(const void* blob, size_t size,
         GfxDiag("LGX invalid magic %.3s size=%lu", h->id, (unsigned long)size);
         return false;
     }
-    if ((h->version != 0 && h->version != 1) || h->depth != 16 ||
-        h->xsize == 0 || h->ysize == 0) {
+    const bool legacy16 = (h->version == 0 || h->version == 1) && h->depth == 16;
+    const bool indexed8 = (h->version == 2) && h->depth == 8;
+    if ((!legacy16 && !indexed8) || h->xsize == 0 || h->ysize == 0) {
         GfxDiag("LGX invalid header version=%u width=%u height=%u depth=%u",
                 (unsigned int)(unsigned char)h->version,
                 (unsigned int)h->xsize, (unsigned int)h->ysize,
@@ -85,6 +69,37 @@ static bool ValidateLGXBlob(const void* blob, size_t size,
         GfxDiag("LGX dimensions overflow width=%u height=%u",
                 (unsigned int)h->xsize, (unsigned int)h->ysize);
         return false;
+    }
+    if (h->version == 2) {
+        const size_t payloadOffset = sizeof(LGX_HEADER);
+        if (size < payloadOffset + sizeof(Uint16)) {
+            GfxDiag("LGX v2 indexed palette header truncated");
+            return false;
+        }
+        const unsigned char* bytes = static_cast<const unsigned char*>(blob);
+        const unsigned int paletteCount = (unsigned int)bytes[payloadOffset] |
+                                          ((unsigned int)bytes[payloadOffset + 1] << 8);
+        if (paletteCount == 0 || paletteCount > 256) {
+            GfxDiag("LGX v2 invalid palette count=%u", paletteCount);
+            return false;
+        }
+        const size_t paletteBytes = sizeof(Uint16) + (size_t)paletteCount * sizeof(Uint16);
+        if (size < payloadOffset + paletteBytes ||
+            pixels > size - payloadOffset - paletteBytes) {
+            GfxDiag("LGX v2 indexed payload truncated width=%u height=%u palette=%u size=%lu",
+                    (unsigned int)h->xsize, (unsigned int)h->ysize, paletteCount, (unsigned long)size);
+            return false;
+        }
+        const unsigned char* indices = bytes + payloadOffset + paletteBytes;
+        for (size_t i = 0; i < (size_t)pixels; ++i) {
+            if (indices[i] >= paletteCount) {
+                GfxDiag("LGX v2 pixel index out of range at=%lu value=%u palette=%u",
+                        (unsigned long)i, (unsigned int)indices[i], paletteCount);
+                return false;
+            }
+        }
+        *decodedBytes = (unsigned long long)pixels;
+        return true;
     }
 #if defined(__PSP__)
     *decodedBytes = (unsigned long long)pixels * 2ULL;
@@ -173,9 +188,6 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         return false;
     }
     GfxDiag("header fileSize=%lld imageCount=%d", (long long)fileSize, nb_pic);
-    // loadGFX replaces this bank; discard any previous bank before allocating
-    // the new one instead of temporarily keeping both on the PSP heap.
-    clear();
     tab_.resize((size_t)nb_pic);
 
     unsigned long long decodedBytesTotal = 0;
@@ -248,7 +260,11 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
 
         if (trans) {
             GfxDiag("image[%d] color key begin", i);
-            if (version == 1) {
+            if (version == 2) {
+                // Indexed LGX v2 reserves palette entry 0 for transparency.
+                // Use the exact index, not SDL_MapRGB's nearest-color lookup.
+                SDL_SetColorKey(surf->Get(), SDL_TRUE, 0);
+            } else if (version == 1) {
                 tab_[i]->SetColorKey(RGB(246, 205, 148));
             } else {
                 tab_[i]->SetColorKey(RGB(246, 210, 148));
@@ -324,7 +340,9 @@ bool PictureBank::restoreAll() {
         tab_[i]->SetSurface(surf);
 
         if (trans_fic) {
-            if (version == 1)
+            if (version == 2)
+                SDL_SetColorKey(surf->Get(), SDL_TRUE, 0);
+            else if (version == 1)
                 tab_[i]->SetColorKey(RGB(250, 206, 152));
             else
                 tab_[i]->SetColorKey(RGB(250, 214, 152));

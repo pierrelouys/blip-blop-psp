@@ -1,4 +1,3 @@
-#include "bb_diag.h"
 #include <cstdio>
 #include "options_panel.h"
 
@@ -11,7 +10,7 @@
 #include "../dd_gfx.h"
 
 OptionsPanel::OptionsPanel() {
-    BB_DiagPrintf( "[BB-DIAG] OptionsPanel ctor: begin\n"); fflush(stderr);
+    fprintf(stderr, "[BB-DIAG] OptionsPanel ctor: begin\n"); fflush(stderr);
     vsync_on_txt_ = txt_data[TXT_VSYNC] + " " + txt_data[TXT_ON];
     vsync_off_txt_ = txt_data[TXT_VSYNC] + " " + txt_data[TXT_OFF];
 
@@ -21,7 +20,7 @@ OptionsPanel::OptionsPanel() {
     items_.AddEntry(txt_data[TXT_P2KEYS]);
     items_.AddEntry(txt_data[TXT_RETURN]);
     RefreshVsync();
-    BB_DiagPrintf( "[BB-DIAG] OptionsPanel ctor: end items=%d\n", items_.size()); fflush(stderr);
+    fprintf(stderr, "[BB-DIAG] OptionsPanel ctor: end items=%d\n", items_.size()); fflush(stderr);
 }
 
 void OptionsPanel::RefreshVsync() {
