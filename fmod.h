@@ -9,31 +9,16 @@
 /* DEFINITIONS                                                                                */
 /* ========================================================================================== */
 
-/* FMOD 3 was designed around Windows calling-convention keywords. The PSP
-   port uses PSPDEV's GCC toolchain, where these conventions are not keywords.
-   Define them as no-ops unless a platform/toolchain already supplied them. */
-/* FMOD 3's Windows calling conventions are not supported/needed on PSP. */
-#if defined(__PSP__) || defined(__GNUC__) || defined(__clang__)
-#  ifdef _cdecl
-#    undef _cdecl
-#  endif
-#  ifdef _stdcall
-#    undef _stdcall
-#  endif
-#  define _cdecl
-#  define _stdcall
-#else
-#  ifndef _cdecl
-#    define _cdecl
-#  endif
-#  ifndef _stdcall
-#    define _stdcall
-#  endif
+#if defined(PLATFORM_LINUX) || defined(__linux__) || (defined(__GNUC__) && defined(WIN32))
+#ifndef _cdecl
+#define _cdecl
 #endif
-#if defined(__GNUC__) || defined(__clang__)
-#define __PS __attribute__((packed))
+#ifndef _stdcall
+#define _stdcall
+#endif
+#define __PS __attribute__((packed)) /* gcc packed */
 #else
-#define __PS
+#define __PS /*dummy*/
 #endif
 
 #define F_API _stdcall
@@ -66,9 +51,9 @@ typedef struct FSOUND_GEOMLIST  FSOUND_GEOMLIST;
 /*
     Callback types
 */
-typedef signed char (*FSOUND_STREAMCALLBACK)(FSOUND_STREAM *stream, void *buff, int len, int param);
-typedef void * (*FSOUND_DSPCALLBACK)(void *originalbuffer, void *newbuffer, int length, int param);
-typedef void (*FMUSIC_CALLBACK)(FMUSIC_MODULE *mod, unsigned char param);
+typedef signed char(_cdecl *FSOUND_STREAMCALLBACK)(FSOUND_STREAM *stream, void *buff, int len, int param);
+typedef void *		(_cdecl *FSOUND_DSPCALLBACK)(void *originalbuffer, void *newbuffer, int length, int param);
+typedef void	(_cdecl *FMUSIC_CALLBACK)(FMUSIC_MODULE *mod, unsigned char param);
 
 
 /*

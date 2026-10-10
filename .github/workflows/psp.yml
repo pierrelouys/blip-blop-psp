@@ -13,10 +13,6 @@ jobs:
       - name: Check out sources
         uses: actions/checkout@v4
 
-      - name: Verify legacy FMOD header
-        run: |
-          test -f fmod.h || { echo "Expected legacy FMOD header not found: fmod.h (repository root)"; exit 1; }
-
       - name: Install SDL2 libraries for PSP
         run: |
           psp-pacman -Sy --noconfirm

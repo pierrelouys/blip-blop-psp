@@ -69,11 +69,3 @@ The D-pad is mapped to SDL arrow keys; Cross is also mapped to Enter and the ori
 ## Validation status
 
 Source-level and packaging checks were performed when preparing this archive. This environment did not have PSPDEV, PSP SDL2 development libraries, PPSSPP, or PSP hardware available, so a cross-compile, emulator smoke test, and PSP-1000 performance/memory test could not be performed here. The first run with the real assets should be treated as the necessary runtime validation step.
-
-
-## Repository layout note
-
-The legacy source files (including `fmod.h`) are in the repository root. The
-`Blip_n_Blop_3/` directory contains only a compatibility `CMakeLists.txt`;
-there is no `Blip_n_Blop_3/fmod.h`. The PSP CI therefore checks the root
-`fmod.h` and configures CMake from the repository root.
