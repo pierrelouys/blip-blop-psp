@@ -27,14 +27,17 @@ if(PSP)
         PkgConfig::SDL2_MIXER
         PkgConfig::SDL2
         m
-        # Keep the PSPSDK import libraries after SDL and libm. psp-fixup-imports
-        # expects the SDK import stubs grouped at the end of the link line.
-        pspdebug pspdisplay pspge pspctrl pspsdk
-        pspaudiolib pspaudio pspgu pspvfpu pspuser
+        # Follow PSPDEV's canonical system-library order. The previous custom
+        # order produced cross-module NID/import mismatches in PPSSPP (e.g.
+        # sceIoOpen being associated with sceDisplay), breaking file I/O and
+        # startup before the logger could report useful errors.
+        pspdebug pspctrl pspsdk
+        pspaudiolib pspvfpu pspdisplay pspaudio pspgu pspge pspuser
     )
 
-    # MEMSIZE=1 is deliberate: keep the EBOOT compatible with the PSP-1000's
-    # 32 MiB main memory instead of assuming a later model's extra RAM.
+    # MEMSIZE=1 asks for all memory available on the running model. On a
+    # PSP-1000 this still means its 32 MiB; it does not add PSP-2000 RAM.
+    # PPSSPP in PSP-1000 mode reports that it ignores the extra-memory request.
     create_pbp_file(
         TARGET blipblop
         TITLE "BlipBlop"

@@ -21,3 +21,8 @@ Main changes in the current package:
 This is a focused diagnostic patch, **not a verified working EBOOT**. Build with
 PSPDEV, inspect `ms0:/BlipBlop.log` after a launch, and confirm the original game
 resources are installed. The uploaded source archive did not contain `data/`.
+
+
+## Follow-up from PPSSPP import warnings
+
+The PPSSPP log later showed PSP NIDs associated with the wrong import module names (file-I/O NIDs under `sceDisplay`/`sceGe_user`, and display/controller/GE NIDs under `ThreadManForUser`). See `PSP-IMPORT-TABLE-DIAGNOSIS.md`. This patch reorders PSP system libraries to PSPDEV's canonical relative order and makes CI fail if import fixup reports ordering/NID errors. The fix still needs a fresh PSPDEV build and PPSSPP run.

@@ -119,7 +119,7 @@ jobs:
               print("No section-GC flags found; PSP import/NID sections will be retained by this build config.")
           PY
 
-      - name: Use shell-safe PBP title and keep PSPSDK libraries last
+      - name: Use shell-safe PBP title and PSPDEV system-library order
         shell: bash
         run: |
           set -euo pipefail
@@ -145,16 +145,19 @@ jobs:
                   PkgConfig::SDL2_MIXER
                   PkgConfig::SDL2
                   m
-                  # Keep PSPSDK import libraries after SDL and libm for psp-fixup-imports.
-                  pspdebug pspdisplay pspge pspctrl pspsdk
-                  pspaudiolib pspaudio pspgu pspvfpu pspuser
+                  # Follow PSPDEV's canonical system-library order to keep NIDs
+                  # associated with the correct import modules after fixup.
+                  pspdebug pspctrl pspsdk
+                  pspaudiolib pspvfpu pspdisplay pspaudio pspgu pspge pspuser
               )"""
           if old_libs in cmake:
               cmake = cmake.replace(old_libs, new_libs, 1)
-          elif not re.search(r"(?s)PkgConfig::SDL2_MIXER.*?PkgConfig::SDL2.*?\bm\b.*?pspdebug.*?pspuser", cmake):
-              raise SystemExit("Could not verify PSP link order in CMakeLists.txt")
+          else:
+              expected = r"(?s)PkgConfig::SDL2_MIXER.*?PkgConfig::SDL2.*?\bm\b.*?pspdebug.*?pspctrl.*?pspsdk.*?pspaudiolib.*?pspvfpu.*?pspdisplay.*?pspaudio.*?pspgu.*?pspge.*?pspuser"
+              if not re.search(expected, cmake):
+                  raise SystemExit("Could not verify canonical PSPDEV library order in CMakeLists.txt")
           cmake_path.write_text(cmake, encoding="utf-8")
-          print('Set shell-safe PBP title and moved libm before the PSPSDK import libraries.')
+          print('Set shell-safe PBP title and canonical PSPDEV system-library order.')
 
           # Keep the pause menu active when no menu selection was made.
           pause = pause_path.read_text(encoding="utf-8")
@@ -182,10 +185,19 @@ jobs:
             sh -eu -c '
               psp-pacman -Sy --noconfirm
               psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
+              rm -rf build-psp
               psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
-              cmake --build build-psp --parallel 2
+              if ! cmake --build build-psp --parallel 2 > build-psp/build.log 2>&1; then
+                cat build-psp/build.log
+                exit 1
+              fi
+              cat build-psp/build.log
+              if grep -Eiq "stubs out of order|could not fixup imports|no nid section|no sceModuleInfo section" build-psp/build.log; then
+                echo "PSPSDK import/module metadata validation failed; refusing to publish EBOOT.PBP." >&2
+                exit 1
+              fi
               test -s build-psp/EBOOT.PBP
-              echo "Build succeeded: build-psp/EBOOT.PBP"
+              echo "Build succeeded with no import-fixup warnings: build-psp/EBOOT.PBP"
             '
 
       - name: Upload EBOOT.PBP

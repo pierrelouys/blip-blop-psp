@@ -8,8 +8,10 @@ coordinates in the legacy game, at the cost of some aspect-ratio distortion.
 
 ## What changed for PSP-1000
 
-- Added a PSPDEV CMake path that generates `EBOOT.PBP` and explicitly uses
-  `MEMSIZE=1` (the PSP-1000 baseline, not the later models' extra memory).
+- Added a PSPDEV CMake path that generates `EBOOT.PBP`. `MEMSIZE=1` requests
+  all memory available on the hardware; on PSP-1000, that is still only 32 MiB.
+  PPSSPP's “full PSP-2000 memory” warning is expected in PSP-1000 mode and is
+  not itself the black-screen cause.
 - Reused streaming textures instead of creating and destroying a full frame
   texture on every frame. The PSP path splits the 640×480 game surface into six
   256×256-or-smaller source tiles, avoiding a single texture wider than the PSP
