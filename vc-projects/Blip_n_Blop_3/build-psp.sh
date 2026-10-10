@@ -10,5 +10,16 @@ psp-pacman -Sy --noconfirm
 psp-pacman -S --needed --noconfirm sdl2 sdl2-mixer
 psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
 cmake --build build-psp --parallel
-printf '\nBuilt: %s\n' "$(pwd)/build-psp/EBOOT.PBP"
-printf 'Copy EBOOT.PBP and the original data/ directory to ms0:/PSP/GAME/BlipBlop/.\n'
+
+# The attached SDL2 PSP examples keep files outside EBOOT.PBP and load them
+# with relative paths from the launch directory. Stage data/ beside the PBP.
+if [ -d data ]; then
+  rm -rf build-psp/data
+  cp -R data build-psp/data
+  printf 'Staged resources: %s\n' "$(pwd)/build-psp/data"
+else
+  printf 'WARNING: ./data was not found. Put the original data/ directory beside EBOOT.PBP before launching.\n' >&2
+fi
+
+printf '\nBuild output folder: %s\n' "$(pwd)/build-psp"
+printf 'Copy the contents of build-psp/ (EBOOT.PBP and data/) to ms0:/PSP/GAME/BlipBlop/.\n'

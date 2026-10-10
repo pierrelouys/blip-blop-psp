@@ -63,15 +63,21 @@ cmake -S . -B build-psp \
 cmake --build build-psp --parallel
 ```
 
-A successful PSPDEV build emits `build-psp/EBOOT.PBP`. Copy the EBOOT and the
-complete `data/` directory into the same folder on the Memory Stick, for example:
+A successful PSPDEV build emits `build-psp/EBOOT.PBP`. The supplied
+`build-psp.sh` stages your local `data/` directory as `build-psp/data/` if it
+exists. Copy **both** `EBOOT.PBP` and `data/` from that same output folder into
+the same folder on the Memory Stick, for example:
 
 ```
 ms0:/PSP/GAME/BlipBlop/EBOOT.PBP
 ms0:/PSP/GAME/BlipBlop/data/...
 ```
 
-Then run it from the PSP Game menu or PPSSPP for a first functional check.
+This matches the attached SDL2 PSP examples: the SDL sample loads its WAV file
+beside the PBP, while Steel Blossom refers to a relative `assets/` directory
+beside the PBP. Blip & Blop's equivalent is `data/`; copying only `EBOOT.PBP`
+leaves all `data/...` paths unresolved. Then run it from the PSP Game menu or
+PPSSPP for a first functional check.
 
 ## Required original game data (not included in the supplied archive)
 

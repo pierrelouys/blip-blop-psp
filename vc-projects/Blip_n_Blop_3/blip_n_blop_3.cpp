@@ -8,9 +8,6 @@
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
 #include <string.h>
-#if defined(BLIP_PSP)
-#include <cstring>
-#endif
 
 #include "ben_debug.h"
 #include "ben_divers.h"
@@ -32,8 +29,7 @@
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
 #include <pspdebug.h>
-#include <unistd.h>
-#include <errno.h>
+#include <pspkernel.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
 #endif
@@ -80,18 +76,25 @@ void Bug(const char* txt) {
 #if _WIN32
     MessageBox(
         WinHandle, txt, "Blip'n Blop : Error reporting", MB_OK | MB_ICONERROR);
+#elif defined(BLIP_PSP)
+    // The SDL2 PSP sample uses SDL_Log for file-open failures. Do the same so
+    // a missing relative asset reports its filename/error instead of looking
+    // like an unexplained black screen.
+    SDL_Log("Blip & Blop fatal error: %s", txt ? txt : "(no message)");
+    debug << "FATAL: " << (txt ? txt : "(no message)") << "\n";
 #else
-    // On PSP, stderr is not the visible debug console. Route fatal file-load
-    // messages through the pspDebugScreen-backed `debug` stream instead.
-    debug << "ERROR: " << txt << "\n";
+    std::cerr << txt << "\n";
 #endif
 }
 
 void Warning(const char* txt) {
 #if _WIN32
     MessageBox(WinHandle, txt, "Blip'n Blop : Warning", MB_OK | MB_ICONWARNING);
+#elif defined(BLIP_PSP)
+    SDL_Log("Blip & Blop warning: %s", txt ? txt : "(no message)");
+    debug << "WARNING: " << (txt ? txt : "(no message)") << "\n";
 #else
-    debug << "WARNING: " << txt << "\n";
+    std::cerr << txt << "\n";
 #endif
 }
 
@@ -498,52 +501,11 @@ static bool InitApp(int nCmdShow) {
     return true;  // C'est fini!
 }
 
-#ifdef BLIP_PSP
-// The SDL2-PSP sample stores its WAV beside EBOOT.PBP and opens it by a
-// relative filename. Blip & Blop keeps its original relative data/... paths.
-// Anchor those paths to the launched EBOOT's directory, independent of the
-// caller's initial CWD (and without hard-coding ms0:/ vs ef0:/).
-static void SetPspWorkingDirectory(const char* argv0) {
-    char executablePath[512];
-    executablePath[0] = '\0';
-    if (argv0 && argv0[0]) {
-        std::strncpy(executablePath, argv0, sizeof(executablePath) - 1);
-        executablePath[sizeof(executablePath) - 1] = '\0';
-        char* slash = std::strrchr(executablePath, '/');
-        char* backslash = std::strrchr(executablePath, '\\');
-        if (!slash || (backslash && backslash > slash))
-            slash = backslash;
-        if (slash) {
-            // Keep a root slash intact (for paths such as /EBOOT.PBP).
-            if (slash == executablePath)
-                slash[1] = '\0';
-            else
-                *slash = '\0';
-            if (chdir(executablePath) != 0) {
-                debug << "PSP chdir failed for [" << executablePath
-                      << "], errno=" << errno << "\n";
-            }
-        } else {
-            debug << "PSP argv[0] has no directory: [" << argv0 << "]\n";
-        }
-    } else {
-        debug << "PSP argv[0] is empty; keeping loader working directory\n";
-    }
-
-    char cwd[512];
-    if (getcwd(cwd, sizeof(cwd)))
-        debug << "PSP file base directory: [" << cwd << "]\n";
-    else
-        debug << "PSP getcwd failed, errno=" << errno << "\n";
-}
-#endif
-
 #undef main
 int main(int argc, char** argv) {
 #ifdef BLIP_PSP
     // PSPSDK native debug console is the startup trace sink on PSP.
     pspDebugScreenInit();
-    SetPspWorkingDirectory(argc > 0 ? argv[0] : nullptr);
 #endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
@@ -563,6 +525,14 @@ int main(int argc, char** argv) {
     //------------------------------------------------------------------
 
     if (!InitApp(nCmdShow)) {
+#ifdef BLIP_PSP
+        // Follow the SDL2 PSP sample's explicit shutdown path on an early
+        // startup failure, including a required resource failing to open.
+        SDL_Log("Blip & Blop: initialization failed; returning to the PSP menu.");
+        ReleaseAll();
+        SDL_Quit();
+        sceKernelExitGame();
+#endif
         return -1;
     }
 

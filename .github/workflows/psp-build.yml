@@ -185,13 +185,19 @@ jobs:
               psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
               cmake --build build-psp --parallel 2
               test -s build-psp/EBOOT.PBP
+              # The SDL2 PSP examples use files next to EBOOT.PBP. Keep the
+              # game's relative data/... paths valid in the downloadable artifact.
+              rm -rf build-psp/data
+              if [ -d data ]; then cp -R data build-psp/data; fi
               echo "Build succeeded: build-psp/EBOOT.PBP"
             '
 
-      - name: Upload EBOOT.PBP
+      - name: Upload EBOOT.PBP and the adjacent data directory
         uses: actions/upload-artifact@v4
         with:
-          name: Blip-Blop-PSP1000-EBOOT
-          path: ${{ env.PSP_PROJECT_DIR }}/build-psp/EBOOT.PBP
+          name: Blip-Blop-PSP1000
+          path: |
+            ${{ env.PSP_PROJECT_DIR }}/build-psp/EBOOT.PBP
+            ${{ env.PSP_PROJECT_DIR }}/build-psp/data/
           if-no-files-found: error
           retention-days: 14
