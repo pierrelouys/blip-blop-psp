@@ -12,12 +12,3 @@ This update retains the PSP compile/link fixes already in the package and makes 
 Build `EBOOT.PBP` with the included `.github/workflows/psp-build.yml`, then place it in the normal PSP homebrew folder alongside the original `data/` assets. After launch, inspect `BlipBlop.log` in the application's working directory. The last `InitApp:` / `Graphics::SetGfxMode:` / `CINEPlayer:` entry should narrow down where startup stopped.
 
 A successful build has not been run in this environment, and the actual PSP display/runtime behavior still needs validation on hardware or an emulator. This package is a source-level fix plus better diagnostics, not a claim that the black-screen issue has been verified resolved.
-
-
-## Follow-up PSP portability fixes
-
-- `HiScores::crypte()` now uses unsigned 32-bit key arithmetic and `memcpy`, avoiding signed-shift overflow and potentially unsafe word access through `char*`. The score-file reader rejects short/corrupt reads before decrypting.
-- `loadTxtData()` no longer calls `std::stoi()` on external file data. It validates IDs with `strtol`, accepts an optional UTF-8 BOM and CRLF endings, and returns a useful failure instead of throwing on malformed data.
-- The existing PSPSDK debug screen installs PSPSDK's default unhandled-exception handler so an address exception is shown as an exception report rather than an unexplained black screen. No separate logging backend was added.
-
-These are concrete portability/robustness repairs, but PSP hardware/emulator testing is still required to confirm whether they eliminate this particular startup hang.
