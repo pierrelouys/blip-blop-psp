@@ -478,15 +478,25 @@ int main(int argc, char** argv) {
     //                      Initialise l'application
     //------------------------------------------------------------------
 
+    fprintf(stderr, "[BB-DIAG] main: InitApp begin\n");
+    fflush(stderr);
     if (!InitApp(nCmdShow)) {
+        fprintf(stderr, "[BB-DIAG] main: InitApp returned failure\n");
+        fflush(stderr);
         return -1;
     }
+    fprintf(stderr, "[BB-DIAG] main: InitApp returned success\n");
+    fflush(stderr);
 
     //------------------------------------------------------------------
     //                      Joue la partie
     //------------------------------------------------------------------
 
+    fprintf(stderr, "[BB-DIAG] main: game.go begin\n");
+    fflush(stderr);
     game.go();
+    fprintf(stderr, "[BB-DIAG] main: game.go returned\n");
+    fflush(stderr);
 
     //------------------------------------------------------------------
     //                      On quitte plus ou moins proprement

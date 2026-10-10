@@ -351,8 +351,17 @@ int FSOUND_GetChannelsPlaying() { return Mix_Playing(-1); }
 signed char FSOUND_SetPriority(int, int) { return 1; }
 
 signed char FMUSIC_PlaySong(FMUSIC_MODULE* module) {
-    if (!module || !module->music) return 0;
-    return Mix_PlayMusic(module->music, -1) == 0 ? 1 : 0;
+    AudioDiag("fmusicsong.play: begin module=%p music=%p",
+              static_cast<void*>(module),
+              module ? static_cast<void*>(module->music) : nullptr);
+    if (!module || !module->music) {
+        AudioDiag("fmusicsong.play: invalid module/music");
+        return 0;
+    }
+    const int result = Mix_PlayMusic(module->music, -1);
+    AudioDiag("fmusicsong.play: end result=%d playing=%d mixer='%s'",
+              result, Mix_PlayingMusic(), Mix_GetError());
+    return result == 0 ? 1 : 0;
 }
 FMUSIC_MODULE* FMUSIC_LoadSong(const char* filename) {
     if (!filename) return nullptr;

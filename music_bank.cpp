@@ -14,7 +14,14 @@
 #define TYPE_MP3 1
 
 bool MusicBank::open(const char* file, bool loop) {
-    if (!music_on) return true;
+    fprintf(stderr, "[BB-DIAG] musicbank.open: begin file='%s' loop=%d music_on=%d\n",
+                 file ? file : "(null)", loop ? 1 : 0, music_on ? 1 : 0);
+    fflush(stderr);
+    if (!music_on) {
+        fprintf(stderr, "[BB-DIAG] musicbank.open: skipped because music is disabled\n");
+        fflush(stderr);
+        return true;
+    }
 
     std::ifstream f(file, std::ios::in);
 
@@ -26,6 +33,9 @@ bool MusicBank::open(const char* file, bool loop) {
 
     int nb_musics;
     f >> nb_musics;
+    fprintf(stderr, "[BB-DIAG] musicbank.open: count=%d file='%s'\n",
+                 nb_musics, file ? file : "(null)");
+    fflush(stderr);
 
     if (nb_musics < 1) {
         f.close();
@@ -43,19 +53,35 @@ bool MusicBank::open(const char* file, bool loop) {
         f >> fname;
         std::replace(fname.begin(), fname.end(), '\\', '/');
 
+        fprintf(stderr, "[BB-DIAG] musicbank.open: entry index=%d type=%d path='%s'\n",
+                     i, type, fname.c_str());
+        fflush(stderr);
         if (type == TYPE_MOD) {
             musics_[i].reset(new ModMusic(fname));
         } else {  // TYPE_MP3
             musics_[i].reset(new Mp3Music(fname, loop));
         }
+        fprintf(stderr, "[BB-DIAG] musicbank.open: entry loaded index=%d object=%p\n",
+                     i, static_cast<void*>(musics_[i].get()));
+        fflush(stderr);
     }
 
     f.close();
+    fprintf(stderr, "[BB-DIAG] musicbank.open: end file='%s' count=%d\n",
+                 file ? file : "(null)", nb_musics);
+    fflush(stderr);
     return true;
 }
 
 void MusicBank::play(int n) {
-    if (!music_on) return;
+    fprintf(stderr, "[BB-DIAG] musicbank.play: begin index=%d count=%lu music_on=%d\n",
+                 n, static_cast<unsigned long>(musics_.size()), music_on ? 1 : 0);
+    fflush(stderr);
+    if (!music_on) {
+        fprintf(stderr, "[BB-DIAG] musicbank.play: skipped because music is disabled\n");
+        fflush(stderr);
+        return;
+    }
 
     if (n < 0 || n >= musics_.size()) {
         debug << "MusicBank::play() -> Tentative de jouer une musique non "
@@ -64,7 +90,13 @@ void MusicBank::play(int n) {
         return;
     }
 
-    musics_[n]->Play();
+    Music* selected = musics_[n].get();
+    fprintf(stderr, "[BB-DIAG] musicbank.play: dispatch index=%d object=%p\n",
+                 n, static_cast<void*>(selected));
+    fflush(stderr);
+    selected->Play();
+    fprintf(stderr, "[BB-DIAG] musicbank.play: returned index=%d\n", n);
+    fflush(stderr);
 }
 
 void MusicBank::stop(int n) {
