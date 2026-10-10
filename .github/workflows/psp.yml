@@ -19,5 +19,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: blipblop-psp
-          path: build/EBOOT.PBP
+          path: |
+            build/EBOOT.PBP
+            build/blipblop.map
           if-no-files-found: error

@@ -26,6 +26,9 @@ if(PSP)
     # psp-fixup-imports pass needs these sections and fails if linker GC drops
     # their metadata, even when the executable itself links successfully.
     target_compile_options(blipblop PRIVATE -O2 -G0)
+    # Keep a linker map in CI so PPSSPP fault addresses / return addresses can
+    # be resolved to source symbols without relying on the stripped EBOOT.
+    target_link_options(blipblop PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/blipblop.map")
     # No icon assets are generated or required for this port.
     create_pbp_file(TARGET blipblop TITLE "Blip and Blop" VERSION 01.00)
 endif()

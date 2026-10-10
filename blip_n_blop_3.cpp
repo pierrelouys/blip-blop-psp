@@ -7,6 +7,7 @@
 #include "graphics.h"
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
+#include <cstdio>
 #include <string.h>
 
 #include "ben_debug.h"
@@ -27,6 +28,11 @@
 #include "txt_data.h"
 
 Game game;
+
+static void BBMainDiag(const char* stage) {
+    std::fprintf(stderr, "[BB-DIAG] main: %s\n", stage);
+    std::fflush(stderr);
+}
 
 #if _WIN32
 #include <windows.h>
@@ -139,6 +145,7 @@ static void analyseCmdLine(char* cmd) {
 }
 
 static bool InitApp(int nCmdShow) {
+    BBMainDiag("InitApp BEGIN");
     struct {
         int height;
         int width;
@@ -158,7 +165,9 @@ static bool InitApp(int nCmdShow) {
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
+    BBMainDiag("before FSOUND_Init");
     if (!FSOUND_Init(44100, CHANNEL_NUMBER, 0)) {
+        BBMainDiag("FSOUND_Init FAILED; disabling sound and music");
         Warning("Cannot initialise FMOD. Sound will be turned off");
         sound_on = false;
         music_on = false;
@@ -166,13 +175,16 @@ static bool InitApp(int nCmdShow) {
         // Pour éviter que les musiques ne se fassent écraser par les sons
         //
         FSOUND_SetPriority(0, 255);
+        BBMainDiag("FSOUND_Init returned success");
     }
 
     //------------------------------------------------------------------
     //                      Charge la configuration
     //------------------------------------------------------------------
 
+    BBMainDiag("before load_BB3_config");
     load_BB3_config(CONFIG_FILE);
+    BBMainDiag("after load_BB3_config");
 
     //------------------------------------------------------------------
     //                      Charge les hi scores
@@ -191,6 +203,7 @@ static bool InitApp(int nCmdShow) {
     //                      Les fichiers textes
     //------------------------------------------------------------------
 
+    BBMainDiag("before loadTxtData");
     if (lang_type == LANG_UK) {
         if (!loadTxtData("data/uk.dat")) {
             Bug("Cannot open the file 'data/uk.dat'");
@@ -203,23 +216,30 @@ static bool InitApp(int nCmdShow) {
         }
     }
 
+    BBMainDiag("after loadTxtData");
+
     //------------------------------------------------------------------
     //                      SDL 2
     //------------------------------------------------------------------
 
+    BBMainDiag("before DDInitDirectDraw");
     DDInitDirectDraw();
+    BBMainDiag("after DDInitDirectDraw");
 
     //------------------------------------------------------------------
     //                      Input (SDL Events)
     //------------------------------------------------------------------
 
+    BBMainDiag("before input.open");
     if (!in.open()) {
+        BBMainDiag("input.open FAILED");
         Bug("Cannot initialise DirectInput. Make sure DirectX 7 or better is "
             "installed.");
         return false;
     }
 
     debug << "DI Initialized\n";
+    BBMainDiag("input.open succeeded");
 
     /*
             // -------- Mode Windows ----------
@@ -413,6 +433,7 @@ static bool InitApp(int nCmdShow) {
         Bug("Cannot open the file data/rpg.lft");
         return false;
     }
+    BBMainDiag("all fonts loaded");
     /*
             if ( !fnt_score_blip.load( "data/scorei.lft", mem_flag))
             {
@@ -437,15 +458,19 @@ static bool InitApp(int nCmdShow) {
         debug << "Successfully loaded interface.\n";
     }
 
+    BBMainDiag("before mbk_inter.open");
     if (!mbk_inter.open("data/inter.mbk", false)) {
         debug << "Cannot load interface musics.\n";
         return false;
     }
+    BBMainDiag("after mbk_inter.open");
 
+    BBMainDiag("before mbk_interl.open");
     if (!mbk_interl.open("data/interl.mbk", true)) {
         debug << "Cannot load interface musics (p2).\n";
         return false;
     }
+    BBMainDiag("after mbk_interl.open");
 
     //------------------------------------------------------------------
     //                      Mémoire video restante
@@ -456,11 +481,13 @@ static bool InitApp(int nCmdShow) {
     graphicInstance->GetAvailableVidMem(&ddscaps2dummy, &vid_mem1, &vid_mem2);
     debug << "Available video memory : " << (vid_mem2 >> 10) << " Ko\n";*/
 
+    BBMainDiag("InitApp END success");
     return true;  // C'est fini!
 }
 
 #undef main
 int main(int argc, char** argv) {
+    BBMainDiag("main ENTER");
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -479,6 +506,7 @@ int main(int argc, char** argv) {
     //------------------------------------------------------------------
 
     if (!InitApp(nCmdShow)) {
+        BBMainDiag("InitApp returned false; exiting");
         return -1;
     }
 
@@ -486,7 +514,9 @@ int main(int argc, char** argv) {
     //                      Joue la partie
     //------------------------------------------------------------------
 
+    BBMainDiag("before game.go");
     game.go();
+    BBMainDiag("after game.go");
 
     //------------------------------------------------------------------
     //                      On quitte plus ou moins proprement
