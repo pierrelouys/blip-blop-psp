@@ -47,7 +47,9 @@ void DDCloseDirectDraw() { graphicInstance->~Graphics(); }
 void DDSetGfxMode(int x, int y, int d, bool fullscreen) {
     debug << "DDSetGfxMode (" << x << "," << y << ")"
           << "\n";
+    PSPTrace("DDSetGfxMode: before Graphics::SetGfxMode");
     graphicInstance->SetGfxMode(x, y, d, fullscreen);
+    PSPTrace("DDSetGfxMode: after Graphics::SetGfxMode");
 }
 
 //-----------------------------------------------------------------------------
