@@ -9,17 +9,45 @@ aux_source_directory(. SRC)
 aux_source_directory(Engine ENGINE_SRC)
 aux_source_directory(menus MENUS_SRC)
 
-# PSP builds intentionally use Makefile.psp / PSPSDK build.mak instead of
-# CMake: the previous generated link command emitted "stubs out of order".
-# Keep CMake desktop-only until the exact PSP link command passes fixup-imports.
+# Native PSP homebrew build. Configure with PSPDEV's toolchain, e.g.
+#   psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
+# SDL2/SDL2_mixer are provided by the PSPDEV package repository.
 if(PSP)
-    message(FATAL_ERROR
-        "Do not build the PSP target through CMake's linker path. This project had "
-        "PSPSDK psp-fixup-imports warnings in generated EBOOTs. Use the official "
-        "PSPSDK build rules instead: make -f Makefile.psp EBOOT.PBP. That path "
-        "flattens SDL2_mixer dependencies and appends the PSP system libraries once, "
-        "at the end of the actual link command."
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+    pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
+
+    add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})
+    target_compile_definitions(blipblop PRIVATE BLIP_PSP=1)
+    target_compile_options(blipblop PRIVATE
+        -O2 -G0
+        -fno-strict-aliasing
     )
+    target_link_libraries(blipblop PRIVATE
+        PkgConfig::SDL2_MIXER
+        PkgConfig::SDL2
+        m
+        # Keep the PSPSDK import libraries after SDL and libm. psp-fixup-imports
+        # expects the SDK import stubs grouped at the end of the link line.
+        pspdebug pspdisplay pspge pspctrl pspsdk
+        pspaudiolib pspaudio pspgu pspvfpu pspuser
+    )
+
+    # MEMSIZE=1 is deliberate: keep the EBOOT compatible with the PSP-1000's
+    # 32 MiB main memory instead of assuming a later model's extra RAM.
+    create_pbp_file(
+        TARGET blipblop
+        TITLE "BlipBlop"
+        VERSION 01.00
+        ICON_PATH NULL
+        ANIM_PATH NULL
+        PREVIEW_PATH NULL
+        BACKGROUND_PATH NULL
+        MUSIC_PATH NULL
+        PSAR_PATH NULL
+        MEMSIZE 1
+    )
+    return()
 endif()
 
 find_package(SDL2 REQUIRED)

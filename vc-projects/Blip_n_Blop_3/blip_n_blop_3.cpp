@@ -8,7 +8,9 @@
 // #include <mmsystem.h> TODO?
 #include <stdio.h>
 #include <string.h>
-#include <exception>
+#ifdef BLIP_PSP
+#include <unistd.h>
+#endif
 
 #include "ben_debug.h"
 #include "ben_divers.h"
@@ -29,16 +31,9 @@
 
 #if defined(BLIP_PSP)
 #include <pspmoduleinfo.h>
-#include <pspthreadman.h>
+#include <pspdebug.h>
 // Required by the PSP loader and psp-fixup-imports.
 PSP_MODULE_INFO(BlipBlop3, PSP_MODULE_USER, 1, 0);
-// SDL's PSP renderer uses Allegrex VFPU instructions while queuing texture
-// copies. Enable VFPU context on the thread that calls SDL_RenderCopy.
-PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-// Leave room for nested legacy game/parser calls while preserving most of
-// the PSP-1000's limited 32 MiB main RAM for assets and software surfaces.
-PSP_MAIN_THREAD_STACK_SIZE_KB(512);
-PSP_HEAP_SIZE_KB(-1024);
 #endif
 
 Game game;
@@ -84,7 +79,7 @@ void Bug(const char* txt) {
     MessageBox(
         WinHandle, txt, "Blip'n Blop : Error reporting", MB_OK | MB_ICONERROR);
 #else
-    debug << "FATAL: " << (txt ? txt : "(null error)") << "\n";
+    std::cerr << txt << "n";
 #endif
 }
 
@@ -92,7 +87,7 @@ void Warning(const char* txt) {
 #if _WIN32
     MessageBox(WinHandle, txt, "Blip'n Blop : Warning", MB_OK | MB_ICONWARNING);
 #else
-    debug << "WARNING: " << (txt ? txt : "(null warning)") << "\n";
+    std::cerr << txt << "\n";
 #endif
 }
 
@@ -176,25 +171,6 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
     DDInitDirectDraw();
     debug << "InitApp: SDL video/runtime initialized\n";
-#ifdef BLIP_PSP
-    char* sdlBasePath = SDL_GetBasePath();
-    debug << "InitApp: SDL_GetBasePath="
-          << (sdlBasePath ? sdlBasePath : "(null)") << "\n";
-    if (sdlBasePath) {
-        const std::string baseAssetPath = std::string(sdlBasePath) + "data/uk.dat";
-        FILE* baseAssetProbe = fopen(baseAssetPath.c_str(), "rb");
-        debug << "InitApp: fopen(base/data/uk.dat) at " << baseAssetPath
-              << "=" << (baseAssetProbe ? "OK" : "FAILED") << "\n";
-        if (baseAssetProbe)
-            fclose(baseAssetProbe);
-        SDL_free(sdlBasePath);
-    }
-    FILE* assetProbe = fopen("data/uk.dat", "rb");
-    debug << "InitApp: fopen(relative data/uk.dat)="
-          << (assetProbe ? "OK" : "FAILED") << "\n";
-    if (assetProbe)
-        fclose(assetProbe);
-#endif
 
     //------------------------------------------------------------------
     //                      FMOD / Sons
@@ -224,6 +200,11 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     debug << "InitApp: about to load configuration " << CONFIG_FILE << "\n";
+#ifdef BLIP_PSP
+    { FILE* probe = fopen(CONFIG_FILE, "rb");
+      debug << "InitApp: config file open=" << (probe ? "yes" : "no") << "\n";
+      if (probe) fclose(probe); }
+#endif
     load_BB3_config(CONFIG_FILE);
     debug << "InitApp: configuration loaded; lang_type=" << lang_type << "\n";
 
@@ -520,6 +501,28 @@ static bool InitApp(int nCmdShow) {
 
 #undef main
 int main(int argc, char** argv) {
+#ifdef BLIP_PSP
+    // PSP homebrew must not assume the launcher's current working directory.
+    // The game opens all resources through relative paths such as data/uk.dat.
+    // Change to the directory containing EBOOT.PBP before any such open.
+    if (argc > 0 && argv && argv[0]) {
+        char appPath[512];
+        const size_t appPathLength = strlen(argv[0]);
+        if (appPathLength < sizeof(appPath)) {
+            memcpy(appPath, argv[0], appPathLength + 1);
+            char* lastSlash = strrchr(appPath, '/');
+            if (lastSlash) {
+                *lastSlash = '\0';
+                if (appPath[0] != '\0' && chdir(appPath) != 0) {
+                    // The startup log records the failure; retain the launcher's
+                    // current directory as a fallback.
+                    fprintf(stderr, "PSP chdir failed for %s\n", appPath);
+                }
+            }
+        }
+    }
+    pspDebugScreenInit();
+#endif
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
         strcat(lpCmdLine, argv[i]);
@@ -537,34 +540,17 @@ int main(int argc, char** argv) {
     //                      Initialise l'application
     //------------------------------------------------------------------
 
-    try {
-        if (!InitApp(nCmdShow)) {
-            debug << "main: InitApp returned false; exiting\n";
-            return -1;
-        }
-    } catch (const std::exception& e) {
-        debug << "FATAL exception during InitApp: " << e.what() << "\n";
-        return -2;
-    } catch (...) {
-        debug << "FATAL unknown exception during InitApp\n";
-        return -3;
+    if (!InitApp(nCmdShow)) {
+        return -1;
     }
 
     //------------------------------------------------------------------
     //                      Joue la partie
     //------------------------------------------------------------------
 
-    try {
-        debug << "main: entering game.go()\n";
-        game.go();
-        debug << "main: game.go() returned\n";
-    } catch (const std::exception& e) {
-        debug << "FATAL exception during game.go(): " << e.what() << "\n";
-        return -4;
-    } catch (...) {
-        debug << "FATAL unknown exception during game.go()\n";
-        return -5;
-    }
+    debug << "main: entering game.go()\n";
+    game.go();
+    debug << "main: game.go() returned\n";
 
     //------------------------------------------------------------------
     //                      On quitte plus ou moins proprement

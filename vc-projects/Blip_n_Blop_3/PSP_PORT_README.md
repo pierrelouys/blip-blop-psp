@@ -8,9 +8,8 @@ coordinates in the legacy game, at the cost of some aspect-ratio distortion.
 
 ## What changed for PSP-1000
 
-- Added a PSPDEV `Makefile.psp` build using PSPSDK's own `build.mak` link and
-  packaging rules. `PSP_LARGE_MEMORY=0` avoids asking for extra memory on newer
-  models; PSP-1000 remains the baseline target.
+- Added a PSPDEV CMake path that generates `EBOOT.PBP` and explicitly uses
+  `MEMSIZE=1` (the PSP-1000 baseline, not the later models' extra memory).
 - Reused streaming textures instead of creating and destroying a full frame
   texture on every frame. The PSP path splits the 640×480 game surface into six
   256×256-or-smaller source tiles, avoiding a single texture wider than the PSP
@@ -46,17 +45,26 @@ psp-pacman -Sy
 psp-pacman -S --needed sdl2 sdl2-mixer
 ```
 
-From this `Blip_n_Blop_3` directory, build with the project's PSPSDK Makefile
-(not CMake; the previous CMake link path emitted import-order warnings):
+From this `Blip_n_Blop_3` directory, configure/build with the official PSPDEV
+CMake toolchain wrapper:
 
 ```sh
-make -f Makefile.psp clean
-make -f Makefile.psp psp-link-info EBOOT.PBP
+psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
+cmake --build build-psp --parallel
 ```
 
-A successful PSPDEV build emits `EBOOT.PBP` in the project directory. The build
-is invalid if `psp-fixup-imports` prints any import-order warning. Copy the EBOOT
-and the complete `data/` directory into the same folder on the Memory Stick, for example:
+If your PSPDEV installation does not provide `psp-cmake`, use the toolchain
+file directly:
+
+```sh
+cmake -S . -B build-psp \
+  -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build-psp --parallel
+```
+
+A successful PSPDEV build emits `build-psp/EBOOT.PBP`. Copy the EBOOT and the
+complete `data/` directory into the same folder on the Memory Stick, for example:
 
 ```
 ms0:/PSP/GAME/BlipBlop/EBOOT.PBP

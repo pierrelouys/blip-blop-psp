@@ -2,6 +2,8 @@
 
 #include "errors.h"
 
+#include <string>
+
 extern SDL::Surface* backSurface;
 
 Graphics::~Graphics() {
@@ -87,10 +89,11 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
     if (!renderer)
         renderer = SDL_CreateRenderer(window_.get(), -1, SDL_RENDERER_SOFTWARE);
     if (!renderer) {
-        debug << "Graphics::SetGfxMode: all SDL renderer backends failed: "
-              << SDL_GetError() << "\n";
+        const std::string error = std::string("Graphics::SetGfxMode: SDL_CreateRenderer failed: ") + SDL_GetError();
+        debug << error << "\n";
+        throw std::runtime_error(error);
     }
-    renderer_.reset(SDL_ErrWrap(renderer));
+    renderer_.reset(renderer);
     SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_NONE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     SDL_RendererInfo rendererInfo;
@@ -142,12 +145,6 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
 #endif
     SDL_Surface* surf =
         SDL_CreateRGBSurface(0, x, y, 32, rmask, gmask, bmask, amask);
-    if (!surf) {
-        debug << "Graphics::CreateSurface failed for " << x << "x" << y
-              << "x32: " << SDL_GetError() << "\n";
-        throw std::runtime_error(std::string("SDL_CreateRGBSurface failed: ") +
-                                 SDL_GetError());
-    }
 
     SDL::Surface* tmp = new SDL::Surface(surf);
     tmp->FillRect(0, 0xFF000000);

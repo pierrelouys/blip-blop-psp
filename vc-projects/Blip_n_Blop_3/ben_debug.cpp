@@ -1,33 +1,55 @@
 #include "ben_debug.h"
 
 #ifdef BLIP_PSP
+#include <pspdebug.h>
+#include <streambuf>
+#include <stdio.h>
+
 namespace {
-// Keep the log independent of SDL's display takeover. PPSSPP maps ms0:/ to
-// its configured Memory Stick root, not necessarily the directory containing
-// EBOOT.PBP. Fall back to the process working directory if that path cannot
-// be opened, and write an immediate marker so an empty/missing log is visible.
-std::ofstream debugFile;
-const char* debugFilePath = "(not opened)";
-struct OpenPspDebugFile {
-    OpenPspDebugFile() {
-        debugFile.open("ms0:/BlipBlop.log", std::ios::out | std::ios::trunc);
-        if (debugFile.is_open()) {
-            debugFilePath = "ms0:/BlipBlop.log";
-        } else {
-            debugFile.clear();
-            debugFile.open("BlipBlop.log", std::ios::out | std::ios::trunc);
-            if (debugFile.is_open())
-                debugFilePath = "BlipBlop.log (working-directory fallback)";
-        }
-        if (debugFile.is_open()) {
-            debugFile << "[BlipBlop] logger opened: " << debugFilePath << "\n";
-            debugFile.flush();
+// Keep a persistent file log as well as the PSPSDK debug screen. SDL_Init
+// takes over the PSP display, so debug-screen output alone is invisible after
+// video startup; the file log remains available when an asset open fails.
+class PspDebugScreenStreamBuf final : public std::streambuf {
+    FILE* log_ = nullptr;
+
+    void writeLog(const char* data, size_t count) {
+        if (!log_) log_ = fopen(FILE_LOG, "wb");
+        if (log_ && data && count) {
+            fwrite(data, 1, count, log_);
+            fflush(log_);
         }
     }
+
+protected:
+    std::streamsize xsputn(const char* data, std::streamsize count) override {
+        if (data && count > 0) {
+            pspDebugScreenPrintData(data, static_cast<int>(count));
+            writeLog(data, static_cast<size_t>(count));
+        }
+        return count;
+    }
+
+    int_type overflow(int_type ch) override {
+        if (!traits_type::eq_int_type(ch, traits_type::eof())) {
+            const char c = traits_type::to_char_type(ch);
+            pspDebugScreenPrintData(&c, 1);
+            writeLog(&c, 1);
+        }
+        return traits_type::not_eof(ch);
+    }
+
+    int sync() override {
+        if (log_) fflush(log_);
+        return 0;
+    }
 };
-OpenPspDebugFile openPspDebugFile;
-}
-std::ostream& debug = debugFile;
+
+PspDebugScreenStreamBuf pspDebugScreenStreamBuf;
+std::ostream pspDebugScreenStream(&pspDebugScreenStreamBuf);
+}  // namespace
+
+std::ostream& debug = pspDebugScreenStream;
+
 #else
 
 namespace {
