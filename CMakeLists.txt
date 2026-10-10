@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(BlipBlopPSP LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 11)
+# The source uses std::make_unique throughout; require C++14 explicitly.
+set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # This is the SDL2-based Blip'n Blop 3 game port. The original data/ directory
