@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 /******************************************************************
 *
 *
@@ -482,10 +483,10 @@ int LGXpacker::createLGX_1(HDC hdc, int xs, int ys, void * & ptr)
 
 SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 {
-    fprintf(stderr, "[BB-DIAG] lgx: decoder entry ptr=%p flags=%d tables=%p/%p\n", ptr, flags, (void*)tab_0, (void*)tab_1);
+    BB_DiagPrintf( "[BB-DIAG] lgx: decoder entry ptr=%p flags=%d tables=%p/%p\n", ptr, flags, (void*)tab_0, (void*)tab_1);
     fflush(stderr);
 	if (ptr == NULL) {
-        fprintf(stderr, "[BB-DIAG] lgx: null image pointer\n"); fflush(stderr);
+        BB_DiagPrintf( "[BB-DIAG] lgx: null image pointer\n"); fflush(stderr);
         return NULL;
     }
 	if (tab_0 == NULL || tab_1 == NULL) {
@@ -507,18 +508,18 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 
 	int		xs = lh->xsize;
 	int		ys = lh->ysize;
-    fprintf(stderr, "[BB-DIAG] lgx: header version=%u dims=%dx%d depth=%u\n", (unsigned int)(unsigned char)lh->version, xs, ys, (unsigned int)lh->depth);
+    BB_DiagPrintf( "[BB-DIAG] lgx: header version=%u dims=%dx%d depth=%u\n", (unsigned int)(unsigned char)lh->version, xs, ys, (unsigned int)lh->depth);
     fflush(stderr);
 
 	// On crée la surface correspondante
 
-    fprintf(stderr, "[BB-DIAG] lgx: DDCreateSurface begin dims=%dx%d flags=%d\n", xs, ys, flags);
+    BB_DiagPrintf( "[BB-DIAG] lgx: DDCreateSurface begin dims=%dx%d flags=%d\n", xs, ys, flags);
     fflush(stderr);
 	surf = DDCreateSurface(xs, ys, flags);
-    fprintf(stderr, "[BB-DIAG] lgx: DDCreateSurface end wrapper=%p\n", (void*)surf);
+    BB_DiagPrintf( "[BB-DIAG] lgx: DDCreateSurface end wrapper=%p\n", (void*)surf);
     fflush(stderr);
 	if (surf == NULL || surf->Get() == NULL) {
-        fprintf(stderr, "[BB-DIAG] lgx: surface creation failed wrapper=%p sdl=%p error='%s'\n", (void*)surf, surf ? (void*)surf->Get() : NULL, SDL_GetError());
+        BB_DiagPrintf( "[BB-DIAG] lgx: surface creation failed wrapper=%p sdl=%p error='%s'\n", (void*)surf, surf ? (void*)surf->Get() : NULL, SDL_GetError());
         fflush(stderr);
         if (surf != NULL) surf->Release();
 		debug << "LGXpacker::LoadLGX() / Ne peut pas créer la surface\n";
@@ -530,21 +531,21 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 
 	SDL::SurfaceInfo	ddsd;
 
-    fprintf(stderr, "[BB-DIAG] lgx: surface Lock begin surface=%p\n", (void*)surf->Get()); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] lgx: surface Lock begin surface=%p\n", (void*)surf->Get()); fflush(stderr);
 	if (surf->Lock(&ddsd, DDLOCK_WAIT | DDLOCK_WRITEONLY | DDLOCK_SURFACEMEMORYPTR, NULL) != DD_OK) {
-        fprintf(stderr, "[BB-DIAG] lgx: surface Lock FAILED error='%s'\n", SDL_GetError()); fflush(stderr);
+        BB_DiagPrintf( "[BB-DIAG] lgx: surface Lock FAILED error='%s'\n", SDL_GetError()); fflush(stderr);
 		debug << "LGXpacker::LoadLGX() / Impossible d'obtenir l'adresse de la surface\n";
         surf->Release();
 		return NULL;
 	}
-    fprintf(stderr, "[BB-DIAG] lgx: surface Lock ok pixels=%p pitch=%d\n", ddsd.lpSurface, ddsd.lPitch); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] lgx: surface Lock ok pixels=%p pitch=%d\n", ddsd.lpSurface, ddsd.lPitch); fflush(stderr);
 
 
 	// Decode according to the actual SDL surface format. PSP surfaces use
 	// RGB565 to reduce intro-bank memory use; non-PSP builds keep 32bpp.
 	const int bytesPerPixel = surf->Get()->format->BytesPerPixel;
 	if (bytesPerPixel != 2 && bytesPerPixel != 4) {
-        fprintf(stderr, "[BB-DIAG] lgx: unsupported surface bpp=%d\n", bytesPerPixel);
+        BB_DiagPrintf( "[BB-DIAG] lgx: unsupported surface bpp=%d\n", bytesPerPixel);
         fflush(stderr);
         surf->Unlock();
         surf->Release();
@@ -602,7 +603,7 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 		decodeOk = false;
 	}
 	if (!decodeOk || produced != totalPixels) {
-        fprintf(stderr, "[BB-DIAG] lgx: decode bounds/version failure produced=%lu expected=%lu version=%d\n",
+        BB_DiagPrintf( "[BB-DIAG] lgx: decode bounds/version failure produced=%lu expected=%lu version=%d\n",
                 (unsigned long)produced, (unsigned long)totalPixels, (int)lh->version);
         fflush(stderr);
         surf->Unlock();
@@ -611,7 +612,7 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
     }
 
 	surf->Unlock();
-    fprintf(stderr, "[BB-DIAG] lgx: decode complete dims=%dx%d\n", xs, ys); fflush(stderr);
+    BB_DiagPrintf( "[BB-DIAG] lgx: decode complete dims=%dx%d\n", xs, ys); fflush(stderr);
 
 	static int counter = 0;
 	char buf[128];
@@ -652,7 +653,7 @@ SDL::Surface * LGXpacker::loadLGX(const char * fic, int flags)
         void * ptr = malloc(size);
 
         if (!ptr) {
-            fprintf(stderr, "[BB-DIAG] lgx: file buffer allocation failed path=%s size=%d\n", fic, size);
+            BB_DiagPrintf( "[BB-DIAG] lgx: file buffer allocation failed path=%s size=%d\n", fic, size);
             fflush(stderr);
             return NULL;
         }

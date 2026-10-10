@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 /******************************************************************
 *
 *
@@ -76,7 +77,7 @@ bool Input::open(int flags)
 	// as keyboard, joystick, or game-controller events.
 	sceCtrlSetSamplingCycle(0);
 	sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
-	fprintf(stderr, "[BB-DIAG] input.open: PSP direct controller polling enabled\n");
+	BB_DiagPrintf( "[BB-DIAG] input.open: PSP direct controller polling enabled\n");
 	fflush(stderr);
 
 	// A Windows bb.cfg can contain keyboard bindings that have no physical
@@ -96,7 +97,7 @@ bool Input::open(int flags)
 	if (this->n_joy < 0) this->n_joy = 0;
 	if (this->n_joy > MAX_JOY) this->n_joy = MAX_JOY;
 #if defined(__PSP__)
-	fprintf(stderr, "[BB-DIAG] input.open: SDL_NumJoysticks=%d\n", this->n_joy);
+	BB_DiagPrintf( "[BB-DIAG] input.open: SDL_NumJoysticks=%d\n", this->n_joy);
 	fflush(stderr);
 #endif
 
@@ -114,7 +115,7 @@ bool Input::open(int flags)
 		memset(this->js[i].buttons, 0, sizeof(this->js[i].buttons));
 		memset(&this->js[i].directions, 0, sizeof(this->js[i].directions));
 #if defined(__PSP__)
-		fprintf(stderr, "[BB-DIAG] input.open: joystick[%d]=%p name='%s'\n", i,
+		BB_DiagPrintf( "[BB-DIAG] input.open: joystick[%d]=%p name='%s'\n", i,
 		        (void*)js[i].handle, this->js[i].name);
 		fflush(stderr);
 #endif
@@ -380,7 +381,7 @@ void Input::update()
 		static unsigned int lastButtons = 0xFFFFFFFFu;
 		static unsigned char lastDirections = 0xFF;
 		if (b != lastButtons || directions != lastDirections) {
-			fprintf(stderr, "[BB-DIAG] input.pad: buttons=0x%08lx directions=0x%02x analog=(%u,%u) result=%d\n",
+			BB_DiagPrintf( "[BB-DIAG] input.pad: buttons=0x%08lx directions=0x%02x analog=(%u,%u) result=%d\n",
 			        (unsigned long)b, (unsigned int)directions,
 			        (unsigned int)pad.Lx, (unsigned int)pad.Ly, ctrlRead);
 			fflush(stderr);
@@ -390,7 +391,7 @@ void Input::update()
 	} else {
 		static bool warnedNoCtrl = false;
 		if (!warnedNoCtrl) {
-			fprintf(stderr, "[BB-DIAG] input.pad: sceCtrlPeekBufferPositive returned %d\n", ctrlRead);
+			BB_DiagPrintf( "[BB-DIAG] input.pad: sceCtrlPeekBufferPositive returned %d\n", ctrlRead);
 			fflush(stderr);
 			warnedNoCtrl = true;
 		}

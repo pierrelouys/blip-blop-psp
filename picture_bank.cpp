@@ -1,3 +1,4 @@
+#include "bb_diag.h"
 /******************************************************************
  *
  *
@@ -33,13 +34,12 @@
 PictureBank::PictureBank() : flag_fic(0) {}
 
 static void GfxDiag(const char* fmt, ...) {
+    char message[1200];
     va_list ap;
     va_start(ap, fmt);
-    fprintf(stderr, "[BB-DIAG] gfx: ");
-    vfprintf(stderr, fmt, ap);
-    fprintf(stderr, "\n");
-    fflush(stderr);
+    vsnprintf(message, sizeof(message), fmt, ap);
     va_end(ap);
+    BB_DiagPrintf("[BB-DIAG] gfx: %s", message);
 }
 
 static bool ValidateLGXBlob(const void* blob, size_t size,
