@@ -4,10 +4,6 @@
 #include <cstdarg>
 #include <cstring>
 
-#if defined(__PSP__) || defined(PSP)
-#include <pspsdk.h>
-#endif
-
 namespace {
 FILE* g_diagFile = 0;
 bool g_diagInitTried = false;
@@ -41,10 +37,7 @@ bool EchoToPpsspp(const char* line) {
            std::strstr(line, "no PART_LEVEL") ||
            std::strstr(line, "Game::go") ||
            std::strstr(line, "main:") ||
-           std::strstr(line, "input.pad") ||
-           std::strstr(line, "memory: context='main") ||
-           std::strstr(line, "memory: context='after ") ||
-           std::strstr(line, "memory: context='gameplay");
+           std::strstr(line, "input.pad");
 }
 }
 
@@ -89,20 +82,6 @@ void BB_DiagPrintf(const char* format, ...) {
     va_start(args, format);
     BB_DiagVPrintf(format, args);
     va_end(args);
-}
-
-void BB_DiagMemory(const char* context) {
-#if defined(__PSP__) || defined(PSP)
-    // sceKernelTotalFreeMemSize() reports kernel-partition memory, not the
-    // user memory this game allocates from. Use the PSPSDK helper instead.
-    const unsigned long freeBytes =
-        static_cast<unsigned long>(pspSdkTotalFreeUserMemSize());
-    BB_DiagPrintf("[BB-DIAG] memory: context='%s' free_user=%lu KiB (%lu bytes)\n",
-                  context ? context : "(unknown)", freeBytes / 1024ul,
-                  freeBytes);
-#else
-    (void)context;
-#endif
 }
 
 void BB_DiagFlush() {
