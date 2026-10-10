@@ -27,56 +27,48 @@
 std::vector<std::string> txt_data;
 
 bool loadTxtData(const char* file) {
-    debug << "TXTDATA T01: entered; path=" << file << "\n";
+    debug << "loadTxtData: entered; path=" << file << "\n";
+    debug << "loadTxtData: about to construct ifstream\n";
     std::ifstream f(file, std::ios::in | std::ios::binary);
-    debug << "TXTDATA T02: ifstream constructor returned; is_open=" << f.is_open() << "\n";
-    if (!f.is_open()) {
-        debug << "TXTDATA T03: open failed\n";
-        return false;
-    }
+    debug << "loadTxtData: ifstream constructed; is_open=" << f.is_open() << " good=" << f.good() << "\n";
+    if (!f.is_open()) return false;
 
     std::string buffer;
-    size_t recordCount = 0;
+    unsigned long entry = 0;
     while (true) {
-        debug << "TXTDATA T04: before getline(record-id); record=" << recordCount << "\n";
-        std::getline(f, buffer, '^');
-        debug << "TXTDATA T05: after getline(record-id); eof=" << f.eof()
-              << " fail=" << f.fail() << " bad=" << f.bad()
-              << " chars=" << buffer.size() << "\n";
-        if (f.eof()) break;
-        if (!f) {
-            debug << "TXTDATA T06: stream failed without EOF; aborting instead of looping\n";
-            return false;
-        }
+        debug << "loadTxtData: entry " << entry << " about to getline(index delimiter ^)\n";
+        const bool gotIndex = static_cast<bool>(std::getline(f, buffer, '^'));
+        debug << "loadTxtData: entry " << entry << " index getline returned=" << gotIndex
+              << " length=" << buffer.size() << " eof=" << f.eof() << " fail=" << f.fail() << "\n";
+        if (!gotIndex) break;
         if (buffer.empty()) {
-            debug << "TXTDATA T07: empty record id; aborting\n";
+            debug << "loadTxtData: empty index; rejecting input rather than parsing invalid integer\n";
             return false;
         }
-        char* endPtr = NULL;
-        long parsed = strtol(buffer.c_str(), &endPtr, 10);
-        if (endPtr == buffer.c_str() || *endPtr != '\0' || parsed < 0 || parsed > 100000) {
-            debug << "TXTDATA T08: invalid/out-of-range record id; chars=" << buffer.size() << "\n";
+        char* end = NULL;
+        const long parsed = strtol(buffer.c_str(), &end, 10);
+        if (end == buffer.c_str() || *end != '\0' || parsed < 0 || parsed > 100000) {
+            debug << "loadTxtData: invalid index token at entry " << entry << "; rejecting file\n";
             return false;
+        }
+        debug << "loadTxtData: entry " << entry << " about to getline(text delimiter newline)\n";
+        const bool gotText = static_cast<bool>(std::getline(f, buffer, '\n'));
+        debug << "loadTxtData: entry " << entry << " text getline returned=" << gotText
+              << " length=" << buffer.size() << " eof=" << f.eof() << " fail=" << f.fail() << "\n";
+        // getline at EOF can still return the final unterminated text line.
+        if (!gotText && buffer.empty()) break;
+        if (entry == 0 && buffer.size() >= 3 &&
+            static_cast<unsigned char>(buffer[0]) == 0xEF &&
+            static_cast<unsigned char>(buffer[1]) == 0xBB &&
+            static_cast<unsigned char>(buffer[2]) == 0xBF) {
+            buffer.erase(0, 3);
         }
         const size_t num = static_cast<size_t>(parsed);
-        debug << "TXTDATA T09: parsed record id=" << num << "; before getline(text)\n";
-        std::getline(f, buffer, '\n');
-        debug << "TXTDATA T10: after getline(text); eof=" << f.eof()
-              << " fail=" << f.fail() << " bad=" << f.bad()
-              << " chars=" << buffer.size() << "\n";
-        if (f.bad() || (f.fail() && !f.eof())) {
-            debug << "TXTDATA T11: text read failed; aborting\n";
-            return false;
-        }
         if (num >= txt_data.size()) txt_data.resize(num + 1);
         txt_data[num] = buffer;
-        ++recordCount;
-        if (recordCount > 100000) {
-            debug << "TXTDATA T12: record limit exceeded; aborting\n";
-            return false;
-        }
+        ++entry;
         if (f.eof()) break;
     }
-    debug << "TXTDATA T13: completed; records=" << recordCount << "\n";
-    return true;
+    debug << "loadTxtData: complete; entries=" << entry << " bad=" << f.bad() << "\n";
+    return !f.bad();
 }

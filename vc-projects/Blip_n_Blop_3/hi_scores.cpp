@@ -1,8 +1,10 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "hi_scores.h"
+#include <stdint.h>
+#include <stddef.h>
 #include "ben_debug.h"
+#include "hi_scores.h"
 
 void HiScores::init()
 {
@@ -39,15 +41,21 @@ void HiScores::add(int scr, const char * name)
 
 void HiScores::crypte()
 {
-	for (int i = 0; i < HS_NB_SCORES; i++) {
-		scores[i] ^= 0x35674a1f << i;
-
-		int * ptr = (int*) names[i];
-
-		for (int j = 0; j < HS_NAME_LENGTH; j += 4) {
-			*(ptr++) ^= 0x35674a1f << i;
-		}
-	}
+    // Use defined 32-bit unsigned arithmetic and memcpy; the old signed
+    // left-shift and char*-to-int* cast were undefined on PSP toolchains.
+    for (int i = 0; i < HS_NB_SCORES; ++i) {
+        const uint32_t key = UINT32_C(0x35674a1f) << i;
+        uint32_t scoreBits;
+        memcpy(&scoreBits, &scores[i], sizeof(scoreBits));
+        scoreBits ^= key;
+        memcpy(&scores[i], &scoreBits, sizeof(scoreBits));
+        for (int j = 0; j < HS_NAME_LENGTH; j += 4) {
+            uint32_t word;
+            memcpy(&word, names[i] + j, sizeof(word));
+            word ^= key;
+            memcpy(names[i] + j, &word, sizeof(word));
+        }
+    }
 }
 
 bool HiScores::save(const char * file)
@@ -82,56 +90,67 @@ bool HiScores::save(const char * file)
 	return true;
 }
 
-bool HiScores::load(const char * file)
+bool HiScores::load(const char *file)
 {
-    debug << "HSLOAD T01: entered; path=" << file << "\n";
+    debug << "HiScores::load: entered; path=" << file << "\n";
+    debug << "HiScores::load: about to fopen(rb)\n";
     FILE *f = fopen(file, "rb");
-    debug << "HSLOAD T02: fopen returned " << (f ? "non-null" : "NULL") << "\n";
-    if (f == NULL) return false;
+    if (f == NULL) {
+        debug << "HiScores::load: fopen failed\n";
+        return false;
+    }
+    debug << "HiScores::load: fopen succeeded\n";
 
-    if (fseek(f, 0, SEEK_END) != 0) {
-        debug << "HSLOAD T03: fseek-end failed\n";
-        fclose(f); return false;
+    // Diagnostic-only metadata test. Each operation has a before/after marker
+    // so a PSP filesystem call that blocks can be identified precisely.
+    debug << "HiScores::load: about to fseek end\n";
+    const int seekResult = fseek(f, 0, SEEK_END);
+    debug << "HiScores::load: fseek end returned " << seekResult << "\n";
+    if (seekResult == 0) {
+        debug << "HiScores::load: about to ftell\n";
+        const long fileSize = ftell(f);
+        debug << "HiScores::load: ftell returned " << fileSize << " (expected 244)\n";
     }
-    long fileSize = ftell(f);
-    debug << "HSLOAD T04: ftell size=" << fileSize << " expected="
-          << (HS_NB_SCORES * (static_cast<long>(sizeof(int)) + HS_NAME_LENGTH) + sizeof(int)) << "\n";
-    if (fileSize < 0 || fseek(f, 0, SEEK_SET) != 0) {
-        debug << "HSLOAD T05: rewind failed\n";
-        fclose(f); return false;
-    }
-    const long expectedSize = HS_NB_SCORES * (static_cast<long>(sizeof(int)) + HS_NAME_LENGTH) + sizeof(int);
-    if (fileSize != expectedSize) {
-        debug << "HSLOAD T06: unexpected file size; refusing to parse\n";
-        fclose(f); return false;
-    }
+    debug << "HiScores::load: about to rewind\n";
+    rewind(f);
+    debug << "HiScores::load: rewind returned\n";
 
     int som = 0;
     for (int i = 0; i < HS_NB_SCORES; ++i) {
-        debug << "HSLOAD T07: before score fread index=" << i << "\n";
-        size_t nr = fread(&scores[i], sizeof(scores[i]), 1, f);
-        debug << "HSLOAD T08: score fread index=" << i << " items=" << nr << "\n";
-        if (nr != 1) { fclose(f); init(); return false; }
-        debug << "HSLOAD T09: before name fread index=" << i << "\n";
-        nr = fread(names[i], 1, HS_NAME_LENGTH, f);
-        debug << "HSLOAD T10: name fread index=" << i << " bytes=" << nr << "\n";
-        if (nr != HS_NAME_LENGTH) { fclose(f); init(); return false; }
+        debug << "HiScores::load: record " << i << " about to read score (4 bytes)\n";
+        const size_t scoreBytes = fread(&scores[i], 1, sizeof(scores[i]), f);
+        debug << "HiScores::load: record " << i << " score read=" << scoreBytes << "\n";
+        if (scoreBytes != sizeof(scores[i])) {
+            debug << "HiScores::load: truncated score; closing and rejecting file\n";
+            fclose(f); return false;
+        }
+        debug << "HiScores::load: record " << i << " about to read name (20 bytes)\n";
+        const size_t nameBytes = fread(names[i], 1, HS_NAME_LENGTH, f);
+        debug << "HiScores::load: record " << i << " name read=" << nameBytes << "\n";
+        if (nameBytes != HS_NAME_LENGTH) {
+            debug << "HiScores::load: truncated name; closing and rejecting file\n";
+            fclose(f); return false;
+        }
     }
-    debug << "HSLOAD T11: before checksum fread\n";
-    if (fread(&som, sizeof(som), 1, f) != 1) {
-        debug << "HSLOAD T12: checksum fread failed\n";
-        fclose(f); init(); return false;
+    int storedChecksum = 0;
+    debug << "HiScores::load: about to read checksum (4 bytes)\n";
+    const size_t checksumBytes = fread(&storedChecksum, 1, sizeof(storedChecksum), f);
+    debug << "HiScores::load: checksum read=" << checksumBytes << "\n";
+    if (checksumBytes != sizeof(storedChecksum)) {
+        debug << "HiScores::load: missing/truncated checksum; closing and rejecting file\n";
+        fclose(f); return false;
     }
-    debug << "HSLOAD T13: checksum read; before decrypt\n";
+    debug << "HiScores::load: about to close file\n";
+    const int closeResult = fclose(f);
+    debug << "HiScores::load: fclose returned " << closeResult << "\n";
+
+    debug << "HiScores::load: about to decrypt records\n";
     crypte();
-    debug << "HSLOAD T14: decrypt done; before checksum validation\n";
-    int crc = 0;
+    debug << "HiScores::load: decrypt complete\n";
     for (int i = 0; i < HS_NB_SCORES; ++i) {
-        crc += scores[i];
-        for (int j = 0; j < HS_NAME_LENGTH; ++j) crc += names[i][j];
+        som += scores[i];
+        for (int j = 0; j < HS_NAME_LENGTH; ++j) som += names[i][j];
     }
-    debug << "HSLOAD T15: checksum calculated; stored=" << som << " calculated=" << crc << "\n";
-    fclose(f);
-    debug << "HSLOAD T16: fclose done; returning " << (som == crc) << "\n";
-    return som == crc;
+    debug << "HiScores::load: checksum stored=" << storedChecksum << " calculated=" << som << "\n";
+    return storedChecksum == som;
 }
