@@ -25,17 +25,15 @@ namespace SDL
 		//Surface();
 
 		Surface(SDL_Surface* surf) {
-			//SDL_SetSurfaceBlendMode(surf, SDL_BLENDMODE_NONE);
-			SDL_SetSurfaceAlphaMod(surf, 0xff);
 			surface = surf;
 			backBuffer = 0;
+			if (surface) SDL_SetSurfaceAlphaMod(surface, 0xff);
 		}
 
 		Surface(SDL_Surface* surf, Surface* bb) {
-			//SDL_SetSurfaceBlendMode(surf, SDL_BLENDMODE_NONE);
-			SDL_SetSurfaceAlphaMod(surf, 0xff);
 			surface = surf;
 			backBuffer = bb;
+			if (surface) SDL_SetSurfaceAlphaMod(surface, 0xff);
 		}
 
 		inline void SetBackBuffer(Surface* b)
@@ -175,8 +173,9 @@ namespace SDL
 
 		inline void Release()
 		{
-			SDL_FreeSurface(surface);
-			delete this; // FIXME: OH MY THAT'S DANGEROUS
+			if (surface) SDL_FreeSurface(surface);
+			surface = 0;
+			delete this;
 		}
 		inline bool Restore()
 		{

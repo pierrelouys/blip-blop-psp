@@ -69,7 +69,11 @@ static bool ValidateLGXBlob(const void* blob, size_t size,
                 (unsigned int)h->xsize, (unsigned int)h->ysize);
         return false;
     }
+#if defined(__PSP__)
+    *decodedBytes = (unsigned long long)pixels * 2ULL;
+#else
     *decodedBytes = (unsigned long long)pixels * 4ULL;
+#endif
     const size_t payloadBytes = size - sizeof(LGX_HEADER);
 
     if (h->version == 0) {
@@ -212,8 +216,9 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         GfxDiag("image[%d] decode end surface=%p version=%d", i,
                 (void*)surf, surf ? version : -1);
         if (surf == NULL) {
-            GfxDiag("image[%d] decoder returned null; bank load failed", i);
+            GfxDiag("image[%d] decoder returned null; releasing partial bank", i);
             debug << "PictureBank::loadGFX() - surface à NULL\n";
+            tab_.clear();
             return false;
         }
 

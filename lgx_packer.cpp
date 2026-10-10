@@ -35,6 +35,7 @@
 
 #include <fcntl.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "ben_debug.h"
 #include "dd_gfx.h"
@@ -537,117 +538,72 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
     fprintf(stderr, "[BB-DIAG] lgx: surface Lock ok pixels=%p pitch=%d\n", ddsd.lpSurface, ddsd.lPitch); fflush(stderr);
 
 
-	// data pointe sur les données du fichier (après le header)
+	// Decode according to the actual SDL surface format. PSP surfaces use
+	// RGB565 to reduce intro-bank memory use; non-PSP builds keep 32bpp.
+	const int bytesPerPixel = surf->Get()->format->BytesPerPixel;
+	if (bytesPerPixel != 2 && bytesPerPixel != 4) {
+        fprintf(stderr, "[BB-DIAG] lgx: unsupported surface bpp=%d\n", bytesPerPixel);
+        fflush(stderr);
+        surf->Unlock();
+        surf->Release();
+        return NULL;
+    }
+	const size_t totalPixels = (size_t)xs * (size_t)ys;
 	unsigned short * data = (unsigned short *)((char *) ptr + sizeof(LGX_HEADER));
+	unsigned short d;
+	unsigned char * dstPixels = (unsigned char *)ddsd.lpSurface;
+	const size_t dstPitch = (size_t)ddsd.lPitch;
+	size_t produced = 0;
+	bool decodeOk = true;
 
-	int				i;
-	unsigned int	col;
-	unsigned short	d;
-
-	int				dpitch = ddsd.lPitch - 2 * xs;
+	auto storePixel = [&](size_t index, unsigned int colour) {
+		unsigned char *dst = dstPixels + (index / (size_t)xs) * dstPitch +
+		                     (index % (size_t)xs) * (size_t)bytesPerPixel;
+		if (bytesPerPixel == 2) {
+			const unsigned short pixel = (unsigned short)colour;
+			memcpy(dst, &pixel, sizeof(pixel));
+		} else {
+			memcpy(dst, &colour, sizeof(colour));
+		}
+	};
 
 	if (version != NULL)
 		*version = lh->version;
 
-	//
-	// ************************ VERSION 0 ****************************
-	//
 	if (lh->version == 0) {
-		if (dpitch != 0) {
-			unsigned char * surfPtr = (unsigned char*) ddsd.lpSurface;
-
-			int				x = 0;
-			int				y = 0;
-
-			while (y < ys) {
-				d = *(data++);
-
-				*((unsigned int*)surfPtr) = tab_0[d];
-
-				surfPtr += 4;
-				x++;
-
-				if (x == xs) {
-					x = 0;
-					y++;
-					//surfPtr += dpitch;
+		while (produced < totalPixels) {
+			d = *(data++);
+			storePixel(produced++, tab_0[d]);
+		}
+	} else if (lh->version == 1) {
+		while (produced < totalPixels) {
+			d = *(data++);
+			if (d & 0x8000) {
+				const unsigned short colourIndex = *(data++);
+				const size_t run = (size_t)(d & 0x7fff);
+				if (run == 0 || colourIndex >= 0x8000 || run > totalPixels - produced) {
+					decodeOk = false;
+					break;
 				}
-			}
-		} else { // dpitch=0! cool! :)
-			unsigned short * surfPtr = (unsigned short*) ddsd.lpSurface;
-
-			int		t = xs * ys;
-			int		delta = 0;
-
-			while (delta < t) {
-				d = *(data++);
-				surfPtr[delta++] = tab_0[d];
+				const unsigned int colour = tab_1[colourIndex];
+				for (size_t i = 0; i < run; ++i)
+					storePixel(produced++, colour);
+			} else {
+				storePixel(produced++, tab_1[d]);
 			}
 		}
+	} else {
+		decodeOk = false;
 	}
-	//
-	// ************************ VERSION 1 ****************************
-	//
-	else if (lh->version == 1) {
-		if (dpitch != 0) {
-			unsigned char * surfPtr = (unsigned char*) ddsd.lpSurface;
+	if (!decodeOk || produced != totalPixels) {
+        fprintf(stderr, "[BB-DIAG] lgx: decode bounds/version failure produced=%lu expected=%lu version=%d\n",
+                (unsigned long)produced, (unsigned long)totalPixels, (int)lh->version);
+        fflush(stderr);
+        surf->Unlock();
+        surf->Release();
+        return NULL;
+    }
 
-			int				x = 0;
-			int				y = 0;
-
-			while (y < ys) {
-				d = *(data++);
-
-
-				if (d & 0x8000) {
-					col = tab_1[*(data++)];
-
-
-					for (i = 0; i < (d & 0x7FFF); i++) {
-						*((unsigned int*)surfPtr) = col;
-
-						surfPtr += 4;
-						x++;
-
-						if (x == xs) {
-							x = 0;
-							y++;
-							//surfPtr += dpitch;
-						}
-					}
-				} else {
-					*((unsigned int*)surfPtr) = tab_1[d];
-
-					surfPtr += 4;
-					x++;
-
-					if (x == xs) {
-						x = 0;
-						y++;
-						//surfPtr += dpitch;
-					}
-				}
-			}
-		} else { // dptich=0! cool! :)
-			unsigned int * surfPtr = (unsigned int*) ddsd.lpSurface;
-
-			int		t = xs * ys;
-			int		delta = 0;
-
-			while (delta < t) {
-				d = *(data++);
-
-				if (d & 0x8000) {
-					col = tab_1[*(data++)];
-
-					for (i = 0; i < (d & 0x7FFF); i++)
-						surfPtr[delta++] = col;
-				} else
-					surfPtr[delta++] = tab_1[d];
-
-			}
-		}
-	}
 	surf->Unlock();
     fprintf(stderr, "[BB-DIAG] lgx: decode complete dims=%dx%d\n", xs, ys); fflush(stderr);
 
@@ -689,10 +645,19 @@ SDL::Surface * LGXpacker::loadLGX(const char * fic, int flags)
         fh.seekg(0, std::ios::beg);
         void * ptr = malloc(size);
 
+        if (!ptr) {
+            fprintf(stderr, "[BB-DIAG] lgx: file buffer allocation failed path=%s size=%d\n", fic, size);
+            fflush(stderr);
+            return NULL;
+        }
         fh.read(reinterpret_cast<char*>(ptr), size);
+        if (!fh) {
+            free(ptr);
+            return NULL;
+        }
 
 	surf = loadLGX(ptr, flags);
-
+        free(ptr);
 	return surf;
 
 }
@@ -737,17 +702,24 @@ void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
 	if (surf->Lock(&ddsd, DDLOCK_SURFACEMEMORYPTR, NULL) == false)
 		return;
 
-	unsigned int * ptr = (unsigned int*)ddsd.lpSurface;
-        ptr += r->top * surf->Get()->w;
-        for (int line = 0; line < r->bottom - r->top; ++line) {
-            unsigned int* ptrl = ptr + r->left;
-            for (int col = 0; col < r->right - r->left; ++col) {
-                (*ptrl) = 0xFF000000 | ((*ptrl) & 0xFF) >> 1 |
-                          ((((*ptrl) & 0xFF00) >> 1) & 0xFF00) |
-                          ((((*ptrl) & 0xFF0000) >> 1) & 0xFF0000);
-                ++ptrl;
+	const int bpp = surf->Get()->format->BytesPerPixel;
+        unsigned char* base = (unsigned char*)ddsd.lpSurface;
+        if (bpp == 2) {
+            for (int y = r->top; y < r->bottom; ++y) {
+                unsigned short* row = (unsigned short*)(base + y * ddsd.lPitch);
+                for (int x = r->left; x < r->right; ++x)
+                    row[x] = half_tone[row[x]];
             }
-            ptr += surf->Get()->w;
+        } else if (bpp == 4) {
+            for (int y = r->top; y < r->bottom; ++y) {
+                unsigned int* row = (unsigned int*)(base + y * ddsd.lPitch);
+                for (int x = r->left; x < r->right; ++x) {
+                    unsigned int v = row[x];
+                    row[x] = 0xFF000000 | ((v & 0xFF) >> 1) |
+                             ((((v & 0xFF00) >> 1)) & 0xFF00) |
+                             ((((v & 0xFF0000) >> 1)) & 0xFF0000);
+                }
+            }
         }
 
         surf->Unlock();

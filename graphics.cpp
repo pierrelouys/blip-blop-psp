@@ -1,6 +1,7 @@
 #include "graphics.h"
 
 #include "errors.h"
+#include <stdio.h>
 
 #if defined(__PSP__)
 #include <pspkernel.h>
@@ -59,10 +60,17 @@ SDL::Surface* Graphics::CreatePrimary(SDL::Surface*& back) {
              "640x480 surface"
           << "\n";
     SDL::Surface* tmp = CreateSurface(640, 480);
+    if (!tmp) {
+        back = 0;
+        return 0;
+    }
     back = CreateSurface(640, 480);
+    if (!back) {
+        tmp->Release();
+        return 0;
+    }
     tmp->SetBackBuffer(back);
     return tmp;
-    // return 0;
 }
 
 SDL::Surface* Graphics::CreateSurface(int x, int y) {
@@ -70,8 +78,20 @@ SDL::Surface* Graphics::CreateSurface(int x, int y) {
 }
 
 SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
+    (void)flags;
     Uint32 rmask, gmask, bmask, amask;
+    int depth;
 
+#if defined(__PSP__)
+    // LGX assets are 16-bit; keep decoded images and the 640x480 buffers
+    // in RGB565 on the PSP-1000 to halve their memory footprint.
+    depth = 16;
+    rmask = 0xF800;
+    gmask = 0x07E0;
+    bmask = 0x001F;
+    amask = 0;
+#else
+    depth = 32;
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN
     rmask = 0xff000000;
     gmask = 0x00ff0000;
@@ -83,11 +103,27 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     bmask = 0x00ff0000;
     amask = 0xff000000;
 #endif
+#endif
     SDL_Surface* surf =
-        SDL_CreateRGBSurface(0, x, y, 32, rmask, gmask, bmask, amask);
+        SDL_CreateRGBSurface(0, x, y, depth, rmask, gmask, bmask, amask);
+    if (!surf) {
+        fprintf(stderr, "[BB-DIAG] surface.create failed %dx%d depth=%d: %s\n",
+                x, y, depth, SDL_GetError());
+        fflush(stderr);
+        return 0;
+    }
 
-    SDL::Surface* tmp = new SDL::Surface(surf);
-    tmp->FillRect(0, 0xFF000000);
+    SDL::Surface* tmp = 0;
+    try {
+        tmp = new SDL::Surface(surf);
+    } catch (...) {
+        SDL_FreeSurface(surf);
+        fprintf(stderr, "[BB-DIAG] surface.wrapper allocation failed %dx%d\n", x, y);
+        fflush(stderr);
+        return 0;
+    }
+    // Zero is opaque black for RGB565 and avoids a 32-bit-only fill literal.
+    tmp->FillRect(0, 0);
     return tmp;
 }
 

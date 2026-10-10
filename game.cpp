@@ -2660,19 +2660,25 @@ void Game::go() {
 
     fprintf(stderr, "[BB-DIAG] Game::go: intro gfx load begin\n");
     fflush(stderr);
-    cine.loadPBK("data/intro.gfx");
-    fprintf(stderr, "[BB-DIAG] Game::go: intro gfx load end\n");
+    const bool introGfxLoaded = cine.loadPBK("data/intro.gfx");
+    fprintf(stderr, "[BB-DIAG] Game::go: intro gfx load end success=%d\n",
+            introGfxLoaded ? 1 : 0);
     fflush(stderr);
-    fprintf(stderr, "[BB-DIAG] Game::go: intro music play begin\n");
-    fflush(stderr);
-    mbk_interl.play(0);
-    fprintf(stderr, "[BB-DIAG] Game::go: intro music play end\n");
-    fflush(stderr);
-    fprintf(stderr, "[BB-DIAG] Game::go: intro cinematic begin\n");
-    fflush(stderr);
-    cine.playScene("data/intro.cin", primSurface, backSurface);
-    fprintf(stderr, "[BB-DIAG] Game::go: intro cinematic end\n");
-    fflush(stderr);
+    if (introGfxLoaded) {
+        fprintf(stderr, "[BB-DIAG] Game::go: intro music play begin\n");
+        fflush(stderr);
+        mbk_interl.play(0);
+        fprintf(stderr, "[BB-DIAG] Game::go: intro music play end\n");
+        fflush(stderr);
+        fprintf(stderr, "[BB-DIAG] Game::go: intro cinematic begin\n");
+        fflush(stderr);
+        cine.playScene("data/intro.cin", primSurface, backSurface);
+        fprintf(stderr, "[BB-DIAG] Game::go: intro cinematic end\n");
+        fflush(stderr);
+    } else {
+        fprintf(stderr, "[BB-DIAG] Game::go: intro skipped because intro.gfx failed to load\n");
+        fflush(stderr);
+    }
 
     fprintf(stderr, "[BB-DIAG] Game::go: menu.start begin\n");
     fflush(stderr);
@@ -2715,9 +2721,13 @@ void Game::go() {
 
                     case 3:
                     case 7:
-                        cine.loadPBK("data/intro.gfx");
-                        cine.playScene(
-                            "data/intro.cin", primSurface, backSurface);
+                        if (cine.loadPBK("data/intro.gfx")) {
+                            cine.playScene(
+                                "data/intro.cin", primSurface, backSurface);
+                        } else {
+                            fprintf(stderr, "[BB-DIAG] Game::go: returning intro skipped; gfx load failed\n");
+                            fflush(stderr);
+                        }
                         break;
                 }
 

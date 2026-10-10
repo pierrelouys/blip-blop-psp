@@ -114,7 +114,7 @@ protected:
 	void updateScene();
 
 public:
-	void loadPBK(const char * f);
+	bool loadPBK(const char * f);
 	bool playScene(const char * file, SDL::Surface * s1, SDL::Surface * s2);
 
 };

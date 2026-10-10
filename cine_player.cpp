@@ -542,9 +542,9 @@ bool CINEPlayer::getCommand()
 	return true;
 }
 
-void CINEPlayer::loadPBK(const char * f)
+bool CINEPlayer::loadPBK(const char * f)
 {
-	pbk.loadGFX(f);
+	return pbk.loadGFX(f);
 }
 
 //---------------------------------------------------------------------------
