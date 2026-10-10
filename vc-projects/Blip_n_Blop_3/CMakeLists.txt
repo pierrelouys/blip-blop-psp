@@ -9,48 +9,17 @@ aux_source_directory(. SRC)
 aux_source_directory(Engine ENGINE_SRC)
 aux_source_directory(menus MENUS_SRC)
 
-# Native PSP homebrew build. Configure with PSPDEV's toolchain, e.g.
-#   psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
-# SDL2/SDL2_mixer are provided by the PSPDEV package repository.
+# PSP builds intentionally use Makefile.psp / PSPSDK build.mak instead of
+# CMake: the previous generated link command emitted "stubs out of order".
+# Keep CMake desktop-only until the exact PSP link command passes fixup-imports.
 if(PSP)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
-    pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
-
-    add_executable(blipblop ${SRC} ${ENGINE_SRC} ${MENUS_SRC})
-    target_compile_definitions(blipblop PRIVATE BLIP_PSP=1)
-    target_compile_options(blipblop PRIVATE
-        -O2 -G0
-        -fno-strict-aliasing
+    message(FATAL_ERROR
+        "Do not build the PSP target through CMake's linker path. This project had "
+        "PSPSDK psp-fixup-imports warnings in generated EBOOTs. Use the official "
+        "PSPSDK build rules instead: make -f Makefile.psp EBOOT.PBP. That path "
+        "flattens SDL2_mixer dependencies and appends the PSP system libraries once, "
+        "at the end of the actual link command."
     )
-    target_link_libraries(blipblop PRIVATE
-        PkgConfig::SDL2_MIXER
-        PkgConfig::SDL2
-        m
-        # Follow PSPDEV's canonical system-library order. The previous custom
-        # order produced cross-module NID/import mismatches in PPSSPP (e.g.
-        # sceIoOpen being associated with sceDisplay), breaking file I/O and
-        # startup before the logger could report useful errors.
-        pspdebug pspctrl pspsdk
-        pspaudiolib pspvfpu pspdisplay pspaudio pspgu pspge pspuser
-    )
-
-    # MEMSIZE=1 asks for all memory available on the running model. On a
-    # PSP-1000 this still means its 32 MiB; it does not add PSP-2000 RAM.
-    # PPSSPP in PSP-1000 mode reports that it ignores the extra-memory request.
-    create_pbp_file(
-        TARGET blipblop
-        TITLE "BlipBlop"
-        VERSION 01.00
-        ICON_PATH NULL
-        ANIM_PATH NULL
-        PREVIEW_PATH NULL
-        BACKGROUND_PATH NULL
-        MUSIC_PATH NULL
-        PSAR_PATH NULL
-        MEMSIZE 1
-    )
-    return()
 endif()
 
 find_package(SDL2 REQUIRED)

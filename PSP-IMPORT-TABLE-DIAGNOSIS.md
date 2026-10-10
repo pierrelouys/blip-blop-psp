@@ -56,3 +56,14 @@ Launch from PPSSPP's Games list. If file opens fail after the imports are correc
 ## Validation limits
 
 This is a source/build-configuration correction inferred from the PPSSPP log; it has not been built with PSPDEV or run on PPSSPP/hardware in this environment. It is not a verified working EBOOT. The original game's `data/` assets must still be installed alongside the EBOOT.
+
+
+## Superseding update (2026-10-10)
+
+The previous fix's CMake link-library reorder did not work: the user's CI still
+reported `psp-fixup-imports: stubs out of order`. Do not follow the older CMake
+build steps above. The PSP CMake branch now stops intentionally, and the current
+path is `vc-projects/Blip_n_Blop_3/Makefile.psp`, which uses PSPSDK `build.mak`
+and flattens SDL2_mixer's pkg-config static dependency closure before appending
+one final PSP system-library group. This new link path remains unverified until
+PSPDEV CI reports no import-fixup warnings.

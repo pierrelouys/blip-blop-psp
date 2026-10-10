@@ -8,10 +8,9 @@ coordinates in the legacy game, at the cost of some aspect-ratio distortion.
 
 ## What changed for PSP-1000
 
-- Added a PSPDEV CMake path that generates `EBOOT.PBP`. `MEMSIZE=1` requests
-  all memory available on the hardware; on PSP-1000, that is still only 32 MiB.
-  PPSSPP's “full PSP-2000 memory” warning is expected in PSP-1000 mode and is
-  not itself the black-screen cause.
+- Added a PSPDEV `Makefile.psp` build using PSPSDK's own `build.mak` link and
+  packaging rules. `PSP_LARGE_MEMORY=0` avoids asking for extra memory on newer
+  models; PSP-1000 remains the baseline target.
 - Reused streaming textures instead of creating and destroying a full frame
   texture on every frame. The PSP path splits the 640×480 game surface into six
   256×256-or-smaller source tiles, avoiding a single texture wider than the PSP
@@ -47,26 +46,17 @@ psp-pacman -Sy
 psp-pacman -S --needed sdl2 sdl2-mixer
 ```
 
-From this `Blip_n_Blop_3` directory, configure/build with the official PSPDEV
-CMake toolchain wrapper:
+From this `Blip_n_Blop_3` directory, build with the project's PSPSDK Makefile
+(not CMake; the previous CMake link path emitted import-order warnings):
 
 ```sh
-psp-cmake -S . -B build-psp -DCMAKE_BUILD_TYPE=Release
-cmake --build build-psp --parallel
+make -f Makefile.psp clean
+make -f Makefile.psp psp-link-info EBOOT.PBP
 ```
 
-If your PSPDEV installation does not provide `psp-cmake`, use the toolchain
-file directly:
-
-```sh
-cmake -S . -B build-psp \
-  -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" \
-  -DCMAKE_BUILD_TYPE=Release
-cmake --build build-psp --parallel
-```
-
-A successful PSPDEV build emits `build-psp/EBOOT.PBP`. Copy the EBOOT and the
-complete `data/` directory into the same folder on the Memory Stick, for example:
+A successful PSPDEV build emits `EBOOT.PBP` in the project directory. The build
+is invalid if `psp-fixup-imports` prints any import-order warning. Copy the EBOOT
+and the complete `data/` directory into the same folder on the Memory Stick, for example:
 
 ```
 ms0:/PSP/GAME/BlipBlop/EBOOT.PBP
