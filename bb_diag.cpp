@@ -4,6 +4,10 @@
 #include <cstdarg>
 #include <cstring>
 
+#if defined(__PSP__) || defined(PSP)
+#include <pspkernel.h>
+#endif
+
 namespace {
 FILE* g_diagFile = 0;
 bool g_diagInitTried = false;
@@ -37,7 +41,10 @@ bool EchoToPpsspp(const char* line) {
            std::strstr(line, "no PART_LEVEL") ||
            std::strstr(line, "Game::go") ||
            std::strstr(line, "main:") ||
-           std::strstr(line, "input.pad");
+           std::strstr(line, "input.pad") ||
+           std::strstr(line, "memory: context='main") ||
+           std::strstr(line, "memory: context='after ") ||
+           std::strstr(line, "memory: context='gameplay");
 }
 }
 
@@ -82,6 +89,21 @@ void BB_DiagPrintf(const char* format, ...) {
     va_start(args, format);
     BB_DiagVPrintf(format, args);
     va_end(args);
+}
+
+void BB_DiagMemory(const char* context) {
+#if defined(__PSP__) || defined(PSP)
+    // Query the PSP kernel directly; avoid the higher-level pspsdk helper,
+    // which can fault when called before the application runtime is ready.
+    const int freeBytes = sceKernelTotalFreeMemSize();
+    const int largestBytes = sceKernelMaxFreeMemSize();
+    BB_DiagPrintf("[BB-DIAG] memory: context='%s' free_user=%d KiB (%d bytes) largest_block=%d KiB (%d bytes)\\n",
+                  context ? context : "(unknown)",
+                  freeBytes >= 0 ? freeBytes / 1024 : freeBytes, freeBytes,
+                  largestBytes >= 0 ? largestBytes / 1024 : largestBytes, largestBytes);
+#else
+    (void)context;
+#endif
 }
 
 void BB_DiagFlush() {

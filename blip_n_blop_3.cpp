@@ -490,6 +490,7 @@ int main(int argc, char** argv) {
         return -1;
     }
     BB_DiagPrintf( "[BB-DIAG] main: InitApp returned success\n");
+    BB_DiagMemory("main after InitApp");
     fflush(stderr);
 
     //------------------------------------------------------------------
@@ -500,6 +501,7 @@ int main(int argc, char** argv) {
     fflush(stderr);
     game.go();
     BB_DiagPrintf( "[BB-DIAG] main: game.go returned\n");
+    BB_DiagMemory("main after game.go");
     fflush(stderr);
 
     //------------------------------------------------------------------
