@@ -46,9 +46,6 @@ static void GfxDiag(const char* fmt, ...) {
     BB_DiagPrintf("[BB-DIAG] gfx: %s", message);
 }
 
-static bool ValidateLGXBlob(const void* blob, size_t size,
-                            unsigned long long* decodedBytes);
-
 std::size_t PictureBank::clear() {
     const std::size_t oldCount = tab_.size();
     unsigned long long oldPixelBytes = 0;
@@ -80,10 +77,6 @@ std::size_t PictureBank::clear() {
                       "bank container released; image bytes are logged individually");
     filename_.clear();
     assetPath_.clear();
-    lazyRecords_.clear();
-    lazyEnabled_ = false;
-    lazyLoadedIndex_ = -1;
-    lazyFailed_.clear();
     flag_fic = 0;
     trans_fic = true;
     if (oldCount != 0) {
@@ -93,145 +86,6 @@ std::size_t PictureBank::clear() {
         BB_DiagMemorySnapshot("picture bank cleared");
     }
     return oldCount;
-}
-
-Picture* PictureBank::getPicture(int n) const {
-    if (n < 0 || static_cast<std::size_t>(n) >= tab_.size()) return nullptr;
-    if (!lazyEnabled_) return tab_[static_cast<std::size_t>(n)].get();
-    if (!loadLazyPicture(n)) return nullptr;
-    return tab_[static_cast<std::size_t>(n)].get();
-}
-
-void PictureBank::releaseLazyPicture() const {
-    if (lazyLoadedIndex_ < 0 ||
-        static_cast<std::size_t>(lazyLoadedIndex_) >= tab_.size()) {
-        lazyLoadedIndex_ = -1;
-        return;
-    }
-
-    const std::size_t index = static_cast<std::size_t>(lazyLoadedIndex_);
-    if (tab_[index] && tab_[index]->Surf() && tab_[index]->Surf()->Get()) {
-        const SDL_Surface* surface = tab_[index]->Surf()->Get();
-        const long long bytes = surface->pitch > 0 && surface->h > 0
-            ? static_cast<long long>(surface->pitch) * surface->h : 0;
-        char assetName[256];
-        std::snprintf(assetName, sizeof(assetName), "%.190s#image[%lu]",
-                      assetPath_.c_str(), static_cast<unsigned long>(index));
-        BB_AssetEvent("UNLOAD", "graphics-image", assetName, bytes, -1,
-                      "lazy background cache replaced; decoded surface released before next decode");
-    }
-    tab_[index].reset();
-    lazyLoadedIndex_ = -1;
-}
-
-bool PictureBank::loadLazyPicture(int n) const {
-    if (!lazyEnabled_ || n < 0 ||
-        static_cast<std::size_t>(n) >= lazyRecords_.size() ||
-        static_cast<std::size_t>(n) >= tab_.size()) {
-        return false;
-    }
-    if (lazyLoadedIndex_ == n && tab_[static_cast<std::size_t>(n)]) return true;
-    const std::size_t imageIndex = static_cast<std::size_t>(n);
-    if (imageIndex >= lazyFailed_.size() || lazyFailed_[imageIndex]) return false;
-    const auto failLoad = [this, imageIndex]() {
-        lazyFailed_[imageIndex] = 1;
-        return false;
-    };
-
-    // Drop the previous full-screen source *before* allocating the replacement.
-    // This keeps the background bank's decoded-surface peak at one image.
-    releaseLazyPicture();
-
-    const LazyImageRecord& record = lazyRecords_[static_cast<std::size_t>(n)];
-    std::ifstream fic(assetPath_.c_str(), std::ios::binary);
-    if (!fic.good()) {
-        GfxDiag("lazy image[%d] open failed path='%s'", n, assetPath_.c_str());
-        return failLoad();
-    }
-    fic.seekg(record.payloadOffset, std::ios::beg);
-    if (!fic.good()) {
-        GfxDiag("lazy image[%d] seek failed offset=%lld path='%s'", n,
-                static_cast<long long>(record.payloadOffset), assetPath_.c_str());
-        return failLoad();
-    }
-
-    void* ptr = std::malloc(static_cast<std::size_t>(record.size));
-    if (!ptr) {
-        GfxDiag("lazy image[%d] payload allocation failed size=%d", n, record.size);
-        return failLoad();
-    }
-    fic.read(static_cast<char*>(ptr), record.size);
-    if (!fic || fic.gcount() != static_cast<std::streamsize>(record.size)) {
-        GfxDiag("lazy image[%d] short read wanted=%d got=%lld", n, record.size,
-                static_cast<long long>(fic.gcount()));
-        std::free(ptr);
-        return failLoad();
-    }
-
-    unsigned long long decodedBytes = 0;
-    const LGX_HEADER* h = static_cast<const LGX_HEADER*>(ptr);
-    const bool isP8I = h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I';
-    // loadP8I performs bounded RLE validation while decoding. Avoid scanning
-    // every indexed pixel twice on PSP; retain the preflight for legacy LGX.
-    if (!isP8I && !ValidateLGXBlob(ptr, static_cast<std::size_t>(record.size), &decodedBytes)) {
-        GfxDiag("lazy image[%d] failed packed-image validation path='%s'", n,
-                assetPath_.c_str());
-        std::free(ptr);
-        return failLoad();
-    }
-
-    int version = 0;
-    SDL::Surface* surf = isP8I
-        ? LGXpaker.loadP8I(ptr, static_cast<std::size_t>(record.size), flag_fic, &version)
-        : LGXpaker.loadLGX(ptr, flag_fic, &version);
-    std::free(ptr);
-
-    if (!surf || !surf->Get()) {
-        if (surf) surf->Release();
-        GfxDiag("lazy image[%d] decode/surface allocation failed path='%s'", n,
-                assetPath_.c_str());
-        char assetName[256];
-        std::snprintf(assetName, sizeof(assetName), "%.180s#image[%d]",
-                      assetPath_.c_str(), n);
-        BB_AssetEvent("FAIL", "graphics-image", assetName, -1, record.size,
-                      "lazy decode failed; no full-screen background surface retained");
-        return failLoad();
-    }
-
-    const SDL_Surface* rawSurface = surf->Get();
-    if (rawSurface->pitch > 0 && rawSurface->h > 0) {
-        decodedBytes = static_cast<unsigned long long>(rawSurface->pitch) * rawSurface->h;
-    }
-    std::unique_ptr<Picture> picture(new Picture());
-    picture->SetSpot(record.xspot, record.yspot);
-    picture->SetSurface(surf);
-    if (trans_fic) {
-        if (isP8I) {
-            // The PSP converter reserves palette entry 0 for transparency.
-            // Use the index itself: color-to-index mapping can select a nearby
-            // palette entry on some SDL/PSP implementations.
-            if (SDL_SetColorKey(surf->Get(), SDL_TRUE, 0) != 0) {
-                GfxDiag("lazy image[%d] failed to set P8I palette-index transparency: %s",
-                        n, SDL_GetError());
-            }
-        } else if (version == 1) {
-            picture->SetColorKey(RGB(246, 205, 148));
-        } else {
-            picture->SetColorKey(RGB(246, 210, 148));
-        }
-    }
-    tab_[static_cast<std::size_t>(n)] = std::move(picture);
-    lazyLoadedIndex_ = n;
-
-    char assetName[256];
-    std::snprintf(assetName, sizeof(assetName), "%.180s#image[%d]", assetPath_.c_str(), n);
-    BB_AssetEvent("LOAD", "graphics-image", assetName,
-                  static_cast<long long>(decodedBytes), record.size,
-                  "lazy-decoded background image; at most one source surface resident");
-    GfxDiag("lazy image[%d] decoded bytes=%llu packed=%d path='%s'",
-            n, decodedBytes, record.size, assetPath_.c_str());
-    BB_DiagMemorySnapshot("lazy background image decoded");
-    return true;
 }
 
 static bool ValidateP8IBlob(const void* blob, size_t size,
@@ -450,7 +304,6 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
 
         unsigned long long imageDecodedBytes = 0;
         const LGX_HEADER* h = static_cast<const LGX_HEADER*>(ptr);
-        const bool isP8I = h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I';
         GfxDiag("image[%d] record=%lld payload=%lld size=%d spot=(%d,%d) header='%.3s' ver=%u dims=%ux%u depth=%u",
                 i, (long long)recordOffset, (long long)dataOffset, size,
                 xspot, yspot, h->id,
@@ -464,7 +317,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         }
         GfxDiag("image[%d] decode begin estimatedSurfaceBytes=%llu bankBytesBefore=%llu",
                 i, imageDecodedBytes, decodedBytesTotal);
-        if (isP8I)
+        if (h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I')
             surf = LGXpaker.loadP8I(ptr, (size_t)size, flag, &version);
         else
             surf = LGXpaker.loadLGX(ptr, flag, &version);
@@ -510,13 +363,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
 
         if (trans) {
             GfxDiag("image[%d] color key begin", i);
-            if (isP8I) {
-                // Converted P8I assets always reserve palette index 0 as key.
-                if (SDL_SetColorKey(surf->Get(), SDL_TRUE, 0) != 0) {
-                    GfxDiag("image[%d] failed to set P8I palette-index transparency: %s",
-                            i, SDL_GetError());
-                }
-            } else if (version == 1) {
+            if (version == 1) {
                 tab_[i]->SetColorKey(RGB(246, 205, 148));
             } else {
                 tab_[i]->SetColorKey(RGB(246, 210, 148));
@@ -528,7 +375,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         std::snprintf(assetName, sizeof(assetName), "%.180s#image[%d]", assetPath_.c_str(), i);
         BB_AssetEvent("LOAD", "graphics-image", assetName,
                       static_cast<long long>(imageDecodedBytes), (long long)size,
-                      isP8I
+                      h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I'
                           ? "indexed 8-bit surface; pitch*height, palette and SDL metadata excluded"
                           : "decoded surface; pitch*height, SDL metadata excluded");
         GfxDiag("image[%d] complete actualSurfaceBytes=%llu totalDecodedSurfaceBytes=%llu",
@@ -549,128 +396,8 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     return true;
 }
 
-bool PictureBank::loadGFXLazy(const char* file, int flag, bool trans) {
-    char memoryContext[160];
-    std::snprintf(memoryContext, sizeof(memoryContext), "lazy graphics index begin %.100s",
-                  file ? file : "(null)");
-    BB_DiagMemorySnapshot(memoryContext);
-
-    std::string resolvedPath = file ? file : "";
-#if defined(__PSP__)
-    if (resolvedPath.compare(0, 5, "data/") == 0) {
-        const std::string candidate = std::string("data_psp/") + resolvedPath.substr(5);
-        std::ifstream converted(candidate.c_str(), std::ios::binary);
-        if (converted.good()) {
-            resolvedPath = candidate;
-            converted.close();
-        }
-    }
-#endif
-
-    std::ifstream fic(resolvedPath.c_str(), std::ios::binary);
-    if (!fic.good()) {
-        BB_AssetEvent("FAIL", "graphics-bank", resolvedPath.c_str(), -1,
-                      BB_AssetFileSize(resolvedPath.c_str()), "could not open lazy graphics bank");
-        GfxDiag("lazy index open failed path='%s'", resolvedPath.c_str());
-        return false;
-    }
-    fic.seekg(0, std::ios::end);
-    const std::streamoff fileSize = fic.tellg();
-    fic.seekg(0, std::ios::beg);
-    if (fileSize < static_cast<std::streamoff>(sizeof(int))) {
-        GfxDiag("lazy index invalid file size=%lld path='%s'",
-                static_cast<long long>(fileSize), resolvedPath.c_str());
-        return false;
-    }
-
-    int imageCount = -1;
-    fic.read(reinterpret_cast<char*>(&imageCount), sizeof(imageCount));
-    if (!fic || imageCount < 0 || imageCount > 4096 ||
-        static_cast<uint64_t>(imageCount) >
-            static_cast<uint64_t>(fileSize - static_cast<std::streamoff>(sizeof(int))) /
-                (sizeof(int) * 3)) {
-        GfxDiag("lazy index invalid image count=%d fileSize=%lld path='%s'",
-                imageCount, static_cast<long long>(fileSize), resolvedPath.c_str());
-        return false;
-    }
-
-    std::vector<LazyImageRecord> records;
-    records.reserve(static_cast<std::size_t>(imageCount));
-    for (int i = 0; i < imageCount; ++i) {
-        LazyImageRecord record;
-        fic.read(reinterpret_cast<char*>(&record.xspot), sizeof(record.xspot));
-        fic.read(reinterpret_cast<char*>(&record.yspot), sizeof(record.yspot));
-        fic.read(reinterpret_cast<char*>(&record.size), sizeof(record.size));
-        if (!fic || record.size < static_cast<int>(sizeof(LGX_HEADER))) {
-            GfxDiag("lazy index image[%d] invalid record size=%d", i, record.size);
-            return false;
-        }
-        record.payloadOffset = fic.tellg();
-        if (record.payloadOffset < 0 || record.payloadOffset > fileSize ||
-            static_cast<std::streamoff>(record.size) > fileSize - record.payloadOffset) {
-            GfxDiag("lazy index image[%d] payload out of bounds offset=%lld size=%d fileSize=%lld",
-                    i, static_cast<long long>(record.payloadOffset), record.size,
-                    static_cast<long long>(fileSize));
-            return false;
-        }
-
-        // Check the fixed header now, but leave packed payload validation and
-        // surface creation until this image is actually used by the scroller.
-        LGX_HEADER header = {};
-        fic.read(reinterpret_cast<char*>(&header), sizeof(header));
-        if (!fic || header.xsize == 0 || header.ysize == 0 ||
-            (header.version != 0 && header.version != 1) ||
-            !((header.id[0] == 'P' && header.id[1] == '8' && header.id[2] == 'I' && header.depth == 8) ||
-              (header.id[0] == 'L' && header.id[1] == 'G' && header.id[2] == 'X' && header.depth == 16))) {
-            GfxDiag("lazy index image[%d] invalid header id='%.3s' version=%u dims=%ux%u depth=%u",
-                    i, header.id, static_cast<unsigned int>(static_cast<unsigned char>(header.version)),
-                    static_cast<unsigned int>(header.xsize), static_cast<unsigned int>(header.ysize),
-                    static_cast<unsigned int>(header.depth));
-            return false;
-        }
-        // The P8I palette is part of its fixed payload and must be present.
-        if (header.id[0] == 'P' && header.id[1] == '8' && header.id[2] == 'I' &&
-            record.size < static_cast<int>(sizeof(LGX_HEADER) + 768U)) {
-            GfxDiag("lazy index image[%d] truncated P8I palette size=%d", i, record.size);
-            return false;
-        }
-        fic.seekg(record.payloadOffset + static_cast<std::streamoff>(record.size), std::ios::beg);
-        if (!fic) {
-            GfxDiag("lazy index image[%d] unable to seek to next record", i);
-            return false;
-        }
-        records.push_back(record);
-    }
-
-    clear();
-    filename_ = file ? file : "";
-    assetPath_ = resolvedPath;
-    lazyRecords_.swap(records);
-    lazyEnabled_ = true;
-    lazyLoadedIndex_ = -1;
-    lazyFailed_.assign(static_cast<std::size_t>(imageCount), 0);
-    flag_fic = flag;
-    trans_fic = trans;
-    tab_.resize(static_cast<std::size_t>(imageCount));
-
-    BB_AssetEvent("LOAD", "graphics-bank", assetPath_.c_str(), 0,
-                  BB_AssetFileSize(assetPath_.c_str()),
-                  "lazy-indexed bank; packed records indexed without retaining decoded surfaces");
-    GfxDiag("lazy index complete path='%s' images=%d decoded_surfaces=0", assetPath_.c_str(), imageCount);
-    std::snprintf(memoryContext, sizeof(memoryContext), "lazy graphics index complete %.100s",
-                  file ? file : "(null)");
-    BB_DiagMemorySnapshot(memoryContext);
-    return true;
-}
-
 bool PictureBank::restoreAll() {
     if (filename_.empty()) {
-        return true;
-    }
-    if (lazyEnabled_) {
-        // RestoreAllSurfaces may invalidate PSP video-backed surfaces. Discard
-        // the sole cached source; the next scroller lookup will decode it again.
-        releaseLazyPicture();
         return true;
     }
     SDL::Surface* surf;
