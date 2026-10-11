@@ -19,10 +19,6 @@
 
 #define GAME_CPP_FILE
 
-// Keep the memory-diagnostics API visible even when building against an older
-// bb_diag.h in an existing checkout. The implementation is in bb_diag.cpp.
-void BB_DiagMemorySnapshot(const char* context);
-
 #include <algorithm>
 
 #include <fcntl.h>
