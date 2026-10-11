@@ -610,9 +610,6 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 		SDL_SaveBMP(surf->Get(), buf);*/
 
 	counter++;
-    BB_DiagPrintf("[BB-DIAG] lgx: returning decoded surface=%p dims=%dx%d counter=%d\n",
-                  (void*)surf->Get(), xs, ys, counter);
-    fflush(stderr);
 
 	return surf;
 

@@ -34,18 +34,6 @@ bool EchoToPpsspp(const char* line) {
     // The log file receives every diagnostic, but PPSSPP gets only decisive
     // checkpoints so verbose graphics/audio tracing does not bury the failure.
     if (!std::strstr(line, "[BB-DIAG]")) return true; // native errors / warnings
-    // Keep a small set of image-bank progress markers visible in PPSSPP stderr
-    // so a stall can be localized without echoing every per-pixel message.
-    if (std::strstr(line, "[BB-DIAG] gfx: progress image")) {
-        return std::strstr(line, "record read begin") ||
-               std::strstr(line, "decoder call returned") ||
-               std::strstr(line, "picture allocation FAILED") ||
-               std::strstr(line, "SetSurface complete") ||
-               std::strstr(line, "color key end") ||
-               std::strstr(line, "memory snapshot complete");
-    }
-    if (std::strstr(line, "[BB-DIAG] lgx: returning decoded surface="))
-        return true;
     return std::strstr(line, "PAUSE") ||
            std::strstr(line, "FAILED") ||
            std::strstr(line, "failed") ||
