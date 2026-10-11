@@ -23,8 +23,6 @@
 //		Headers
 //-----------------------------------------------------------------------------
 
-#include <string>
-
 #include "graphics.h"
 #include "dd_gfx.h"
 #include "picture.h"
@@ -103,8 +101,6 @@ protected:
 	Couille *	player2;
 
 	RPGPlayer	rpg;
-        // RPG portrait graphics are only needed while an RPG scene is running.
-        std::string rpg_graphics_filename_;
 
         GoArrow go_;
         int last_x_go_;
@@ -162,7 +158,7 @@ public:
 
 	void releasePartie();
 
-	bool chargePartie(int nbj, int idj);
+	bool chargePartie();
 	bool loadList(const char * fic);
 
 	void creeBulle(Sprite * s);

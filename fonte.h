@@ -39,9 +39,6 @@ private:
 	int			flag_fic;
 
 public:
-	Fonte();
-	// Release all decoded glyph surfaces while keeping a safe, empty glyph table.
-	void clear();
 	//	Charge un ficher FNT
 	//
 	bool load(const char * f, int flags = DDSURF_BEST);

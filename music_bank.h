@@ -66,9 +66,6 @@ class MusicBank {
     std::vector<std::unique_ptr<Music>> musics_;
 
    public:
-    // Stop playback and release the streams/modules owned by this bank.
-    void clear();
-    inline std::size_t getSize() const { return musics_.size(); }
     void setVol(int v);
     bool open(const char* file, bool loop = true);
     void play(int n);

@@ -80,7 +80,6 @@ class LGXpacker
 private:
 	unsigned int *	tab_0;
 	unsigned int *	tab_1;
-	unsigned short *	half_tone;
 
 	int		rDecal;	// Décalages des masques par rapport au bit de droite
 	int		gDecal;	// (avec la carte vidéo)

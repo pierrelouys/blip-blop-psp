@@ -14,17 +14,6 @@
 #define TYPE_MOD 0
 #define TYPE_MP3 1
 
-void MusicBank::clear() {
-    // Do not route this through stop(): stop() intentionally follows the
-    // user's music toggle, while cleanup must release resources either way.
-    for (std::size_t i = 0; i < musics_.size(); ++i) {
-        if (musics_[i]) musics_[i]->Stop();
-    }
-    musics_.clear();
-    std::vector<std::unique_ptr<Music> > empty;
-    musics_.swap(empty);
-}
-
 bool MusicBank::open(const char* file, bool loop) {
     BB_DiagPrintf( "[BB-DIAG] musicbank.open: begin file='%s' loop=%d music_on=%d\n",
                  file ? file : "(null)", loop ? 1 : 0, music_on ? 1 : 0);
