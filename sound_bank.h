@@ -32,8 +32,14 @@ class SoundBank {
    protected:
     std::vector<std::unique_ptr<Sound>> tab_;
     std::string filename_;
+    std::string residentFilename_;
+    std::vector<unsigned long long> residentEstimates_;
+    bool assetResident_ = false;
 
    public:
+    SoundBank() = default;
+    virtual ~SoundBank();
+    void clear();
     inline Sound* operator[](int n) const { return tab_[n].get(); };
     inline size_t getSize() const { return tab_.size(); };
 

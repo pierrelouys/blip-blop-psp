@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+#include <string>
 
 #if defined(__PSP__)
 #include <malloc.h>
@@ -10,7 +11,18 @@
 
 namespace {
 FILE* g_diagFile = 0;
+FILE* g_assetFile = 0;
 bool g_diagInitTried = false;
+bool g_assetInitTried = false;
+unsigned long long g_assetSequence = 0;
+long long g_assetKnownLiveBytes = 0;
+
+void EnsureAssetOpen() {
+    if (g_assetInitTried) return;
+    g_assetInitTried = true;
+    g_assetFile = std::fopen("bb-assets.log", "w");
+    if (!g_assetFile) g_assetFile = std::fopen("data/bb-assets.log", "w");
+}
 
 void EnsureOpen() {
     if (g_diagInitTried) return;
@@ -144,4 +156,65 @@ void BB_DiagMemorySnapshot(const char* context) {
     BB_DiagPrintf(
         "[BB-DIAG] memory: context='%s' libc_heap_stats=PSP-only\n", label);
 #endif
+}
+
+
+void BB_AssetLogInit() {
+    if (g_assetFile) {
+        std::fclose(g_assetFile);
+        g_assetFile = 0;
+    }
+    g_assetInitTried = true;
+    g_assetSequence = 0;
+    g_assetKnownLiveBytes = 0;
+    g_assetFile = std::fopen("bb-assets.log", "w");
+    if (!g_assetFile) g_assetFile = std::fopen("data/bb-assets.log", "w");
+    if (g_assetFile) {
+        std::fprintf(g_assetFile, "# Asset lifetime ledger; resident_bytes=-1 means unknown, not zero.\n");
+        std::fprintf(g_assetFile, "# seq action type path resident_bytes source_bytes known_live_resident_bytes note\n");
+        std::fflush(g_assetFile);
+    } else {
+        std::fprintf(stderr, "[BB-DIAG] FATAL: could not open bb-assets.log or data/bb-assets.log for writing\n");
+        std::fflush(stderr);
+    }
+}
+
+void BB_AssetLogClose() {
+    // Keep the stream open until process exit: global sound/music/font objects
+    // can be destroyed after main() returns and must still log their unloads.
+    if (g_assetFile) std::fflush(g_assetFile);
+}
+
+long long BB_AssetFileSize(const char* path) {
+    if (!path || !*path) return -1;
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return -1;
+    if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); return -1; }
+    long size = std::ftell(f);
+    std::fclose(f);
+    return size < 0 ? -1 : (long long)size;
+}
+
+void BB_AssetEvent(const char* action, const char* type, const char* path,
+                   long long residentBytes, long long sourceBytes,
+                   const char* note) {
+    EnsureAssetOpen();
+    if (!g_assetFile) return;
+    const char* a = action ? action : "EVENT";
+    const char* t = type ? type : "unknown";
+    const char* p = path ? path : "(null)";
+    if (residentBytes >= 0) {
+        if (std::strcmp(a, "LOAD") == 0 || std::strcmp(a, "ALLOC") == 0) {
+            g_assetKnownLiveBytes += residentBytes;
+        } else if (std::strcmp(a, "UNLOAD") == 0 || std::strcmp(a, "FREE") == 0) {
+            g_assetKnownLiveBytes -= residentBytes;
+            if (g_assetKnownLiveBytes < 0) g_assetKnownLiveBytes = 0;
+        }
+    }
+    ++g_assetSequence;
+    std::fprintf(g_assetFile,
+        "%06llu %s type=%s path=\"%s\" resident_bytes=%lld source_bytes=%lld known_live_resident_bytes=%lld note=\"%s\"\n",
+        g_assetSequence, a, t, p, residentBytes, sourceBytes,
+        g_assetKnownLiveBytes, note ? note : "");
+    std::fflush(g_assetFile);
 }

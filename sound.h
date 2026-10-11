@@ -52,6 +52,7 @@ public:
 	void setVolume(int v);
 	void stop();
 	void close();
+	unsigned long long residentBytes() const;
 
 };
 

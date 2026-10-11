@@ -22,6 +22,7 @@
 #include "sound_bank_bb.h"
 #include "config.h"
 #include "ben_debug.h"
+#include "bb_diag.h"
 
 void SoundBankBB::play(int n, int flags)
 {
@@ -59,6 +60,8 @@ bool SoundBankBB::loadSFX(const char * nom_fic)
 {
 	if (!sound_on) {
 		filename_ = nom_fic;
+		BB_AssetEvent("SKIP", "sound-bank", nom_fic, 0, BB_AssetFileSize(nom_fic),
+		              "sound disabled; asset not decoded into memory");
 		return true;
 	}
 

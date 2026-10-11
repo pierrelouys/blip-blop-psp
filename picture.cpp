@@ -30,6 +30,7 @@
 #include "picture.h"
 #include "dd_gfx.h"
 #include "ben_debug.h"
+#include "bb_diag.h"
 
 
 //-----------------------------------------------------------------------------
@@ -61,6 +62,22 @@ void Picture::FindSize()
 
 	xsize = surf->Get()->w;
 	ysize = surf->Get()->h;
+}
+
+void Picture::LogLoadedBMP(const char* file)
+{
+    if (!surf || !surf->Get()) {
+        BB_AssetEvent("FAIL", "bitmap-image", file, -1, BB_AssetFileSize(file),
+                      "BMP surface load failed");
+        return;
+    }
+    assetPath_ = file ? file : "";
+    SDL_Surface* surface = surf->Get();
+    const long long bytes = surface->pitch > 0 && surface->h > 0
+        ? static_cast<long long>(surface->pitch) * surface->h : 0;
+    BB_AssetEvent("LOAD", "bitmap-image", assetPath_.c_str(), bytes,
+                  BB_AssetFileSize(file),
+                  "decoded pixel buffer pitch*height; SDL metadata excluded");
 }
 
 //-----------------------------------------------------------------------------
@@ -111,6 +128,7 @@ void Picture::LoadBMP(char * file)
 {
 	surf = DDLoadBMP(file);
 	FindSize();
+        LogLoadedBMP(file);
 	xspot = 0;
 	yspot = 0;
 }
@@ -126,6 +144,7 @@ void Picture::LoadBMP(char * file, int flags)
 {
 	surf = DDLoadBMP(file, flags);
 	FindSize();
+        LogLoadedBMP(file);
 	xspot = 0;
 	yspot = 0;
 }
@@ -140,6 +159,7 @@ void Picture::LoadBMP(char * file, int xs, int ys)
 {
 	surf = DDLoadBMP(file);
 	FindSize();
+        LogLoadedBMP(file);
 	xspot = xs;
 	yspot = ys;
 }
@@ -155,6 +175,7 @@ void Picture::LoadBMP(char * file, int xs, int ys, int flags)
 {
 	surf = DDLoadBMP(file, flags);
 	FindSize();
+        LogLoadedBMP(file);
 	xspot = xs;
 	yspot = ys;
 }
@@ -247,6 +268,17 @@ void Picture::PasteTo(SDL::Surface * s, int x, int y) const
 
 void Picture::Close()
 {
+    if (!assetPath_.empty()) {
+        long long bytes = 0;
+        if (surf && surf->Get()) {
+            SDL_Surface* surface = surf->Get();
+            if (surface->pitch > 0 && surface->h > 0)
+                bytes = static_cast<long long>(surface->pitch) * surface->h;
+        }
+        BB_AssetEvent("UNLOAD", "bitmap-image", assetPath_.c_str(), bytes, -1,
+                      "decoded BMP surface released; SDL metadata excluded");
+        assetPath_.clear();
+    }
 	if (surf != NULL)
 		surf->Release();
 	surf = NULL;

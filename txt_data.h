@@ -24,3 +24,4 @@ extern std::vector<std::string> txt_data;
 #endif
 
 bool loadTxtData(const char* file);
+void releaseTxtData();
