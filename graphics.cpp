@@ -8,8 +8,6 @@
 #include <pspkernel.h>
 PSP_MODULE_INFO("BlipBlop", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-// Give newlib/SDL the full user-memory heap available to this PSP process.
-PSP_HEAP_SIZE_KB(-1);
 #endif
 
 // PSP GE textures are limited to 512x512. The game renders into a 640x480
@@ -139,7 +137,6 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     if (!surf) {
         BB_DiagPrintf( "[BB-DIAG] surface.create failed %dx%d depth=%d: %s\n",
                 x, y, depth, SDL_GetError());
-        BB_DiagMemorySnapshot("SDL surface allocation failed");
         fflush(stderr);
         return 0;
     }
