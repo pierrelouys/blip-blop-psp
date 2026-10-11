@@ -344,6 +344,13 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     std::snprintf(memoryContext, sizeof(memoryContext), "picture bank loaded %.100s",
                   file ? file : "(null)");
     BB_DiagMemorySnapshot(memoryContext);
+#if defined(__PSP__)
+    // brief1.gfx is the last known-good checkpoint before first-level loading.
+    // The expensive user-partition probe is intentionally limited to this one bank.
+    if (file && strstr(file, "brief1.gfx")) {
+        BB_DiagPspMemoryCheckpoint("after brief screen loaded data/brief1.gfx");
+    }
+#endif
     return true;
 }
 
