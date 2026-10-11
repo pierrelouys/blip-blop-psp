@@ -147,7 +147,6 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     int version;
 
     GfxDiag("load begin path='%s'", file ? file : "(null)");
-    BB_DiagMemory(file ? file : "gfx load begin");
     std::ifstream fic(file, std::ios::binary);
     if (!fic.good()) {
         GfxDiag("open failed path='%s'", file ? file : "(null)");
@@ -206,7 +205,6 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         if (!ptr) {
             GfxDiag("image[%d] allocation failed size=%d decodedSoFar=%llu",
                     i, size, decodedBytesTotal);
-            BB_DiagMemory(file ? file : "gfx allocation failed");
             return false;
         }
         fic.read(static_cast<char*>(ptr), size);
@@ -239,7 +237,6 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
                 (void*)surf, surf ? version : -1);
         if (surf == NULL) {
             GfxDiag("image[%d] decoder returned null; releasing partial bank", i);
-            BB_DiagMemory(file ? file : "gfx decoder returned null");
             debug << "PictureBank::loadGFX() - surface à NULL\n";
             tab_.clear();
             return false;
@@ -261,7 +258,6 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         decodedBytesTotal += imageDecodedBytes;
         GfxDiag("image[%d] complete totalDecodedSurfaceBytes=%llu", i,
                 decodedBytesTotal);
-        BB_DiagMemory(file ? file : "gfx image complete");
     }
 
     filename_ = file;
@@ -269,7 +265,6 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     trans_fic = trans;
     GfxDiag("load complete path='%s' images=%d estimatedDecodedBytes=%llu",
             file, nb_pic, decodedBytesTotal);
-    BB_DiagMemory(file ? file : "gfx load complete");
     return true;
 }
 
