@@ -648,6 +648,8 @@ DLL_API unsigned int	F_API FSOUND_Sample_GetLength(FSOUND_SAMPLE *sptr);
 DLL_API signed char		F_API FSOUND_Sample_GetLoopPoints(FSOUND_SAMPLE *sptr, int *loopstart, int *loopend);
 DLL_API signed char		F_API FSOUND_Sample_GetDefaults(FSOUND_SAMPLE *sptr, int *deffreq, int *defvol, int *defpan, int *defpri);
 DLL_API unsigned int	F_API FSOUND_Sample_GetMode(FSOUND_SAMPLE *sptr);
+// Port-specific exact decoded PCM payload size for the SDL_mixer FMOD compatibility layer.
+DLL_API unsigned int F_API BB_FSOUND_Sample_GetDecodedBytes(FSOUND_SAMPLE *sptr);
 
 /* ============================ */
 /* Channel control functions.   */

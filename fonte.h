@@ -39,6 +39,7 @@ private:
 	int			flag_fic;
 
 public:
+	~Fonte();
 	//	Charge un ficher FNT
 	//
 	bool load(const char * f, int flags = DDSURF_BEST);

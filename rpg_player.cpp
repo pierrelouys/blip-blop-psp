@@ -18,6 +18,7 @@
 #include <cstring>
 #include "lgx_packer.h"
 #include "rpg_player.h"
+#include "bb_diag.h"
 #include "globals.h"
 #include "txt_data.h"
 #include "couille.h"
@@ -48,9 +49,14 @@ bool RPGPlayer::startPlay(int n)
 	fic_.open(fic_name_.c_str());
 
 	if (fic_.is_open() == 0) {
+                BB_AssetEvent("FAIL", "rpg-script", fic_name_.c_str(), -1,
+                              BB_AssetFileSize(fic_name_.c_str()), "could not open RPG script");
 		debug << "RPGPlayer::startPlay() -> Cannot open " << fic_name_ << "\n";
 		return false;
 	}
+        BB_AssetEvent("LOAD", "rpg-script", fic_name_.c_str(), 0,
+                      BB_AssetFileSize(fic_name_.c_str()),
+                      "text streamed through ifstream; persistent parsed-string memory not measured here");
 
         buffer1_ = "rpg=" + std::to_string(n);
         std::getline(fic_, buffer2_);
@@ -94,6 +100,9 @@ bool RPGPlayer::startPlay(int n)
 void RPGPlayer::stopPlay()
 {
 	fic_.close();
+        if (!fic_name_.empty())
+            BB_AssetEvent("UNLOAD", "rpg-script", fic_name_.c_str(), 0,
+                          BB_AssetFileSize(fic_name_.c_str()), "RPG file stream closed");
 }
 
 bool RPGPlayer::drawScene(SDL::Surface * surf)

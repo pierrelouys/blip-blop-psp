@@ -143,11 +143,15 @@ void Sound::stop()
 
 void Sound::close()
 {
-	FSOUND_Sample_Free(sample);
+    if (sample) {
+        FSOUND_Sample_Free(sample);
+        sample = NULL;
+    }
 }
 
-
-
-
-
-
+unsigned long long Sound::residentBytes() const
+{
+    // The SDL_mixer compatibility layer exposes the decoded PCM payload size.
+    // This is exact for the audio sample buffer, excluding allocator/metadata overhead.
+    return static_cast<unsigned long long>(BB_FSOUND_Sample_GetDecodedBytes(sample));
+}
