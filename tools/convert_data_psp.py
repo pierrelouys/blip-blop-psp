@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-"""Convert Blip & Blop assets to PSP-1000-friendly formats.
+"""Convert Blip & Blop .gfx banks to indexed 8-bit P8I assets for PSP-1000.
 
 Usage: py convert_data_psp.py [path-to-data-folder]
-The output is a sibling folder named data_psp. Graphics become indexed 8-bit
-P8I assets (same dimensions/hot spots); WAV sounds inside .sfx banks become
-mono 16-bit PCM at up to 22050 Hz. Other files are copied unchanged.
+The output is a sibling folder named data_psp. Image dimensions and hot spots
+are preserved. Each image is quantized to at most 256 colors (including the
+source format's transparency-key color), so color quality may change slightly.
+No images are resized. Other files are copied unchanged for a complete mirror.
 
 Optional drag/drop GUI dependency: py -m pip install tkinterdnd2
 """
 from __future__ import annotations
 import collections
-import io
 import os
-from array import array
 from pathlib import Path
 import shutil
 import struct
 import sys
-import wave
 import threading
 import traceback
 import tkinter as tk
@@ -193,121 +191,6 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
     return count, total_in, total_out
 
 
-
-def convert_wav_to_psp_pcm(blob: bytes) -> bytes:
-    """Convert one embedded PCM WAV to mono 16-bit PCM, <= 22050 Hz.
-
-    The runtime's PSP mixer is configured for 22050 Hz stereo, so Mix_Chunk
-    memory is half that of the former 44100 Hz stereo output even though the
-    final playback buffer is stereo. Mono lower-rate source WAVs also shrink
-    the .sfx bank and the temporary memory used while loading each sample.
-    """
-    try:
-        with wave.open(io.BytesIO(blob), "rb") as src:
-            channels = src.getnchannels()
-            sampwidth = src.getsampwidth()
-            rate = src.getframerate()
-            frames = src.getnframes()
-            comptype = src.getcomptype()
-            if comptype != "NONE":
-                raise ValueError(f"compressed WAV type {comptype!r} is not supported")
-            if not (1 <= channels <= 8) or sampwidth not in (1, 2, 3, 4) or rate <= 0:
-                raise ValueError(f"unsupported WAV params channels={channels} width={sampwidth} rate={rate}")
-            raw = src.readframes(frames)
-    except (wave.Error, EOFError) as exc:
-        raise ValueError(f"could not decode embedded WAV (only PCM WAV is supported): {exc}") from exc
-
-    frame_bytes = channels * sampwidth
-    if len(raw) != frames * frame_bytes:
-        raise ValueError("embedded WAV data is truncated")
-
-    # Do nothing to already compatible assets so repeated conversion is stable.
-    target_rate = min(rate, 22050)
-    if channels == 1 and sampwidth == 2 and rate <= 22050:
-        return blob
-
-    mono = array("h")
-    offset = 0
-    for _ in range(frames):
-        total = 0
-        for _ch in range(channels):
-            chunk = raw[offset:offset + sampwidth]
-            offset += sampwidth
-            if sampwidth == 1:        # WAV 8-bit PCM is unsigned.
-                sample = (chunk[0] - 128) << 8
-            elif sampwidth == 2:
-                sample = int.from_bytes(chunk, "little", signed=True)
-            elif sampwidth == 3:
-                value = int.from_bytes(chunk, "little", signed=False)
-                if value & 0x800000:
-                    value -= 1 << 24
-                sample = value >> 8
-            else:
-                sample = int.from_bytes(chunk, "little", signed=True) >> 16
-            total += sample
-        mono.append(max(-32768, min(32767, int(total / channels))))
-
-    if rate > target_rate and mono:
-        # Box-filter resampling: average the source samples that overlap each
-        # output interval. This low-pass approximation avoids harsh 2:1 skipping.
-        output_frames = (len(mono) * target_rate + rate // 2) // rate
-        reduced = array("h")
-        step = float(rate) / float(target_rate)
-        for out_index in range(output_frames):
-            begin = out_index * step
-            end = min(len(mono), (out_index + 1) * step)
-            pos = begin
-            weighted = 0.0
-            while pos < end:
-                source_index = int(pos)
-                boundary = min(end, source_index + 1.0)
-                weighted += mono[source_index] * (boundary - pos)
-                pos = boundary
-            reduced.append(max(-32768, min(32767, int(round(weighted / max(end - begin, 1e-9))))))
-        mono = reduced
-
-    if sys.byteorder != "little":
-        mono.byteswap()
-    output = io.BytesIO()
-    with wave.open(output, "wb") as dst:
-        dst.setnchannels(1)
-        dst.setsampwidth(2)
-        dst.setframerate(target_rate)
-        dst.writeframes(mono.tobytes())
-    return output.getvalue()
-
-
-def convert_sfx_bank(path: Path) -> tuple[int, int, int, int]:
-    """Convert every embedded WAV in the game's count + (buffers,size,data) bank."""
-    raw = path.read_bytes()
-    if len(raw) < 4:
-        raise ValueError("SFX bank is shorter than its sound count")
-    count = I32.unpack_from(raw)[0]
-    if count < 0 or count > 10000:
-        raise ValueError(f"invalid SFX count {count}")
-    pos = 4
-    out = bytearray(I32.pack(count))
-    before = len(raw)
-    converted = 0
-    for index in range(count):
-        if pos + 8 > len(raw):
-            raise ValueError(f"sound {index}: truncated SFX entry header")
-        buffer_count, size = struct.unpack_from("<ii", raw, pos)
-        pos += 8
-        if size <= 0 or pos + size > len(raw):
-            raise ValueError(f"sound {index}: invalid embedded WAV size {size}")
-        original = raw[pos:pos + size]
-        pos += size
-        replacement = convert_wav_to_psp_pcm(original)
-        if replacement != original:
-            converted += 1
-        out.extend(struct.pack("<ii", buffer_count, len(replacement)))
-        out.extend(replacement)
-    if pos != len(raw):
-        raise ValueError(f"unexpected trailing bytes after {count} sounds: {len(raw)-pos}")
-    path.write_bytes(out)
-    return count, converted, before, len(out)
-
 def convert_folder(data_dir: Path, log=print):
     data_dir = data_dir.resolve()
     if not data_dir.is_dir():
@@ -320,33 +203,25 @@ def convert_folder(data_dir: Path, log=print):
     if output.exists():
         shutil.rmtree(output)
     shutil.copytree(data_dir, output)
-    gfx_files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
-    sfx_files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".sfx")
-    if not gfx_files and not sfx_files:
-        raise ValueError(f"No .gfx or .sfx banks found in {data_dir}")
+    files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
+    if not files:
+        raise ValueError(f"No .gfx files found in {data_dir}")
     total_saved = 0; total_images = 0
-    for index, path in enumerate(gfx_files, 1):
+    for index, path in enumerate(files, 1):
         count, old_size, new_size = convert_gfx(path)
         total_images += count
         total_saved += old_size - new_size
-        log(f"[GFX {index}/{len(gfx_files)}] {path.relative_to(output)}: {count} images, {old_size:,} -> {new_size:,} bytes")
-    total_sounds = 0; audio_saved = 0
-    for index, path in enumerate(sfx_files, 1):
-        count, converted_count, old_size, new_size = convert_sfx_bank(path)
-        total_sounds += count
-        audio_saved += old_size - new_size
-        log(f"[SFX {index}/{len(sfx_files)}] {path.relative_to(output)}: {count} sounds ({converted_count} converted), {old_size:,} -> {new_size:,} bytes")
-    log(f"Finished: {len(gfx_files)} graphics banks / {total_images} images; {len(sfx_files)} sound banks / {total_sounds} sounds.")
-    log(f"File-size change: graphics {total_saved:+,} bytes; SFX {audio_saved:+,} bytes.")
+        log(f"[{index}/{len(files)}] {path.relative_to(output)}: {count} images, {old_size:,} -> {new_size:,} bytes")
+    log(f"Finished: {len(files)} banks, {total_images} images. File-size change: {-total_saved:+,} bytes.")
     log(f"Output: {output}")
-    log("Graphics dimensions/hotspots are unchanged (colors quantized). Audio effects are mono 16-bit PCM, at no more than 22050 Hz; music files are unchanged and remain streamed.")
+    log("Image dimensions and hotspots are unchanged. Pixel colors are quantized to <=256 colors per image.")
     return output
 
 
 class ConverterApp:
     def __init__(self, root):
         self.root = root
-        root.title("Blip & Blop — PSP graphics/audio converter")
+        root.title("Blip & Blop — PSP data converter")
         root.geometry("700x470")
         root.minsize(580, 380)
         self.path = tk.StringVar()
@@ -364,7 +239,7 @@ class ConverterApp:
             self.entry.dnd_bind("<<Drop>>", self.drop)
         except Exception:
             self.drop_label.configure(text="Drag-and-drop needs tkinterdnd2; Browse works without it.\nInstall: py -m pip install tkinterdnd2")
-        ttk.Label(root, text="Creates a sibling data_psp folder with indexed graphics and smaller SFX WAVs. Originals are untouched.").pack(anchor="w", padx=12)
+        ttk.Label(root, text="Creates a sibling data_psp folder. Original files are not modified.").pack(anchor="w", padx=12)
         buttons = ttk.Frame(root); buttons.pack(fill="x", padx=12, pady=8)
         self.run_button = ttk.Button(buttons, text="Convert to data_psp", command=self.start); self.run_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=root.destroy).pack(side="right")

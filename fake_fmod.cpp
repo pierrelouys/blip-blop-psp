@@ -6,15 +6,8 @@
 #include <cstdarg>
 #include <cstring>
 #include <new>
-#include <cstddef>
 
 namespace {
-// Track the resident PCM buffers owned by SDL_mixer chunks. Compressed source
-// size is not a useful estimate of their in-memory cost.
-unsigned long long g_sfx_decoded_bytes = 0;
-unsigned long long g_sfx_peak_decoded_bytes = 0;
-unsigned long g_sfx_live_chunks = 0;
-
 // Focused diagnostics for the PSP/PPSSPP audio-thread crash. Keep these logs
 // on the calling thread, not inside SDL_mixer's real-time audio callback.
 void AudioDiag(const char* format, ...) {
@@ -204,7 +197,6 @@ struct FSOUND_STREAM {
 struct FSOUND_SAMPLE {
     Mix_Chunk* chunk;
     int loops;
-    Uint32 decoded_bytes;
 };
 
 FSOUND_SAMPLE* FSOUND_Sample_Load(int, const char* source,
@@ -229,15 +221,6 @@ FSOUND_SAMPLE* FSOUND_Sample_Load(int, const char* source,
         delete sample;
         return nullptr;
     }
-    sample->decoded_bytes = sample->chunk->alen;
-    g_sfx_decoded_bytes += sample->decoded_bytes;
-    if (g_sfx_decoded_bytes > g_sfx_peak_decoded_bytes) {
-        g_sfx_peak_decoded_bytes = g_sfx_decoded_bytes;
-    }
-    ++g_sfx_live_chunks;
-    AudioDiag("sample.load: source_bytes=%d decoded_pcm_bytes=%u live_decoded_pcm=%llu peak_decoded_pcm=%llu live_chunks=%lu\n",
-              memlength, static_cast<unsigned int>(sample->decoded_bytes),
-              g_sfx_decoded_bytes, g_sfx_peak_decoded_bytes, g_sfx_live_chunks);
     return sample;
 }
 
@@ -258,18 +241,7 @@ signed char FSOUND_StopSound(int channel) {
 
 void FSOUND_Sample_Free(FSOUND_SAMPLE* sample) {
     if (!sample) return;
-    if (sample->chunk) {
-        Mix_FreeChunk(sample->chunk);
-        if (g_sfx_decoded_bytes >= sample->decoded_bytes) {
-            g_sfx_decoded_bytes -= sample->decoded_bytes;
-        } else {
-            g_sfx_decoded_bytes = 0;
-        }
-        if (g_sfx_live_chunks > 0) --g_sfx_live_chunks;
-        AudioDiag("sample.free: released_pcm_bytes=%u live_decoded_pcm=%llu peak_decoded_pcm=%llu live_chunks=%lu\n",
-                  static_cast<unsigned int>(sample->decoded_bytes),
-                  g_sfx_decoded_bytes, g_sfx_peak_decoded_bytes, g_sfx_live_chunks);
-    }
+    if (sample->chunk) Mix_FreeChunk(sample->chunk);
     delete sample;
 }
 
@@ -333,15 +305,8 @@ signed char FSOUND_Stream_Close(FSOUND_STREAM* stream) {
 }
 
 signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
-    int effective_mixrate = mixrate;
-#if defined(__PSP__)
-    // Mix_Chunk effects are stored as decoded mixer-format PCM. A 22.05 kHz
-    // output rate halves resident chunk bytes versus 44.1 kHz, while preserving
-    // stereo and keeping effects predecoded (no I/O/decompression on playback).
-    effective_mixrate = 22050;
-#endif
-    AudioDiag("audio.init: begin requested_rate=%d effective_rate=%d channels=%d\n",
-              mixrate, effective_mixrate, maxsoftwarechannels);
+    AudioDiag("audio.init: begin rate=%d channels=%d", mixrate,
+              maxsoftwarechannels);
     // SDL_mixer may not have every optional codec enabled in a given PSPSDK
     // build; WAV sound effects should still work when optional music codecs do
     // not. Mix_OpenAudio is the authoritative test for audio availability.
@@ -349,9 +314,9 @@ signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
     const int codec_result = Mix_Init(optional_codecs);
     AudioDiag("audio.init: Mix_Init requested=0x%x returned=0x%x error='%s'",
               optional_codecs, codec_result, Mix_GetError());
-    AudioDiag("audio.init: Mix_OpenAudio begin rate=%d format=0x%x channels=2 buffer=1024\n",
-              effective_mixrate, MIX_DEFAULT_FORMAT);
-    if (Mix_OpenAudio(effective_mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
+    AudioDiag("audio.init: Mix_OpenAudio begin rate=%d format=0x%x channels=2 buffer=1024",
+              mixrate, MIX_DEFAULT_FORMAT);
+    if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
         AudioDiag("audio.init: Mix_OpenAudio failed error='%s'", Mix_GetError());
         Mix_Quit();
         return 0;
