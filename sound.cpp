@@ -35,7 +35,7 @@
 //		Constructeur
 //-----------------------------------------------------------------------------
 
-Sound::Sound() : sample(NULL), channel(-1)
+Sound::Sound() : sample(NULL), channel(-1), cpt_loop(0)
 {
 }
 
@@ -62,6 +62,8 @@ bool Sound::load(const char * fic)
 	if (sample == NULL)
 		return false;
 
+	channel = -1;
+	cpt_loop = 0;
 	return true;
 }
 
@@ -143,7 +145,11 @@ void Sound::stop()
 
 void Sound::close()
 {
-	FSOUND_Sample_Free(sample);
+	stop();
+	if (sample != NULL) {
+		FSOUND_Sample_Free(sample);
+		sample = NULL;
+	}
 }
 
 

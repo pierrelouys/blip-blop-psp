@@ -14,6 +14,17 @@
 #define TYPE_MOD 0
 #define TYPE_MP3 1
 
+void MusicBank::clear() {
+    // Stop tracks directly: stop() intentionally honors the user-facing
+    // music_on toggle, but teardown must stop handles even after it is off.
+    for (std::size_t i = 0; i < musics_.size(); ++i) {
+        if (musics_[i]) musics_[i]->Stop();
+    }
+    musics_.clear();
+    std::vector<std::unique_ptr<Music> > empty;
+    musics_.swap(empty);
+}
+
 bool MusicBank::open(const char* file, bool loop) {
     BB_DiagPrintf( "[BB-DIAG] musicbank.open: begin file='%s' loop=%d music_on=%d\n",
                  file ? file : "(null)", loop ? 1 : 0, music_on ? 1 : 0);
@@ -45,6 +56,8 @@ bool MusicBank::open(const char* file, bool loop) {
         return false;
     }
 
+    // Release the old decoded tracks before constructing their replacements.
+    clear();
     musics_.resize(nb_musics);
 
     for (int i = 0; i < nb_musics; i++) {

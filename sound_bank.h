@@ -41,4 +41,5 @@ class SoundBank {
 
     void reload();
     void reinit();
+    void clear();  // Releases loaded samples and the retained filename.
 };

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "graphics.h"
+#include "bb_diag.h"
+#include <cstddef>
 #include <SDL2/SDL.h>
 
 #include "sdl_pixelformat.h"
@@ -20,20 +22,35 @@ namespace SDL
 		private:
 		SDL_Surface *surface;
 		Surface *backBuffer;
+		std::size_t trackedPixelBytes;
 
 		public:
 		//Surface();
 
-		Surface(SDL_Surface* surf) {
-			surface = surf;
-			backBuffer = 0;
-			if (surface) SDL_SetSurfaceAlphaMod(surface, 0xff);
+		Surface(SDL_Surface* surf) : surface(surf), backBuffer(0),
+		    trackedPixelBytes(surf && surf->pitch > 0 && surf->h > 0
+		        ? static_cast<std::size_t>(surf->pitch) * static_cast<std::size_t>(surf->h) : 0) {
+			if (surface) {
+				SDL_SetSurfaceAlphaMod(surface, 0xff);
+				BB_DiagTrackSurfaceAllocated(trackedPixelBytes);
+			}
 		}
 
-		Surface(SDL_Surface* surf, Surface* bb) {
-			surface = surf;
-			backBuffer = bb;
-			if (surface) SDL_SetSurfaceAlphaMod(surface, 0xff);
+		Surface(SDL_Surface* surf, Surface* bb) : surface(surf), backBuffer(bb),
+		    trackedPixelBytes(surf && surf->pitch > 0 && surf->h > 0
+		        ? static_cast<std::size_t>(surf->pitch) * static_cast<std::size_t>(surf->h) : 0) {
+			if (surface) {
+				SDL_SetSurfaceAlphaMod(surface, 0xff);
+				BB_DiagTrackSurfaceAllocated(trackedPixelBytes);
+			}
+		}
+
+		~Surface() {
+			if (surface) {
+				BB_DiagTrackSurfaceReleased(trackedPixelBytes);
+				SDL_FreeSurface(surface);
+				surface = 0;
+			}
 		}
 
 		inline void SetBackBuffer(Surface* b)
@@ -173,8 +190,6 @@ namespace SDL
 
 		inline void Release()
 		{
-			if (surface) SDL_FreeSurface(surface);
-			surface = 0;
 			delete this;
 		}
 		inline bool Restore()

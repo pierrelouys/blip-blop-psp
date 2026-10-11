@@ -22,6 +22,7 @@
 #include <fstream>
 
 #include <stdio.h>
+#include <cstdio>
 #include <string.h>
 #include <stdint.h>
 #include <limits>
@@ -55,6 +56,7 @@ std::size_t PictureBank::clear() {
     if (oldCount != 0) {
         GfxDiag("bank clear released images=%lu\n",
                 static_cast<unsigned long>(oldCount));
+        BB_DiagMemorySnapshot("picture bank cleared");
     }
     return oldCount;
 }
@@ -232,6 +234,13 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
                 i, imageDecodedBytes, decodedBytesTotal);
         surf = LGXpaker.loadLGX(ptr, flag, &version);
         free(ptr);
+        // Record the actual SDL pixel payload (pitch includes row padding),
+        // rather than relying on a 16/32-bpp assumption in the file preflight.
+        if (surf != NULL && surf->Get() != NULL &&
+            surf->Get()->pitch > 0 && surf->Get()->h > 0) {
+            imageDecodedBytes = (unsigned long long)surf->Get()->pitch *
+                                (unsigned long long)surf->Get()->h;
+        }
 
         GfxDiag("image[%d] decode end surface=%p version=%d", i,
                 (void*)surf, surf ? version : -1);
@@ -258,6 +267,10 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         decodedBytesTotal += imageDecodedBytes;
         GfxDiag("image[%d] complete totalDecodedSurfaceBytes=%llu", i,
                 decodedBytesTotal);
+        char memoryContext[160];
+        snprintf(memoryContext, sizeof(memoryContext), "image %d loaded from %.80s", i,
+                      file ? file : "(null)");
+        BB_DiagMemorySnapshot(memoryContext);
     }
 
     filename_ = file;
@@ -265,6 +278,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     trans_fic = trans;
     GfxDiag("load complete path='%s' images=%d estimatedDecodedBytes=%llu",
             file, nb_pic, decodedBytesTotal);
+    BB_DiagMemorySnapshot("picture bank loaded");
     return true;
 }
 

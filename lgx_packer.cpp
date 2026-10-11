@@ -52,7 +52,7 @@ LGXpacker	LGXpaker;
 //		LGXpacker::LGXpacker() - met les pointeurs à NULL
 //-----------------------------------------------------------------------------
 
-LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), half_tone(NULL), tableFormat(NULL)
+LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), tableFormat(NULL)
 {
 }
 
@@ -62,7 +62,7 @@ LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), half_tone(NULL), tableFormat(
 
 LGXpacker::~LGXpacker()
 {
-	if (tab_0 != NULL || tab_1 != NULL || half_tone != NULL) {
+	if (tab_0 != NULL || tab_1 != NULL) {
 		debug << "LGXpacker non désaloué\n";
 		closePaker();
 	}
@@ -145,12 +145,10 @@ bool LGXpacker::init(SDL::Surface * surf)
 	bMax = mask;
 
 
-	// On précalcule les conversions des 65536 valeurs possibles
-	// pour accélerer la décompression (putain ça c'est de l'optimisation! :)
-
-	//
-	// ************************ VERSION 0 ****************************
-	//
+#if !defined(__PSP__)
+	// Desktop builds retain the legacy lookup tables. PSP decoded pictures
+	// are RGB565, so their LGX 16-bit source pixels can be converted directly
+	// without these 384 KiB of 32-bit tables.
 
 	tab_0 = new unsigned int[0x10000];
 	if (tab_0 == NULL) {
@@ -158,23 +156,15 @@ bool LGXpacker::init(SDL::Surface * surf)
 		return false;
 	}
 
-
-
 	for (int r = 0; r <= LGX_RMAX_0; r++)
 		for (int g = 0; g <= LGX_GMAX_0; g++)
 			for (int b = 0; b <= LGX_BMAX_0; b++) {
 				cpt = (r << LGX_RDECAL_0) | (g << LGX_GDECAL_0) | (b << LGX_BDECAL_0);
-
 				tab_0[cpt] = (((r * rMax) / LGX_RMAX_0) << rDecal) |
 				             (((g * gMax) / LGX_GMAX_0) << gDecal) |
 				             (((b * bMax) / LGX_BMAX_0) << bDecal) |
-							 pf.dwABitMask;	//Alpha fix
+				             pf.dwABitMask;
 			}
-
-
-	//
-	// ************************ VERSION 1 ****************************
-	//
 
 	tab_1 = new unsigned int[0x8000];
 	if (tab_1 == NULL) {
@@ -184,48 +174,20 @@ bool LGXpacker::init(SDL::Surface * surf)
 		return false;
 	}
 
-
-
 	for (int r = 0; r <= LGX_RMAX_1; r++)
 		for (int g = 0; g <= LGX_GMAX_1; g++)
 			for (int b = 0; b <= LGX_BMAX_1; b++) {
 				cpt = (r << LGX_RDECAL_1) | (g << LGX_GDECAL_1) | (b << LGX_BDECAL_1);
-
 				tab_1[cpt] = (((r * rMax) / LGX_RMAX_1) << rDecal) |
 				             (((g * gMax) / LGX_GMAX_1) << gDecal) |
-							 (((b * bMax) / LGX_BMAX_1) << bDecal) |
-							 pf.dwABitMask;	//Alpha fix;
+				             (((b * bMax) / LGX_BMAX_1) << bDecal) |
+				             pf.dwABitMask;
 			}
+#endif
 
-	//
-	// ************************ HALF TONE ****************************
-	//
-	half_tone = new unsigned short[0x10000];
-	if (half_tone == NULL) {
-		debug << "Impossible d'allouer la mémoire HALF TONE\n";
-		delete [] tab_0;
-		tab_0 = NULL;
-		delete [] tab_1;
-		tab_1 = NULL;
-		return false;
-	}
-
-	int		r;
-	int		g;
-	int		b;
-
-	for (int i = 0; i <= 0xFFFF; i++) {
-		r = i & rMask;
-		g = i & gMask;
-		b = i & bMask;
-
-		r = (r >> 1) & rMask;
-		g = (g >> 1) & gMask;
-		b = (b >> 1) & bMask;
-
-		half_tone[i] = r | g | b;
-	}
-
+	// half_tone used to be a 128 KiB lookup table. halfTone() now computes
+	// values from the actual SDL pixel format and never reads that table, so
+	// do not allocate it (especially on the 32 MiB PSP-1000).
 	return true;
 }
 
@@ -244,11 +206,8 @@ void LGXpacker::closePaker()
 		delete [] tab_1;
 		tab_1 = NULL;
 	}
+	tableFormat = NULL;
 
-	if (half_tone != NULL) {
-		delete [] half_tone;
-		half_tone = NULL;
-	}
 }
 
 //-----------------------------------------------------------------------------
@@ -483,13 +442,21 @@ int LGXpacker::createLGX_1(HDC hdc, int xs, int ys, void * & ptr)
 
 SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 {
-    BB_DiagPrintf( "[BB-DIAG] lgx: decoder entry ptr=%p flags=%d tables=%p/%p\n", ptr, flags, (void*)tab_0, (void*)tab_1);
+#if defined(__PSP__)
+    BB_DiagPrintf("[BB-DIAG] lgx: decoder entry ptr=%p flags=%d mode=direct-pixel\n", ptr, flags);
+#else
+    BB_DiagPrintf("[BB-DIAG] lgx: decoder entry ptr=%p flags=%d tables=%p/%p\n", ptr, flags, (void*)tab_0, (void*)tab_1);
+#endif
     fflush(stderr);
 	if (ptr == NULL) {
         BB_DiagPrintf( "[BB-DIAG] lgx: null image pointer\n"); fflush(stderr);
         return NULL;
     }
+#if defined(__PSP__)
+	if (tableFormat == NULL) {
+#else
 	if (tab_0 == NULL || tab_1 == NULL) {
+#endif
 		debug << "LGXpaker::loadLGX() - LGXpaker non initialisé!\n";
 		return NULL;
 	}
@@ -559,19 +526,51 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 	size_t produced = 0;
 	bool decodeOk = true;
 
-	auto storePixel = [&](size_t index, unsigned int colour) {
+	auto storePixel = [&](size_t index, unsigned int sourcePixel) {
 		unsigned char *dst = dstPixels + (index / (size_t)xs) * dstPitch +
 		                     (index % (size_t)xs) * (size_t)bytesPerPixel;
+#if defined(__PSP__)
+		// LGX v0 stores RGB565 directly. LGX v1 stores RGB555; expand its
+		// 5-bit green channel to 6 bits. All PSP asset surfaces are requested
+		// with non-zero DirectDraw flags and therefore use RGB565 (16 bpp).
 		if (bytesPerPixel == 2) {
-			// Lookup tables use the primary surface pixel format. PSP primary
-			// buffers remain 32-bit, while compressed LGX assets can be RGB565.
+			Uint16 pixel;
+			if (lh->version == 0) {
+				pixel = (Uint16)sourcePixel;
+			} else {
+				const Uint16 r = (Uint16)((sourcePixel >> 10) & 0x1f);
+				const Uint16 g5 = (Uint16)((sourcePixel >> 5) & 0x1f);
+				const Uint16 b = (Uint16)(sourcePixel & 0x1f);
+				// Preserve the legacy lookup path's 5-bit -> 8-bit -> 6-bit
+				// quantization exactly (important for existing sprite colours).
+				const Uint16 g6 = (Uint16)((((Uint32)g5 * 255U) / 31U) >> 2);
+				pixel = (Uint16)((r << 11) | (g6 << 5) | b);
+			}
+			memcpy(dst, &pixel, sizeof(pixel));
+		} else {
+			Uint8 r, g, b;
+			if (lh->version == 0) {
+				r = (Uint8)((((sourcePixel >> 11) & 0x1f) * 255U) / 31U);
+				g = (Uint8)((((sourcePixel >> 5) & 0x3f) * 255U) / 63U);
+				b = (Uint8)(((sourcePixel & 0x1f) * 255U) / 31U);
+			} else {
+				r = (Uint8)((((sourcePixel >> 10) & 0x1f) * 255U) / 31U);
+				g = (Uint8)((((sourcePixel >> 5) & 0x1f) * 255U) / 31U);
+				b = (Uint8)(((sourcePixel & 0x1f) * 255U) / 31U);
+			}
+			const Uint32 pixel = SDL_MapRGB(surf->Get()->format, r, g, b);
+			memcpy(dst, &pixel, sizeof(pixel));
+		}
+#else
+		if (bytesPerPixel == 2) {
 			Uint8 r = 0, g = 0, b = 0;
-			SDL_GetRGB((Uint32)colour, tableFormat, &r, &g, &b);
+			SDL_GetRGB((Uint32)sourcePixel, tableFormat, &r, &g, &b);
 			const Uint16 pixel = (Uint16)SDL_MapRGB(surf->Get()->format, r, g, b);
 			memcpy(dst, &pixel, sizeof(pixel));
 		} else {
-			memcpy(dst, &colour, sizeof(colour));
+			memcpy(dst, &sourcePixel, sizeof(sourcePixel));
 		}
+#endif
 	};
 
 	if (version != NULL)
@@ -580,7 +579,11 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 	if (lh->version == 0) {
 		while (produced < totalPixels) {
 			d = *(data++);
+#if defined(__PSP__)
+			storePixel(produced++, d);
+#else
 			storePixel(produced++, tab_0[d]);
+#endif
 		}
 	} else if (lh->version == 1) {
 		while (produced < totalPixels) {
@@ -592,11 +595,19 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 					decodeOk = false;
 					break;
 				}
+#if defined(__PSP__)
+				const unsigned int colour = colourIndex;
+#else
 				const unsigned int colour = tab_1[colourIndex];
+#endif
 				for (size_t i = 0; i < run; ++i)
 					storePixel(produced++, colour);
 			} else {
+#if defined(__PSP__)
+				storePixel(produced++, d);
+#else
 				storePixel(produced++, tab_1[d]);
+#endif
 			}
 		}
 	} else {
@@ -634,7 +645,11 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 
 SDL::Surface * LGXpacker::loadLGX(const char * fic, int flags)
 {
+#if defined(__PSP__)
+	if (tableFormat == NULL) {
+#else
 	if (tab_0 == NULL || tab_1 == NULL) {
+#endif
 		debug << "LGXpaker::loadLGX() - LGXpaker non initialisé!\n";
 		return NULL;
 	}
