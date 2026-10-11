@@ -263,7 +263,11 @@ void Game::jouePartie(int nbj, int idj) {
     //
     releasePartie();
 
-    pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST);
+    // pbk_inter was loaded by InitApp and remains the live menu/interface bank.
+    // Reloading it here needlessly reallocates ~megabytes of surfaces while the
+    // gameplay asset banks are still resident; this was failing on PSP-1000.
+    BB_DiagPrintf("[BB-DIAG] gameplay: reusing startup inter.gfx bank; redundant reload skipped\n");
+    BB_DiagMemorySnapshot("gameplay complete before results screens");
 
     if (!skipped && !app_killed) {
         if (!letsgo) {
@@ -283,6 +287,22 @@ void Game::jouePartie(int nbj, int idj) {
         delete player2;
         player2 = NULL;
     }
+
+    // These banks/fonts are loaded solely for gameplay. The menus use their own
+    // persistent resources, so release these decoded assets before returning to
+    // the title screen instead of retaining them until the next game starts.
+    BB_DiagMemorySnapshot("before gameplay-only asset release");
+    pbk_blip.clear();
+    pbk_blop.clear();
+    pbk_bb.clear();
+    pbk_misc.clear();
+    pbk_rpg_bb.clear();
+    fnt_score_blip.clear();
+    fnt_score_blop.clear();
+    fnt_ammo.clear();
+    fnt_ammo_used.clear();
+    sbk_misc.clear();
+    BB_DiagMemorySnapshot("after gameplay-only asset release");
     BB_DiagPrintf("[BB-DIAG] gameplay: jouePartie EXIT letsgo=%d app_killed=%d\n", letsgo ? 1 : 0, app_killed ? 1 : 0);
 }
 
@@ -630,7 +650,7 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     strcat(buffer2, buffer);
 
     BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background load begin file='%s'\n", buffer2);
-    if (!pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM)) {
+    if (!pbk_decor.loadGFXStreaming(buffer2, DDSURF_SYSTEM)) {
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading background file='%s'\n", buffer2);
         debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as background\n";
         BB_DiagPauseForInput("level background failed to load; see bb-diagnostics.log");
@@ -1091,6 +1111,18 @@ void Game::releaseNiveau() {
 
     list_meteo.clear();
     list_bulles.clear();
+
+    // All end-of-level drawing is complete and the level-owned object lists
+    // have been destroyed. These banks are level-specific; do not retain their
+    // decoded surfaces while entering the next level or result screens.
+    BB_DiagMemorySnapshot("before level resource release");
+    pbk_decor.clear();
+    pbk_niveau.clear();
+    pbk_ennemis.clear();
+    pbk_rpg.clear();
+    sbk_niveau.clear();
+    mbk_niveau.clear();
+    BB_DiagMemorySnapshot("after level resource release");
 }
 
 //-----------------------------------------------------------------------------

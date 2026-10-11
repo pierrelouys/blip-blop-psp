@@ -37,7 +37,7 @@
 
 bool Fonte::load(const char * fic, int flags)
 {
-        pictab_.clear();
+        clear();
         std::ifstream fh(fic, std::ios::binary);
 
 	if (!fh.good()) {
@@ -304,4 +304,16 @@ bool Fonte::restoreAll()
 	}
 
 	return true;
+}
+
+
+void Fonte::clear()
+{
+    pictab_.clear();
+    std::vector<std::unique_ptr<Picture> > empty;
+    pictab_.swap(empty);
+    filename_.clear();
+    flag_fic = 0;
+    h = 0;
+    spc = 0;
 }

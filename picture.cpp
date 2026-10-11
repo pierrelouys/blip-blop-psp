@@ -98,8 +98,13 @@ void Picture::SetSpot(int x, int y)
 
 void Picture::SetSurface(SDL::Surface * s)
 {
-	surf = s;
-	FindSize();
+    surf = s;
+    if (surf != NULL && surf->Get() != NULL) {
+        FindSize();
+    } else {
+        xsize = 0;
+        ysize = 0;
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -247,9 +252,18 @@ void Picture::PasteTo(SDL::Surface * s, int x, int y) const
 
 void Picture::Close()
 {
-	if (surf != NULL)
-		surf->Release();
-	surf = NULL;
+    if (surf != NULL)
+        surf->Release();
+    surf = NULL;
+}
+
+// Release decoded pixels while keeping the Picture object and hot spot alive.
+// This is used by PictureBank's streamed background cache.
+void Picture::ClearSurface()
+{
+    Close();
+    xsize = 0;
+    ysize = 0;
 }
 
 //-----------------------------------------------------------------------------
