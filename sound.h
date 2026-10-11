@@ -24,6 +24,7 @@
 //-----------------------------------------------------------------------------
 
 #include "fmod.h"
+#include <string>
 
 
 #define SOUND_LOOP		1
@@ -41,6 +42,10 @@ protected:
 
 	int		channel;
 	int		cpt_loop;
+	std::string bank_filename_;
+	long bank_offset_;
+	int bank_size_;
+	bool ensureLoaded();
 
 public:
 	Sound();
@@ -48,6 +53,10 @@ public:
 
 	bool load(const char * fic);
 	bool loadFromMem(void * ptr, int taille);
+	// Register an embedded WAV in an SFX bank without decoding it yet.
+	bool loadFromFileRange(const char * filename, long offset, int taille);
+	// Release decoded PCM when this sound is no longer playing.
+	void unloadIfFinished();
 	void play(int flags = 0);
 	void setVolume(int v);
 	void stop();

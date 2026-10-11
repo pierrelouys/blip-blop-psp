@@ -45,6 +45,7 @@ bool MusicBank::open(const char* file, bool loop) {
         return false;
     }
 
+    musics_.clear();
     musics_.resize(nb_musics);
 
     for (int i = 0; i < nb_musics; i++) {
@@ -62,7 +63,7 @@ bool MusicBank::open(const char* file, bool loop) {
         } else {  // TYPE_MP3
             musics_[i].reset(new Mp3Music(fname, loop));
         }
-        BB_DiagPrintf( "[BB-DIAG] musicbank.open: entry loaded index=%d object=%p\n",
+        BB_DiagPrintf( "[BB-DIAG] musicbank.open: entry registered index=%d object=%p (decoder deferred until play)\n",
                      i, static_cast<void*>(musics_[i].get()));
         fflush(stderr);
     }
@@ -91,6 +92,12 @@ void MusicBank::play(int n) {
         return;
     }
 
+    // SDL_mixer has one global music stream. Close any previous bank track
+    // before opening the selected one, so banks do not retain decoder state or
+    // file handles for tracks that are not currently audible.
+    for (size_t i = 0; i < musics_.size(); ++i) {
+        if ((int)i != n && musics_[i]) musics_[i]->Stop();
+    }
     Music* selected = musics_[n].get();
     BB_DiagPrintf( "[BB-DIAG] musicbank.play: dispatch index=%d object=%p\n",
                  n, static_cast<void*>(selected));
