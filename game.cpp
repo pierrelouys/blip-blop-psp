@@ -476,10 +476,23 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
     SDL_Delay(2000);
 
     if (briefing) {
-        // showBriefing() already copied the briefing pixels to backSurface.
-        // Its decoded PictureBank is released immediately after that copy so
-        // the full-screen level background can be allocated. Do not clear or
-        // paste from pbk_briefing here: it is intentionally empty by now.
+        DDBLTFX ddfx;
+        Rect r;
+
+        memset(&ddfx, 0, sizeof(ddfx));
+        ddfx.dwSize = sizeof(ddfx);
+        ddfx.dwFillColor = 0;  // Noir
+
+        r.left = 0;
+        r.right = 640;
+        r.top = 0;
+        r.bottom = 480;
+
+        // backSurface->Blt(&r, NULL, NULL, DDBLT_WAIT | DDBLT_COLORFILL,
+        // &ddfx);
+        backSurface->FillRect(&r, 0);
+
+        pbk_briefing[0]->PasteTo(backSurface, 0, 0);
         fnt_rpg.printC(backSurface, 320, 460, "Press a key to start.");
         DDFlip();
 
@@ -2914,16 +2927,7 @@ void Game::go() {
 //-----------------------------------------------------------------------------
 
 void Game::showBriefing(char* fn) {
-    BB_DiagPrintf("[BB-DIAG] briefing: load begin file='%s'\n", fn ? fn : "(null)");
-    if (!pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false) ||
-        pbk_briefing.getSize() == 0 || pbk_briefing[0] == NULL) {
-        BB_DiagPrintf("[BB-DIAG] briefing: load failed file='%s'; skipping briefing image\n",
-                      fn ? fn : "(null)");
-        BB_DiagMemoryProbeSnapshot("briefing image load failed");
-        pbk_briefing.clear();
-        briefing = false;
-        return;
-    }
+    pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false);
 
     briefing = true;
 
@@ -2942,19 +2946,8 @@ void Game::showBriefing(char* fn) {
     backSurface->Blt(&r, NULL, NULL, DDBLT_WAIT | DDBLT_COLORFILL, &ddfx);
 
     pbk_briefing[0]->PasteTo(backSurface, 0, 0);
-    // Keep this rendered frame on screen while the level assets load. The
-    // decoded source image is released below, but backSurface owns its pixels.
+    fnt_rpg.printC(backSurface, 320, 460, "Loading...");
     DDFlip();
-
-    // PasteTo has copied the image into the persistent back buffer. The
-    // decoded source image is no longer needed while the next level's large
-    // background/graphics banks are allocated. Keeping it here consumed a
-    // full screen surface and caused the mission-one background allocation to
-    // fail before the player ever saw the start prompt.
-    const size_t releasedImages = pbk_briefing.clear();
-    BB_DiagPrintf("[BB-DIAG] briefing: rendered to back buffer; released decoded images=%lu before level load\n",
-                  static_cast<unsigned long>(releasedImages));
-    BB_DiagMemoryProbeSnapshot("after briefing image released, before level load");
 }
 
 //-----------------------------------------------------------------------------
