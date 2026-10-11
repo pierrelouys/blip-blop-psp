@@ -32,6 +32,16 @@
 //		Méthodes
 //-----------------------------------------------------------------------------
 
+void SoundBank::clear() {
+    for (std::size_t i = 0; i < tab_.size(); ++i) {
+        if (tab_[i]) tab_[i]->stop();
+    }
+    tab_.clear();
+    std::vector<std::unique_ptr<Sound> > empty;
+    tab_.swap(empty);
+    filename_.clear();
+}
+
 void SoundBank::reload() {
     if (!filename_.empty()) {
         loadSFX(filename_.c_str());
@@ -58,6 +68,8 @@ bool SoundBank::loadSFX(const char* nom_fic) {
         debug << "SoundBank::loadSFX() -> Fichier " << nom_fic << " corrompu\n";
         return false;
     }
+    // Free the previous samples before replacing a bank.
+    clear();
     tab_.resize(nb_snd);
 
     for (int i = 0; i < nb_snd; i++) {

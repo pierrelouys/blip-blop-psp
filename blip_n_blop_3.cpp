@@ -395,16 +395,6 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement des fontes
     //------------------------------------------------------------------
 
-    if (!fnt_menu.load("data/menu.lft", mem_flag)) {
-        Bug("Cannot open the file data/menu.lft");
-        return false;
-    }
-
-    if (!fnt_menus.load("data/menus.lft", mem_flag)) {
-        Bug("Cannot open the file data/menus.lft");
-        return false;
-    }
-
     if (!fnt_cool.load("data/cool.lft", mem_flag)) {
         Bug("Cannot open the file data/cool.lft");
         return false;
@@ -436,11 +426,6 @@ static bool InitApp(int nCmdShow) {
         return false;
     } else {
         debug << "Successfully loaded interface.\n";
-    }
-
-    if (!mbk_inter.open("data/inter.mbk", false)) {
-        debug << "Cannot load interface musics.\n";
-        return false;
     }
 
     if (!mbk_interl.open("data/interl.mbk", true)) {

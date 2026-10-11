@@ -58,6 +58,7 @@ void SoundBankBB::stop(int n)
 bool SoundBankBB::loadSFX(const char * nom_fic)
 {
 	if (!sound_on) {
+		clear();
 		filename_ = nom_fic;
 		return true;
 	}

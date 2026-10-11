@@ -78,9 +78,45 @@
 #include "vehicule.h"
 
 #include "precache.h"
+
 #include "trace.h"
 
 Personnage dummyPlayer;
+
+// Global player art, HUD fonts and shared sound samples are used only while a
+// match is active. Release them together on every exit path so a failed/short
+// match does not leave the next menu or match competing with stale resources.
+static void ReleaseGameplayResources() {
+    pbk_blip.clear();
+    pbk_blop.clear();
+    pbk_bb.clear();
+    pbk_misc.clear();
+    pbk_rpg_bb.clear();
+
+    fnt_score_blip.clear();
+    fnt_score_blop.clear();
+    fnt_ammo.clear();
+    fnt_ammo_used.clear();
+
+    sbk_misc.clear();
+    sbk_bb.clear();
+    sbk_rpg.clear();
+    sbk_niveau.clear();
+    mbk_niveau.clear();
+
+    pbk_decor.clear();
+    pbk_niveau.clear();
+    pbk_ennemis.clear();
+    pbk_rpg.clear();
+}
+
+// Interface sounds are not needed while the level files are allocating their
+// decoded graphics. Open the small transition bank only after the level has
+// loaded, or after gameplay resources have been released for the result screen.
+static bool EnsureInterfaceMusicLoaded() {
+    if (!music_on || mbk_inter.getSize() != 0) return true;
+    return mbk_inter.open("data/inter.mbk", false);
+}
 
 // Deliberate diagnostic stop. The file is flushed before waiting; a fresh
 // button press resumes, then the normal code path continues.
@@ -133,13 +169,14 @@ void Game::jouePartie(int nbj, int idj) {
     // Charge Tout
     //
     BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie begin (global player assets + data/bb.lst)\n");
-    const bool partieLoaded = chargePartie();
+    const bool partieLoaded = chargePartie(nbj, idj);
     BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie end success=%d\n", partieLoaded ? 1 : 0);
     if (partieLoaded) BB_DiagPrintf("[BB-DIAG] gameplay: loaded part count=%d\n", nb_part);
     if (!partieLoaded) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: global asset or data/bb.lst loading returned false\n");
         BB_DiagPauseForInput("chargePartie failed before any level could start; see bb-diagnostics.log");
         releasePartie();
+        ReleaseGameplayResources();
         BB_DiagPrintf("[BB-DIAG] gameplay: jouePartie returning after chargePartie failure\n");
         return;
     }
@@ -147,6 +184,7 @@ void Game::jouePartie(int nbj, int idj) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: data/bb.lst has zero parts\n");
         BB_DiagPauseForInput("data/bb.lst has no parts; see bb-diagnostics.log");
         releasePartie();
+        ReleaseGameplayResources();
         return;
     }
 
@@ -263,16 +301,36 @@ void Game::jouePartie(int nbj, int idj) {
     //
     releasePartie();
 
-    pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST);
+    // No level/player art or gameplay sound banks are needed by the game-over
+    // and high-score screens. Release them before reloading menu graphics.
+    BB_DiagMemorySnapshot("before releasing global gameplay resources");
+    ReleaseGameplayResources();
+    BB_DiagMemorySnapshot("after releasing global gameplay resources");
+
+    // These banks are only needed if a post-game screen will actually run.
+    // On quit/skip, leave them unloaded; Game::go reloads the menu bank only
+    // if the application is returning to the title screen.
+    mbk_inter.clear();
 
     if (!skipped && !app_killed) {
-        if (!letsgo) {
-            showGameOver();
-        }
+        if (!pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST)) {
+            debug << "Cannot load interface graphics for post-game screens\n";
+        } else {
+            // The name-entry font is menu-only; keep it out of the mission heap.
+            if (!fnt_menu.load("data/menu.lft", mem_flag)) {
+                debug << "Cannot reload the file data/menu.lft for the high-score screen\n";
+            }
+            if (!letsgo) {
+                showGameOver();
+            }
 
-        getHiscore();
-        showHighScores();
+            getHiscore();
+            showHighScores();
+            fnt_menu.clear();
+        }
     }
+
+    mbk_inter.clear();
 
     if (player1 != NULL) {
         delete player1;
@@ -326,6 +384,9 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
     BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau chargeNiveau begin path='%s'\n", nom_niveau);
     if (!chargeNiveau(nom_niveau)) {
         BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau FAILED because chargeNiveau returned false path='%s'\n", nom_niveau);
+        // chargeNiveau may have allocated some banks before a later resource
+        // failed. Do not retain that partial level in the menu or next attempt.
+        releaseNiveau();
         return false;
     }
     BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau chargeNiveau OK path='%s'; entering level setup\n", nom_niveau);
@@ -476,29 +537,24 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
     SDL_Delay(2000);
 
     if (briefing) {
-        DDBLTFX ddfx;
         Rect r;
-
-        memset(&ddfx, 0, sizeof(ddfx));
-        ddfx.dwSize = sizeof(ddfx);
-        ddfx.dwFillColor = 0;  // Noir
-
+        // showBriefing() already copied the full image to backSurface and
+        // released the source bank. Preserve that copied image; only replace
+        // the temporary "Loading..." caption with the start prompt.
         r.left = 0;
         r.right = 640;
-        r.top = 0;
+        r.top = 450;
         r.bottom = 480;
-
-        // backSurface->Blt(&r, NULL, NULL, DDBLT_WAIT | DDBLT_COLORFILL,
-        // &ddfx);
         backSurface->FillRect(&r, 0);
-
-        pbk_briefing[0]->PasteTo(backSurface, 0, 0);
         fnt_rpg.printC(backSurface, 320, 460, "Press a key to start.");
         DDFlip();
 
+        EnsureInterfaceMusicLoaded();
         mbk_inter.play(2);
         in.waitClean();
         in.waitKey();
+        mbk_inter.stop();
+        mbk_inter.clear();
         briefing = false;
     }
 
@@ -604,6 +660,9 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
 bool Game::chargeNiveau(const char* nom_niveau) {
     BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau BEGIN path='%s'\n", nom_niveau ? nom_niveau : "(null)");
+    rpg_graphics_filename_.clear();
+    pbk_rpg.clear();
+    pbk_rpg_bb.clear();
     char buffer[20];
     char buffer2[70];
 
@@ -728,30 +787,22 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         strcat(buffer2, buffer);
         rpg.attachFile(buffer2);
 
-        // Precache le fichier RPG
-        //
+        // Precache call retained from the original port.
         Precache(buffer2);
-
         debug << "Successfully loaded <" << buffer2 << "> as RPG file\n";
     }
 
     // GFX rpg
     //
     fic.read(buffer, 20);
+    rpg_graphics_filename_.clear();
     if (strlen(buffer) != 0) {
         strcpy(buffer2, "data/");
         strcat(buffer2, buffer);
-
-        BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau RPG graphics load begin file='%s'\n", buffer2);
-        if (!pbk_rpg.loadGFX(buffer2, mem_flag)) {
-            BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading RPG graphics file='%s'\n", buffer2);
-            debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as RPG GFX\n";
-            BB_DiagPauseForInput("level RPG graphics failed to load; see bb-diagnostics.log");
-            return false;
-        }
-        BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau RPG graphics load OK file='%s'\n", buffer2);
-
-        debug << "Successfully loaded <" << buffer2 << "> as RPG GFX\n";
+        // RPG portraits are only consumed by RPGPlayer::drawScene. Keep the
+        // path, and decode the bank only when an actual RPG scene is entered.
+        rpg_graphics_filename_ = buffer2;
+        BB_DiagPrintf("[BB-DIAG] gameplay: deferred RPG graphics file='%s' until dialogue\n", buffer2);
     }
 
     // Taille du niveau
@@ -1100,6 +1151,10 @@ void Game::releaseNiveau() {
     pbk_niveau.clear();
     pbk_ennemis.clear();
     pbk_rpg.clear();
+    sbk_niveau.clear();
+    mbk_niveau.clear();
+    pbk_briefing.clear();
+    rpg_graphics_filename_.clear();
     BB_DiagMemorySnapshot("after level picture release");
 }
 
@@ -1306,7 +1361,7 @@ void Game::releasePartie() { list_joueurs.clear(); }
 
 //-----------------------------------------------------------------------------
 
-bool Game::chargePartie() {
+bool Game::chargePartie(int nbj, int idj) {
 #define BB_LOAD_GAME_RESOURCE(label, expr) do { \
     BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie resource begin='%s'\n", label); \
     const bool bbResourceOk = (expr); \
@@ -1325,13 +1380,24 @@ bool Game::chargePartie() {
     debug
         << "---------------------------------------------------------------\n";
 
-    BB_LOAD_GAME_RESOURCE("data/blip.gfx", pbk_blip.loadGFX("data/blip.gfx", mem_flag));
+    // In one-player mode only the selected character's sprite bank is used.
+    // These banks contain many decoded frames, so don't keep the other
+    // character's full animation set resident on the PSP-1000.
+    const bool needBlipAssets = (nbj == 2 || idj == 0);
+    const bool needBlopAssets = (nbj == 2 || idj != 0);
+    if (needBlipAssets) {
+        BB_LOAD_GAME_RESOURCE("data/blip.gfx", pbk_blip.loadGFX("data/blip.gfx", mem_flag));
+        debug << "Successfully loaded <blip.gfx>\n";
+    } else {
+        pbk_blip.clear();
+    }
 
-    debug << "Successfully loaded <blip.gfx>\n";
-
-    BB_LOAD_GAME_RESOURCE("data/blop.gfx", pbk_blop.loadGFX("data/blop.gfx", mem_flag));
-
-    debug << "Successfully loaded <blop.gfx>\n";
+    if (needBlopAssets) {
+        BB_LOAD_GAME_RESOURCE("data/blop.gfx", pbk_blop.loadGFX("data/blop.gfx", mem_flag));
+        debug << "Successfully loaded <blop.gfx>\n";
+    } else {
+        pbk_blop.clear();
+    }
 
     // Charge BB
     //
@@ -1345,23 +1411,22 @@ bool Game::chargePartie() {
 
     debug << "Successfully loaded <misc.gfx>\n";
 
-    // Charge gueules BB
-    //
-    BB_LOAD_GAME_RESOURCE("data/rpg_bb.gfx", pbk_rpg_bb.loadGFX("data/rpg_bb.gfx", mem_flag));
-
-    debug << "Successfully loaded <rpg_bb.gfx>\n";
-
     // Fonte score blip
     //
-    BB_LOAD_GAME_RESOURCE("data/scorei.lft", fnt_score_blip.load("data/scorei.lft", mem_flag));
+    if (needBlipAssets) {
+        BB_LOAD_GAME_RESOURCE("data/scorei.lft", fnt_score_blip.load("data/scorei.lft", mem_flag));
+        debug << "Successfully loaded <scorei.lft>\n";
+    } else {
+        fnt_score_blip.clear();
+    }
 
-    debug << "Successfully loaded <scorei.lft>\n";
-
-    // Fonte score blop
-    //
-    BB_LOAD_GAME_RESOURCE("data/scoreo.lft", fnt_score_blop.load("data/scoreo.lft", mem_flag));
-
-    debug << "Successfully loaded <scoreo.lft>\n";
+    // Fonte score blop; only needed when Blop can appear as a player.
+    if (needBlopAssets) {
+        BB_LOAD_GAME_RESOURCE("data/scoreo.lft", fnt_score_blop.load("data/scoreo.lft", mem_flag));
+        debug << "Successfully loaded <scoreo.lft>\n";
+    } else {
+        fnt_score_blop.clear();
+    }
 
     // Fonte munitions
     //
@@ -1733,8 +1798,22 @@ void Game::updateTeteTurc() {
 void Game::updateRPG() {
     if (rpg_to_play == -1) return;
 
-    bool continued = true;
+    // These decoded portrait banks are used exclusively by RPGPlayer. Avoid
+    // holding them for the entire level; a dialogue is the only time they are
+    // needed. If memory is tight, keep the scene playable without portraits.
+    if (pbk_rpg_bb.getSize() == 0 &&
+        !pbk_rpg_bb.loadGFX("data/rpg_bb.gfx", mem_flag)) {
+        pbk_rpg_bb.clear();
+        debug << "Cannot load data/rpg_bb.gfx; continuing dialogue without player portraits\n";
+    }
+    if (!rpg_graphics_filename_.empty() && pbk_rpg.getSize() == 0 &&
+        !pbk_rpg.loadGFX(rpg_graphics_filename_.c_str(), mem_flag)) {
+        pbk_rpg.clear();
+        debug << "Cannot load " << rpg_graphics_filename_
+              << "; continuing dialogue without enemy portraits\n";
+    }
 
+    bool continued = true;
     rpg.startPlay(rpg_to_play);
 
     while (continued && !app_killed) {
@@ -1746,6 +1825,9 @@ void Game::updateRPG() {
     }
 
     rpg.stopPlay();
+    // Dialogue has finished; release its portrait pixels before normal play resumes.
+    pbk_rpg_bb.clear();
+    pbk_rpg.clear();
     in.waitClean();
     rpg_to_play = -1;
     update_regulator_.Skip();
@@ -1955,6 +2037,7 @@ void Game::showPE(bool bonus, bool fuckOff) {
 
     LGXpaker.halfTone(systemSurface, &r);
 
+    EnsureInterfaceMusicLoaded();
     mbk_inter.play(0);
 
     if (list_joueurs.size() == 2) {
@@ -2249,6 +2332,7 @@ void Game::showPE(bool bonus, bool fuckOff) {
     if (showp2) player2->setScore(total_p2);
 
     mbk_inter.stop();
+    mbk_inter.clear();
 }
 
 //-----------------------------------------------------------------------------
@@ -2668,6 +2752,7 @@ void Game::getName(Joueur* joueur, int ijoueur) {
 void Game::showGameOver() {
     int x = 400;
 
+    EnsureInterfaceMusicLoaded();
     mbk_inter.play(1);
 
     while (!app_killed && x > 20 && !in.anyKeyPressed()) {
@@ -2706,6 +2791,7 @@ void Game::showGameOver() {
             }
     */
     mbk_inter.stop();
+    mbk_inter.clear();
 }
 
 void Game::showHighScores() {
@@ -2909,12 +2995,31 @@ void Game::go() {
             drawLoading();
             DDFlipV();
 
+            // These assets belong to the title/menu, not gameplay. Drop them
+            // before chargePartie starts loading player art and before the
+            // first level background is allocated. The menu assets are
+            // reloaded on the return path below.
+            pbk_inter.clear();
+            fnt_menu.clear();
+            mbk_interl.clear();
+            mbk_niveau.clear(); // may contain the title menu's selected music
+
             BB_DiagPrintf("[BB-DIAG] gameplay: Game::go dispatching jouePartie r=%d selected=%d app_killed=%d\n",
                           r, int(selected), app_killed ? 1 : 0);
             if (r == RET_START_GAME1)
                 jouePartie(1, int(selected));
             else
                 jouePartie(2, int(selected));
+
+            if (!app_killed) {
+                if (pbk_inter.getSize() == 0 &&
+                    !pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST)) {
+                    debug << "Cannot reload interface after gameplay.\n";
+                }
+                if (!mbk_interl.open("data/interl.mbk", true)) {
+                    debug << "Cannot reload interface music after gameplay.\n";
+                }
+            }
 
             BB_DiagPrintf("[BB-DIAG] gameplay: Game::go observed jouePartie RETURN; title menu will resume after diagnostic pause; r=%d app_killed=%d\n",
                           r, app_killed ? 1 : 0);
@@ -2936,7 +3041,17 @@ void Game::go() {
 //-----------------------------------------------------------------------------
 
 void Game::showBriefing(char* fn) {
-    pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false);
+    // A briefing graphic is only needed long enough to copy it to backSurface.
+    // Keeping the decoded bank alive while chargeNiveau loads a full-screen
+    // background wastes a large contiguous chunk on the PSP-1000.
+    pbk_briefing.clear();
+    if (!pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false) ||
+        pbk_briefing.getSize() == 0 || pbk_briefing[0] == NULL) {
+        debug << "Cannot load briefing image " << fn << "\n";
+        briefing = false;
+        pbk_briefing.clear();
+        return;
+    }
 
     briefing = true;
 
@@ -2957,6 +3072,9 @@ void Game::showBriefing(char* fn) {
     pbk_briefing[0]->PasteTo(backSurface, 0, 0);
     fnt_rpg.printC(backSurface, 320, 460, "Loading...");
     DDFlip();
+    // PasteTo copied the pixels into backSurface, so the source image bank is
+    // no longer needed while the level's graphics are being loaded.
+    pbk_briefing.clear();
 }
 
 //-----------------------------------------------------------------------------

@@ -39,6 +39,8 @@ class SoundBank {
 
     virtual bool loadSFX(const char* nom_fic);
 
+    // Stop and free every decoded sound sample owned by this bank.
+    void clear();
     void reload();
     void reinit();
 };

@@ -35,9 +35,15 @@
 
 //-----------------------------------------------------------------------------
 
+Fonte::Fonte() : pictab_(256), spc(0), h(0), flag_fic(0)
+{
+}
+
+//-----------------------------------------------------------------------------
+
 bool Fonte::load(const char * fic, int flags)
 {
-        pictab_.clear();
+        clear();
         std::ifstream fh(fic, std::ios::binary);
 
 	if (!fh.good()) {
@@ -84,6 +90,18 @@ bool Fonte::load(const char * fic, int flags)
         filename_ = fic;
         flag_fic = flags;
         return true;
+}
+
+void Fonte::clear()
+{
+        // Keep 256 null slots so print()/printC() remain safe while the font
+        // is intentionally unloaded (for example during gameplay).
+        pictab_.clear();
+        pictab_.resize(256);
+        filename_.clear();
+        flag_fic = 0;
+        spc = 0;
+        h = 0;
 }
 
 //-----------------------------------------------------------------------------
