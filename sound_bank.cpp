@@ -86,17 +86,3 @@ bool SoundBank::loadSFX(const char* nom_fic) {
 
     return true;
 }
-
-
-// Release decoded samples and the backing pointer array. This is intentionally
-// explicit because SDL_mixer/FM0D sample data can remain resident for a whole
-// bank even after the level objects that played it are gone.
-void SoundBank::clear() {
-    for (std::size_t i = 0; i < tab_.size(); ++i) {
-        if (tab_[i]) tab_[i]->stop();
-    }
-    tab_.clear();
-    std::vector<std::unique_ptr<Sound> > empty;
-    tab_.swap(empty);
-    filename_.clear();
-}

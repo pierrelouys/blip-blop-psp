@@ -71,6 +71,4 @@ class MusicBank {
     void play(int n);
     void stop(int n);
     void stop();  // Stoppe TOUTES les musiques
-    // Stop and close all tracks; used when a level/game finishes.
-    void clear();
 };

@@ -27,7 +27,6 @@
 #include "globals.h"
 #include "scroll.h"
 #include "ben_debug.h"
-#include "bb_diag.h"
 #include <SDL2/SDL.h>
 
 #include "couille.h"
@@ -43,8 +42,6 @@ int n_cache = 0;
 void drawScrolling()
 {
 	Rect		r;
-    static int lastFailedDecor = -1;
-    static bool endOfTilesLogged = false;
 
 	// Pour éviter les mauvaises surprises
 	//
@@ -71,45 +68,14 @@ void drawScrolling()
 			SDL_SaveBMP(videoA->Get(), buf);
 		counter++;*/
 
-		// Stream the large 640x480 background tiles: only the current source
-		// image is decoded. Each 2-pixel strip is copied into videoA, and once
-		// all 640 source pixels have been consumed the image can be released.
-        if (n_img >= scr_level_size || num_decor == NULL) {
-            if (!endOfTilesLogged) {
-                BB_DiagPrintf("[BB-DIAG] scrolling: reached end of background tiles n_img=%d count=%d\n",
-                              n_img, scr_level_size);
-                endOfTilesLogged = true;
-            }
-            break;
-        }
-        endOfTilesLogged = false;
-        const int decorIndex = num_decor[n_img];
-        Picture* decorPicture = pbk_decor[decorIndex];
-        if (decorPicture == NULL || decorPicture->Surf() == NULL ||
-            decorPicture->Surf()->Get() == NULL) {
-            if (lastFailedDecor != decorIndex) {
-                BB_DiagPrintf("[BB-DIAG] scrolling: could not decode background tile=%d bank_image=%d\n",
-                              n_img, decorIndex);
-                lastFailedDecor = decorIndex;
-            }
-            break;
-        }
-        // Once decoding succeeds, allow a later failure to be logged again.
-        lastFailedDecor = -1;
-
 		r.left	= xTex;
 		r.right = xTex + 2;
 
-		videoA->BltFast(next_x, 0, decorPicture->Surf(), &r, DDBLTFAST_WAIT | DDBLTFAST_NOCOLORKEY);
+		videoA->BltFast(next_x, 0, pbk_decor[num_decor[n_img]]->Surf(), &r, DDBLTFAST_WAIT | DDBLTFAST_NOCOLORKEY);
 
 		xTex += 2;
 
 		if (xTex == 640) {
-            const int nextDecorIndex = (n_img + 1 < scr_level_size && num_decor != NULL)
-                                           ? num_decor[n_img + 1] : -1;
-            if (nextDecorIndex != decorIndex) {
-                pbk_decor.unloadImage(decorIndex);
-            }
 			xTex = 0;
 			n_img += 1;
 		}

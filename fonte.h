@@ -77,6 +77,4 @@ public:
 	// What's the fuck up ?
 	//
 	bool restoreAll();
-	// Release all glyph surfaces when gameplay-only fonts are no longer needed.
-	void clear();
 };

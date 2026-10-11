@@ -126,15 +126,3 @@ void MusicBank::setVol(int v) {
         musics_[i]->set_volume(v);
     }
 }
-
-
-void MusicBank::clear() {
-    // Do not consult music_on here: turning music off must not prevent cleanup
-    // of a stream that was opened before the setting changed.
-    for (std::size_t i = 0; i < musics_.size(); ++i) {
-        if (musics_[i]) musics_[i]->Stop();
-    }
-    musics_.clear();
-    std::vector<std::unique_ptr<Music> > empty;
-    musics_.swap(empty);
-}

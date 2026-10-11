@@ -88,7 +88,6 @@ public:
 	void PasteTo(SDL::Surface *s, int x, int y) const;
 	void BlitTo(SDL::Surface *s, int x, int y) const;
 	void Close();
-	void ClearSurface();
 
 	~Picture();
 

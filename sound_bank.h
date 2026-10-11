@@ -41,6 +41,4 @@ class SoundBank {
 
     void reload();
     void reinit();
-    // Free all decoded samples when their owning gameplay phase ends.
-    void clear();
 };
