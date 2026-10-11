@@ -160,13 +160,10 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
 
     GfxDiag("load begin path='%s'", file ? file : "(null)");
     char memoryContext[160];
-    // The previous completed bank already logged a memory checkpoint. Avoid
-    // calling mallinfo/PSP memory APIs again right before opening the next
-    // bank; image-by-image samples below will resume as soon as it is loaded.
-    GfxDiag("phase=pre-open-snapshot-skipped path='%s'", file ? file : "(null)");
-    GfxDiag("phase=file-open-before path='%s'", file ? file : "(null)");
+    std::snprintf(memoryContext, sizeof(memoryContext), "graphics load begin %.100s",
+                  file ? file : "(null)");
+    BB_DiagMemorySnapshot(memoryContext);
     std::ifstream fic(file, std::ios::binary);
-    GfxDiag("phase=file-open-after path='%s' good=%d", file ? file : "(null)", fic.good() ? 1 : 0);
     if (!fic.good()) {
         GfxDiag("open failed path='%s'", file ? file : "(null)");
         debug << "PictureBank::loadGFX() - Impossible de charger le fichier "
