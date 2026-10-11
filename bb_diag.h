@@ -10,5 +10,9 @@ void BB_DiagVPrintf(const char* format, va_list args);
 void BB_DiagFlush();
 void BB_DiagClose();
 
-// Current newlib allocator statistics on PSP (heap, not kernel-partition free space).
+// Current newlib allocator statistics (libc heap).
 void BB_DiagMemorySnapshot(const char* context);
+// Expensive, explicit probe of user-partition allocations plus libc statistics.
+// Uses PSP sysmem allocations; unlike pspSdkTotalFreeUserMemSize(), it does not
+// disable interrupts. The temporary allocations are released before returning.
+void BB_DiagMemoryProbeSnapshot(const char* context);
