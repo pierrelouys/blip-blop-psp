@@ -54,7 +54,15 @@ bool EchoToPpsspp(const char* line) {
 }
 
 void BB_DiagInit() {
-    EnsureOpen();
+    // Start every session with a fresh log, including if an early diagnostic
+    // happened to open the file before main reached BB_DiagInit().
+    if (g_diagFile) {
+        std::fclose(g_diagFile);
+        g_diagFile = 0;
+    }
+    g_diagInitTried = true;
+    g_diagFile = std::fopen("bb-diagnostics.log", "w");
+    if (!g_diagFile) g_diagFile = std::fopen("data/bb-diagnostics.log", "w");
     if (!g_diagFile) {
         std::fprintf(stderr, "[BB-DIAG] FATAL: could not open bb-diagnostics.log or data/bb-diagnostics.log for writing\n");
         std::fflush(stderr);
