@@ -95,29 +95,20 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     int depth;
 
 #if defined(__PSP__)
-    // Keep the primary/back buffers in 32-bit format for SDL_Renderer
-    // presentation. Decoded/off-screen surfaces can use RGB565 to save RAM.
-    // The primary/back buffers are the surfaces created with flags == 0.
-    if (flags == 0) {
-        depth = 32;
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-        rmask = 0xff000000;
-        gmask = 0x00ff0000;
-        bmask = 0x0000ff00;
-        amask = 0x000000ff;
-#else
-        rmask = 0x000000ff;
-        gmask = 0x0000ff00;
-        bmask = 0x00ff0000;
-        amask = 0xff000000;
-#endif
-    } else {
-        depth = 16;
-        rmask = 0xF800;
-        gmask = 0x07E0;
-        bmask = 0x001F;
-        amask = 0;
-    }
+    // Use RGB565 for every PSP software surface, including the 640x480
+    // primary/back buffers. The original 32-bit pair cost 2,457,600 bytes;
+    // RGB565 cuts that to 1,228,800 bytes and halves presentation texture RAM.
+    // SDL_Renderer streams the same surface format, so no extra conversion
+    // buffer is needed. The desktop build retains its original 32-bit format.
+    (void)flags;
+    depth = 16;
+    // SDL's PSP renderer advertises BGR565 (not RGB565) as its 16-bit
+    // streaming texture format. Match it here so SDL_CreateTexture accepts
+    // the framebuffer and the renderer's pixel-format mapping stays correct.
+    rmask = 0x001F;
+    gmask = 0x07E0;
+    bmask = 0xF800;
+    amask = 0;
 #else
     depth = 32;
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN

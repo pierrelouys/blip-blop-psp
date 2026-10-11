@@ -24,11 +24,11 @@ if(PSP)
     target_compile_definitions(blipblop PRIVATE __PSP__ PSP=1)
     # Input::update polls the PSP controller directly for reliable physical
     # button state even when SDL2 doesn't synthesize keyboard events.
-    target_link_libraries(blipblop PRIVATE pspctrl)
+    target_link_libraries(blipblop PRIVATE pspctrl pspsdk)
     # Keep the PSP import/NID sections intact. PSPSDK's post-link
     # psp-fixup-imports pass needs these sections and fails if linker GC drops
     # their metadata, even when the executable itself links successfully.
     target_compile_options(blipblop PRIVATE -O2 -G0)
     # No icon assets are generated or required for this port.
-    create_pbp_file(TARGET blipblop TITLE "Blip and Blop" VERSION 01.00)
+    create_pbp_file(TARGET blipblop TITLE "Blip and Blop" VERSION 01.00 MEMSIZE 1)
 endif()

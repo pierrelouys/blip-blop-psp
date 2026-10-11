@@ -6,6 +6,7 @@
 
 #if defined(__PSP__)
 #include <malloc.h>
+#include <pspsdk.h>
 #endif
 
 namespace {
@@ -54,7 +55,16 @@ bool EchoToPpsspp(const char* line) {
 }
 
 void BB_DiagInit() {
-    EnsureOpen();
+    // Always start a fresh session log. This also handles an early diagnostic
+    // emitted by a static initializer before main() called BB_DiagInit().
+    if (g_diagFile) {
+        std::fflush(g_diagFile);
+        std::fclose(g_diagFile);
+        g_diagFile = 0;
+    }
+    g_diagInitTried = true;
+    g_diagFile = std::fopen("bb-diagnostics.log", "w");
+    if (!g_diagFile) g_diagFile = std::fopen("data/bb-diagnostics.log", "w");
     if (!g_diagFile) {
         std::fprintf(stderr, "[BB-DIAG] FATAL: could not open bb-diagnostics.log or data/bb-diagnostics.log for writing\n");
         std::fflush(stderr);
@@ -124,12 +134,16 @@ void BB_DiagMemorySnapshot(const char* context) {
     const unsigned long long mappedRegions = info.hblks > 0 ? (unsigned long long)info.hblks : 0ULL;
     const unsigned long long totalManaged = arena + mapped;
     const unsigned long long totalUsed = used + mapped;
+    const unsigned long long userPartitionFree =
+        (unsigned long long)pspSdkTotalFreeUserMemSize();
     BB_DiagPrintf(
-        "[BB-DIAG] memory: context='%s' libc_total_managed=%llu bytes (%llu KiB) "
-        "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
-        "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
-        "mapped_regions=%llu\n",
-        label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
+        "[BB-DIAG] memory: context='%s' user_partition_free=%llu bytes (%llu KiB) "
+        "libc_total_managed=%llu bytes (%llu KiB) libc_used=%llu bytes (%llu KiB) "
+        "libc_heap_free_chunks=%llu bytes (%llu KiB) "
+        "libc_topmost_free_chunk=%llu bytes (%llu KiB) "
+        "libc_mapped_allocations=%llu bytes mapped_regions=%llu\n",
+        label, userPartitionFree, userPartitionFree / 1024ULL,
+        totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
         freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
         mapped, mappedRegions);
 #else
