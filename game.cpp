@@ -266,9 +266,12 @@ void Game::jouePartie(int nbj, int idj) {
     //
     releasePartie();
 
-    pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST);
+    const bool interfaceRestored = pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST);
+    if (!interfaceRestored) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: WARNING failed to reload interface graphics after gameplay; skipping interface-based end screens\n");
+    }
 
-    if (!skipped && !app_killed) {
+    if (!skipped && !app_killed && interfaceRestored) {
         if (!letsgo) {
             showGameOver();
         }
@@ -641,7 +644,19 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     strcat(buffer2, buffer);
 
     BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background load begin file='%s'\n", buffer2);
-    if (!pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM)) {
+#if defined(__PSP__)
+    // The title/selection interface is not needed during active gameplay and
+    // costs roughly 1.5 MiB decoded. Release it before decoding the first
+    // stage's background bank; jouePartie reloads it before game-over/high-score
+    // screens.
+    const std::size_t releasedInterfaceImages = pbk_inter.clear();
+    BB_DiagPrintf("[BB-DIAG] gameplay: cleared interface graphics before stage load images=%lu\n",
+                  static_cast<unsigned long>(releasedInterfaceImages));
+    const bool backgroundLoaded = pbk_decor.loadGFXLazy(buffer2, DDSURF_SYSTEM);
+#else
+    const bool backgroundLoaded = pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM);
+#endif
+    if (!backgroundLoaded) {
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading background file='%s'\n", buffer2);
         debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as background\n";
         BB_DiagPauseForInput("level background failed to load; see bb-diagnostics.log");

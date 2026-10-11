@@ -27,6 +27,7 @@
 #include "globals.h"
 #include "scroll.h"
 #include "ben_debug.h"
+#include "bb_diag.h"
 #include <SDL2/SDL.h>
 
 #include "couille.h"
@@ -41,6 +42,7 @@ int n_cache = 0;
 
 void drawScrolling()
 {
+	static int lastFailedBackgroundImage = -1;
 	Rect		r;
 
 	// Pour éviter les mauvaises surprises
@@ -71,7 +73,18 @@ void drawScrolling()
 		r.left	= xTex;
 		r.right = xTex + 2;
 
-		videoA->BltFast(next_x, 0, pbk_decor[num_decor[n_img]]->Surf(), &r, DDBLTFAST_WAIT | DDBLTFAST_NOCOLORKEY);
+		Picture* backgroundPicture = pbk_decor[num_decor[n_img]];
+		if (backgroundPicture == nullptr || backgroundPicture->Surf() == nullptr ||
+		    backgroundPicture->Surf()->Get() == nullptr) {
+			if (lastFailedBackgroundImage != num_decor[n_img]) {
+				BB_DiagPrintf("[BB-DIAG] scroll: background image load failed image=%d sequence=%d; stopping this frame\n",
+				              num_decor[n_img], n_img);
+				lastFailedBackgroundImage = num_decor[n_img];
+			}
+			return;
+		}
+		lastFailedBackgroundImage = -1;
+		videoA->BltFast(next_x, 0, backgroundPicture->Surf(), &r, DDBLTFAST_WAIT | DDBLTFAST_NOCOLORKEY);
 
 		xTex += 2;
 
