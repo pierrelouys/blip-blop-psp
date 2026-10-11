@@ -7,7 +7,6 @@
 #if defined(__PSP__)
 #include <pspkernel.h>
 PSP_MODULE_INFO("BlipBlop", 0, 1, 0);
-PSP_HEAP_SIZE_KB(-1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 #endif
 
@@ -138,7 +137,6 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     if (!surf) {
         BB_DiagPrintf( "[BB-DIAG] surface.create failed %dx%d depth=%d: %s\n",
                 x, y, depth, SDL_GetError());
-        BB_DiagMemorySnapshot("SDL_CreateRGBSurface failure");
         fflush(stderr);
         return 0;
     }

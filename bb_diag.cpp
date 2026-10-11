@@ -6,8 +6,6 @@
 
 #if defined(__PSP__)
 #include <malloc.h>
-#include <pspsdk.h>
-#include <pspsysmem.h>
 #endif
 
 namespace {
@@ -126,14 +124,6 @@ void BB_DiagMemorySnapshot(const char* context) {
     // counter is not a useful measure of these allocations; mallinfo reports
     // the allocator arena and its allocated/free blocks instead.
     const struct mallinfo info = mallinfo();
-    // These are deliberately separate from libc mallinfo(): they report the
-    // PSP user partition(s) and kernel partition, not just newlib's heap.
-    const unsigned long long pspUserFree =
-        (unsigned long long)pspSdkTotalFreeUserMemSize();
-    const unsigned long long pspKernelFree =
-        (unsigned long long)sceKernelTotalFreeMemSize();
-    const unsigned long long pspKernelLargest =
-        (unsigned long long)sceKernelMaxFreeMemSize();
     const unsigned long long arena = info.arena > 0 ? (unsigned long long)info.arena : 0ULL;
     const unsigned long long used = info.uordblks > 0 ? (unsigned long long)info.uordblks : 0ULL;
     const unsigned long long freeBytes = info.fordblks > 0 ? (unsigned long long)info.fordblks : 0ULL;
@@ -146,15 +136,10 @@ void BB_DiagMemorySnapshot(const char* context) {
         "[BB-DIAG] memory: context='%s' libc_total_managed=%llu bytes (%llu KiB) "
         "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
         "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
-        "mapped_regions=%llu psp_user_partition_free_total=%llu bytes (%llu KiB) "
-        "psp_kernel_partition_free_total=%llu bytes (%llu KiB) "
-        "psp_kernel_largest_free_block=%llu bytes (%llu KiB)\n",
+        "mapped_regions=%llu\n",
         label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
         freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
-        mapped, mappedRegions,
-        pspUserFree, pspUserFree / 1024ULL,
-        pspKernelFree, pspKernelFree / 1024ULL,
-        pspKernelLargest, pspKernelLargest / 1024ULL);
+        mapped, mappedRegions);
 #else
     BB_DiagPrintf(
         "[BB-DIAG] memory: context='%s' libc_heap_stats=PSP-only\n", label);
