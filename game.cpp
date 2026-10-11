@@ -2799,7 +2799,6 @@ void Game::go() {
         cine.playScene("data/intro.cin", primSurface, backSurface);
         BB_DiagPrintf( "[BB-DIAG] Game::go: intro cinematic end\n");
         fflush(stderr);
-        BB_DiagPspMemoryCheckpoint("after intro cinematic");
         // intro.gfx contains 7+ MiB of decoded surfaces on PSP. Game::go keeps
         // this CINEPlayer alive while the title menu/game starts, so release it
         // now to leave room for the gameplay banks (notably data/misc.gfx).
@@ -2898,7 +2897,6 @@ void Game::go() {
 
             BB_DiagPrintf("[BB-DIAG] gameplay: character selection ended selected=%d app_killed=%d\n",
                           int(selected), app_killed ? 1 : 0);
-            BB_DiagPspMemoryCheckpoint("after character selection");
             drawLoading();
             DDFlipV();
 

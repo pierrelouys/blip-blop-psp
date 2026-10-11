@@ -10,8 +10,5 @@ void BB_DiagVPrintf(const char* format, va_list args);
 void BB_DiagFlush();
 void BB_DiagClose();
 
-// Cheap newlib allocator statistics; safe to call during graphics loading.
+// Current newlib allocator statistics on PSP (heap, not kernel-partition free space).
 void BB_DiagMemorySnapshot(const char* context);
-
-// Expensive PSP-wide memory probe. Call only at named checkpoints, never per asset.
-void BB_DiagPspMemoryCheckpoint(const char* context);
