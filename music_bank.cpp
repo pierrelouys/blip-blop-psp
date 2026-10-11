@@ -74,6 +74,15 @@ bool MusicBank::open(const char* file, bool loop) {
     return true;
 }
 
+void MusicBank::clear() {
+    // Destroying each Music object closes its FMOD/SDL_mixer stream and releases
+    // decoder buffers. Stop first when enabled, then release the objects.
+    stop();
+    musics_.clear();
+    BB_DiagPrintf("[BB-DIAG] musicbank.clear: released all music streams\n");
+    BB_DiagMemorySnapshot("music bank cleared");
+}
+
 void MusicBank::play(int n) {
     BB_DiagPrintf( "[BB-DIAG] musicbank.play: begin index=%d count=%lu music_on=%d\n",
                  n, static_cast<unsigned long>(musics_.size()), music_on ? 1 : 0);

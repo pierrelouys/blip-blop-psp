@@ -126,9 +126,17 @@ void Game::jouePartie(int nbj, int idj) {
     bool letsgo = true;
     int i;
 
-    // Bidon
-    //
+    // The title/interface assets and menu music are no longer needed after
+    // character selection. Release them before loading the much larger game
+    // banks; Game::go reloads the menu music when jouePartie returns, and the
+    // interface graphics are reloaded below before game-over/high-score UI.
+    BB_DiagMemorySnapshot("before releasing title assets for gameplay");
+    const std::size_t releasedInterfaceImages = pbk_inter.clear();
+    BB_DiagPrintf("[BB-DIAG] gameplay: released title interface images=%lu before game asset load\n",
+                  static_cast<unsigned long>(releasedInterfaceImages));
     mbk_interl.stop();
+    mbk_interl.clear();
+    BB_DiagMemorySnapshot("after releasing title assets for gameplay");
 
     // Charge Tout
     //
@@ -140,6 +148,9 @@ void Game::jouePartie(int nbj, int idj) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: global asset or data/bb.lst loading returned false\n");
         BB_DiagPauseForInput("chargePartie failed before any level could start; see bb-diagnostics.log");
         releasePartie();
+        const bool interfaceRestored = pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST);
+        BB_DiagPrintf("[BB-DIAG] gameplay: restored title interface after load failure success=%d\n",
+                      interfaceRestored ? 1 : 0);
         BB_DiagPrintf("[BB-DIAG] gameplay: jouePartie returning after chargePartie failure\n");
         return;
     }
@@ -147,6 +158,9 @@ void Game::jouePartie(int nbj, int idj) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: data/bb.lst has zero parts\n");
         BB_DiagPauseForInput("data/bb.lst has no parts; see bb-diagnostics.log");
         releasePartie();
+        const bool interfaceRestored = pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST);
+        BB_DiagPrintf("[BB-DIAG] gameplay: restored title interface after empty part list success=%d\n",
+                      interfaceRestored ? 1 : 0);
         return;
     }
 
@@ -2913,6 +2927,9 @@ void Game::go() {
 
             menu.stop();
             menu.start();
+            const bool menuMusicRestored = mbk_interl.open("data/interl.mbk", true);
+            BB_DiagPrintf("[BB-DIAG] gameplay: restored menu music success=%d\n",
+                          menuMusicRestored ? 1 : 0);
             mbk_interl.play(0);
             diff_start.Reset();
         }
@@ -2927,7 +2944,14 @@ void Game::go() {
 //-----------------------------------------------------------------------------
 
 void Game::showBriefing(char* fn) {
-    pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false);
+    // A previous briefing must not remain resident while the next level loads.
+    pbk_briefing.clear();
+    BB_DiagMemorySnapshot("before briefing graphics load");
+    if (!pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false)) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: briefing graphics failed file='%s'\n",
+                      fn ? fn : "(null)");
+        return;
+    }
 
     briefing = true;
 
@@ -2948,6 +2972,13 @@ void Game::showBriefing(char* fn) {
     pbk_briefing[0]->PasteTo(backSurface, 0, 0);
     fnt_rpg.printC(backSurface, 320, 460, "Loading...");
     DDFlip();
+
+    // The briefing is a one-frame loading backdrop. The displayed frame is
+    // already presented; its decoded source image is not needed by gameplay.
+    const std::size_t released = pbk_briefing.clear();
+    BB_DiagPrintf("[BB-DIAG] gameplay: briefing graphics released images=%lu file='%s'\n",
+                  static_cast<unsigned long>(released), fn ? fn : "(null)");
+    BB_DiagMemorySnapshot("after briefing graphics release");
 }
 
 //-----------------------------------------------------------------------------

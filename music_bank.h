@@ -68,6 +68,8 @@ class MusicBank {
    public:
     void setVol(int v);
     bool open(const char* file, bool loop = true);
+    // Close every stream/module and release the bank's decoded audio resources.
+    void clear();
     void play(int n);
     void stop(int n);
     void stop();  // Stoppe TOUTES les musiques

@@ -6,6 +6,7 @@
 
 #if defined(__PSP__)
 #include <malloc.h>
+#include <pspsdk.h>
 #endif
 
 namespace {
@@ -132,14 +133,16 @@ void BB_DiagMemorySnapshot(const char* context) {
     const unsigned long long mappedRegions = info.hblks > 0 ? (unsigned long long)info.hblks : 0ULL;
     const unsigned long long totalManaged = arena + mapped;
     const unsigned long long totalUsed = used + mapped;
+    const unsigned long long userFree = (unsigned long long)pspSdkTotalFreeUserMemSize();
     BB_DiagPrintf(
-        "[BB-DIAG] memory: context='%s' libc_total_managed=%llu bytes (%llu KiB) "
+        "[BB-DIAG] memory: context='%s' psp_user_free=%llu bytes (%llu KiB) "
+        "libc_total_managed=%llu bytes (%llu KiB) "
         "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
         "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
         "mapped_regions=%llu\n",
-        label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
-        freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
-        mapped, mappedRegions);
+        label, userFree, userFree / 1024ULL, totalManaged, totalManaged / 1024ULL,
+        totalUsed, totalUsed / 1024ULL, freeBytes, freeBytes / 1024ULL,
+        topFree, topFree / 1024ULL, mapped, mappedRegions);
 #else
     BB_DiagPrintf(
         "[BB-DIAG] memory: context='%s' libc_heap_stats=PSP-only\n", label);
