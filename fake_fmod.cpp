@@ -309,6 +309,8 @@ signed char FSOUND_Stream_Close(FSOUND_STREAM* stream) {
 }
 
 signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
+    // Preserve the game's requested output rate. Some PSP SDL_mixer MP3
+    // backends fail to initialize/decode music when opened at a non-default rate.
     AudioDiag("audio.init: begin rate=%d channels=%d", mixrate,
               maxsoftwarechannels);
     // SDL_mixer may not have every optional codec enabled in a given PSPSDK

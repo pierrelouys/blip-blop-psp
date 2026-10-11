@@ -662,21 +662,47 @@ SDL::Surface * LGXpacker::loadP8I(void * ptr, size_t size, int flags, int * vers
     size_t in = 0, out = 0;
     bool ok = true;
     unsigned char *dst = static_cast<unsigned char *>(raw->pixels);
+    const size_t width = static_cast<size_t>(h->xsize);
+
+    // The source stream is linear, but SDL rows may have pitch padding. Copy
+    // each token in row-sized chunks so we don't perform division/modulo for
+    // every decoded pixel (particularly expensive on the PSP's MIPS CPU).
+    const auto fillRun = [&](unsigned char value, size_t count) {
+        size_t remaining = count;
+        while (remaining != 0) {
+            const size_t x = out % width;
+            const size_t y = out / width;
+            const size_t segment = (remaining < width - x) ? remaining : width - x;
+            memset(dst + y * static_cast<size_t>(raw->pitch) + x, value, segment);
+            out += segment;
+            remaining -= segment;
+        }
+    };
+    const auto copyLiteral = [&](const unsigned char *source, size_t count) {
+        size_t remaining = count;
+        while (remaining != 0) {
+            const size_t x = out % width;
+            const size_t y = out / width;
+            const size_t segment = (remaining < width - x) ? remaining : width - x;
+            memcpy(dst + y * static_cast<size_t>(raw->pitch) + x, source, segment);
+            out += segment;
+            source += segment;
+            remaining -= segment;
+        }
+    };
+
     while (out < pixels && in < encodedSize) {
         const unsigned char token = encoded[in++];
         if (token & 0x80) {
             const size_t count = (size_t)(token & 0x7f) + 1;
             if (in >= encodedSize || count > pixels - out) { ok = false; break; }
             const unsigned char value = encoded[in++];
-            for (size_t j = 0; j < count; ++j, ++out) {
-                dst[(out / h->xsize) * (size_t)raw->pitch + (out % h->xsize)] = value;
-            }
+            fillRun(value, count);
         } else {
             const size_t count = (size_t)token + 1;
             if (count > encodedSize - in || count > pixels - out) { ok = false; break; }
-            for (size_t j = 0; j < count; ++j, ++out) {
-                dst[(out / h->xsize) * (size_t)raw->pitch + (out % h->xsize)] = encoded[in++];
-            }
+            copyLiteral(encoded + in, count);
+            in += count;
         }
     }
     ok = ok && out == pixels && in == encodedSize;
