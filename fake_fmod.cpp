@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+#include <cstddef>
 #include <new>
 
 namespace {
@@ -184,6 +185,12 @@ Mix_Music* LoadMusicBySignature(const char* filename) {
 }
 }  // namespace
 
+namespace {
+size_t g_liveSfxPcmBytes = 0;
+size_t g_peakSfxPcmBytes = 0;
+size_t g_liveSfxChunks = 0;
+}
+
 // Small FMOD 3 compatibility layer backed by SDL_mixer. The game only uses a
 // small subset of the old FMOD API; keep this shim local to the port.
 extern "C" {
@@ -197,6 +204,7 @@ struct FSOUND_STREAM {
 struct FSOUND_SAMPLE {
     Mix_Chunk* chunk;
     int loops;
+    size_t decoded_bytes;
 };
 
 FSOUND_SAMPLE* FSOUND_Sample_Load(int, const char* source,
@@ -221,6 +229,17 @@ FSOUND_SAMPLE* FSOUND_Sample_Load(int, const char* source,
         delete sample;
         return nullptr;
     }
+    sample->decoded_bytes = static_cast<size_t>(sample->chunk->alen);
+    g_liveSfxPcmBytes += sample->decoded_bytes;
+    ++g_liveSfxChunks;
+    if (g_liveSfxPcmBytes > g_peakSfxPcmBytes) {
+        g_peakSfxPcmBytes = g_liveSfxPcmBytes;
+    }
+    AudioDiag("sfx.chunk loaded decoded_bytes=%lu live_decoded_bytes=%lu peak_decoded_bytes=%lu live_chunks=%lu",
+              static_cast<unsigned long>(sample->decoded_bytes),
+              static_cast<unsigned long>(g_liveSfxPcmBytes),
+              static_cast<unsigned long>(g_peakSfxPcmBytes),
+              static_cast<unsigned long>(g_liveSfxChunks));
     return sample;
 }
 
@@ -241,7 +260,20 @@ signed char FSOUND_StopSound(int channel) {
 
 void FSOUND_Sample_Free(FSOUND_SAMPLE* sample) {
     if (!sample) return;
-    if (sample->chunk) Mix_FreeChunk(sample->chunk);
+    if (sample->chunk) {
+        Mix_FreeChunk(sample->chunk);
+        sample->chunk = nullptr;
+        if (g_liveSfxPcmBytes >= sample->decoded_bytes) {
+            g_liveSfxPcmBytes -= sample->decoded_bytes;
+        } else {
+            g_liveSfxPcmBytes = 0;
+        }
+        if (g_liveSfxChunks > 0) --g_liveSfxChunks;
+        AudioDiag("sfx.chunk freed decoded_bytes=%lu live_decoded_bytes=%lu live_chunks=%lu",
+                  static_cast<unsigned long>(sample->decoded_bytes),
+                  static_cast<unsigned long>(g_liveSfxPcmBytes),
+                  static_cast<unsigned long>(g_liveSfxChunks));
+    }
     delete sample;
 }
 
@@ -305,7 +337,23 @@ signed char FSOUND_Stream_Close(FSOUND_STREAM* stream) {
 }
 
 signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
-    AudioDiag("audio.init: begin rate=%d channels=%d", mixrate,
+#if defined(__PSP__)
+    // SDL_mixer stores every Mix_Chunk in its mixer format. The previous
+    // 44100 Hz stereo output expanded mono 22050 Hz effects by 4x in RAM.
+    // Keep SFX chunks mono/22050 on PSP-1000; SDL's audio device layer converts
+    // to the hardware's native output format as required. Music remains streamed.
+    const int output_rate = 22050;
+    const Uint16 output_format = AUDIO_S16SYS;
+    const int output_channels = 1;
+    const int output_buffer = 512;
+#else
+    const int output_rate = mixrate;
+    const Uint16 output_format = MIX_DEFAULT_FORMAT;
+    const int output_channels = 2;
+    const int output_buffer = 1024;
+#endif
+    AudioDiag("audio.init: begin requested_rate=%d output_rate=%d output_format=0x%x output_channels=%d channels=%d",
+              mixrate, output_rate, output_format, output_channels,
               maxsoftwarechannels);
     // SDL_mixer may not have every optional codec enabled in a given PSPSDK
     // build; WAV sound effects should still work when optional music codecs do
@@ -314,9 +362,9 @@ signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
     const int codec_result = Mix_Init(optional_codecs);
     AudioDiag("audio.init: Mix_Init requested=0x%x returned=0x%x error='%s'",
               optional_codecs, codec_result, Mix_GetError());
-    AudioDiag("audio.init: Mix_OpenAudio begin rate=%d format=0x%x channels=2 buffer=1024",
-              mixrate, MIX_DEFAULT_FORMAT);
-    if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
+    AudioDiag("audio.init: Mix_OpenAudio begin rate=%d format=0x%x channels=%d buffer=%d",
+              output_rate, output_format, output_channels, output_buffer);
+    if (Mix_OpenAudio(output_rate, output_format, output_channels, output_buffer) == -1) {
         AudioDiag("audio.init: Mix_OpenAudio failed error='%s'", Mix_GetError());
         Mix_Quit();
         return 0;
@@ -325,8 +373,10 @@ signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
     Uint16 actual_format = 0;
     int actual_channels = 0;
     const int query_ok = Mix_QuerySpec(&actual_rate, &actual_format, &actual_channels);
-    AudioDiag("audio.init: Mix_OpenAudio ok query=%d rate=%d format=0x%x channels=%d",
-              query_ok, actual_rate, actual_format, actual_channels);
+    AudioDiag("audio.init: Mix_OpenAudio ok query=%d rate=%d format=0x%x channels=%d; cached_sfx_chunks=%lu decoded_sfx_bytes=%lu",
+              query_ok, actual_rate, actual_format, actual_channels,
+              static_cast<unsigned long>(g_liveSfxChunks),
+              static_cast<unsigned long>(g_liveSfxPcmBytes));
     if (maxsoftwarechannels > 0) {
         const int allocated = Mix_AllocateChannels(maxsoftwarechannels);
         AudioDiag("audio.init: allocated channels requested=%d result=%d",
@@ -337,8 +387,11 @@ signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
 }
 
 void FSOUND_Close() {
-    AudioDiag("audio.close: begin music=%d channels=%d",
-              Mix_PlayingMusic(), Mix_Playing(-1));
+    AudioDiag("audio.close: begin music=%d channels=%d live_sfx_chunks=%lu decoded_sfx_bytes=%lu peak_decoded_sfx_bytes=%lu",
+              Mix_PlayingMusic(), Mix_Playing(-1),
+              static_cast<unsigned long>(g_liveSfxChunks),
+              static_cast<unsigned long>(g_liveSfxPcmBytes),
+              static_cast<unsigned long>(g_peakSfxPcmBytes));
     Mix_HaltMusic();
     Mix_HaltChannel(-1);
     Mix_CloseAudio();

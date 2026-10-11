@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Convert Blip & Blop .gfx banks to indexed 8-bit P8I assets for PSP-1000.
+"""Convert Blip & Blop .gfx banks and compatible .sfx entries for PSP-1000.
+Graphics use indexed P8I; eligible PCM WAV effects use IMA ADPCM WAV.
 
 Usage: py convert_data_psp.py [path-to-data-folder]
 The output is a sibling folder named data_psp. Image dimensions and hot spots
@@ -11,6 +12,7 @@ Optional drag/drop GUI dependency: py -m pip install tkinterdnd2
 """
 from __future__ import annotations
 import collections
+import io
 import os
 from pathlib import Path
 import shutil
@@ -18,6 +20,7 @@ import struct
 import sys
 import threading
 import traceback
+import wave
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -191,6 +194,180 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
     return count, total_in, total_out
 
 
+
+# Standard IMA ADPCM WAV (WAVE_FORMAT_IMA_ADPCM = 0x0011). SDL's WAV loader
+# decodes it to the mixer format when loading a sound chunk. This saves asset
+# storage/load-time memory; the PSP mixer rate below is what reduces persistent
+# decoded Mix_Chunk memory.
+IMA_STEP_TABLE = [
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
+    34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
+    157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544,
+    598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707,
+    1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
+    5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635,
+    13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
+    32767,
+]
+IMA_INDEX_TABLE = [-1, -1, -1, -1, 2, 4, 6, 8]
+
+
+def _decode_pcm_wav_mono_22050(blob: bytes) -> tuple[list[int], int]:
+    """Read integer PCM WAV, downmix to mono and resample down to <=22050 Hz."""
+    with wave.open(io.BytesIO(blob), "rb") as wav:
+        if wav.getcomptype() != "NONE":
+            raise ValueError(f"WAV compression is {wav.getcomptype()}, not PCM")
+        channels = wav.getnchannels()
+        width = wav.getsampwidth()
+        rate = wav.getframerate()
+        frame_count = wav.getnframes()
+        if channels < 1 or channels > 8 or width not in (1, 2, 3, 4) or rate < 4000:
+            raise ValueError(f"unsupported PCM WAV parameters: channels={channels}, width={width}, rate={rate}")
+        raw = wav.readframes(frame_count)
+
+    frame_bytes = channels * width
+    frame_count = len(raw) // frame_bytes
+    mono: list[int] = []
+    for frame in range(frame_count):
+        base = frame * frame_bytes
+        total = 0
+        for channel in range(channels):
+            off = base + channel * width
+            chunk = raw[off:off + width]
+            if width == 1:
+                sample = (chunk[0] - 128) << 8
+            else:
+                sample = int.from_bytes(chunk, "little", signed=True)
+                if width == 3:
+                    sample >>= 8
+                elif width == 4:
+                    sample >>= 16
+            total += sample
+        mono.append(max(-32768, min(32767, total // channels)))
+
+    if rate > 22050 and mono:
+        # Box-filter each source interval. This avoids the harsh aliasing that
+        # plain sample dropping would introduce for high-frequency effects.
+        out_count = max(1, (len(mono) * 22050) // rate)
+        resampled = []
+        for out_i in range(out_count):
+            left = out_i * rate / 22050.0
+            right = (out_i + 1) * rate / 22050.0
+            first = int(left)
+            last = min(len(mono), int(right + 0.999999))
+            acc = 0.0
+            weight_sum = 0.0
+            for src_i in range(first, last):
+                weight = max(0.0, min(right, src_i + 1.0) - max(left, float(src_i)))
+                acc += mono[src_i] * weight
+                weight_sum += weight
+            resampled.append(int(acc / weight_sum) if weight_sum else mono[min(first, len(mono)-1)])
+        mono = resampled
+        rate = 22050
+    return mono, min(rate, 22050)
+
+
+def _ima_encode_nibble(sample: int, predictor: int, index: int) -> tuple[int, int, int]:
+    step = IMA_STEP_TABLE[index]
+    diff = sample - predictor
+    code = 0
+    if diff < 0:
+        code = 8
+        diff = -diff
+    delta = step >> 3
+    if diff >= step:
+        code |= 4; diff -= step; delta += step
+    if diff >= (step >> 1):
+        code |= 2; diff -= step >> 1; delta += step >> 1
+    if diff >= (step >> 2):
+        code |= 1; delta += step >> 2
+    predictor += -delta if (code & 8) else delta
+    predictor = max(-32768, min(32767, predictor))
+    index += IMA_INDEX_TABLE[code & 7]
+    index = max(0, min(88, index))
+    return code, predictor, index
+
+
+def _encode_ima_adpcm_wav(samples: list[int], rate: int, block_align: int = 256) -> bytes:
+    if not samples:
+        raise ValueError("empty WAV")
+    samples_per_block = 1 + (block_align - 4) * 2
+    blocks = bytearray()
+    for base in range(0, len(samples), samples_per_block):
+        values = samples[base:base + samples_per_block]
+        predictor = values[0]
+        index = 0
+        block = bytearray(struct.pack("<hBB", predictor, index, 0))
+        for i in range(1, len(values), 2):
+            lo, predictor, index = _ima_encode_nibble(values[i], predictor, index)
+            if i + 1 < len(values):
+                hi, predictor, index = _ima_encode_nibble(values[i + 1], predictor, index)
+            else:
+                hi = 0
+            block.append((hi << 4) | lo)
+        if len(block) > block_align:
+            raise ValueError("IMA ADPCM block encoder overflow")
+        block.extend(b"\x00" * (block_align - len(block)))
+        blocks.extend(block)
+
+    avg_bytes = max(1, rate * block_align // samples_per_block)
+    # WAVEFORMATEX + IMA ADPCM extension: wSamplesPerBlock.
+    fmt_data = struct.pack("<HHIIHHHH", 0x0011, 1, rate, avg_bytes,
+                           block_align, 4, 2, samples_per_block)
+    chunks = (
+        b"fmt " + struct.pack("<I", len(fmt_data)) + fmt_data +
+        b"fact" + struct.pack("<II", 4, len(samples)) +
+        b"data" + struct.pack("<I", len(blocks)) + bytes(blocks)
+    )
+    body = b"WAVE" + chunks
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+def _convert_sound_payload_to_ima(payload: bytes) -> bytes | None:
+    if len(payload) < 12 or payload[:4] != b"RIFF" or payload[8:12] != b"WAVE":
+        return None
+    try:
+        samples, rate = _decode_pcm_wav_mono_22050(payload)
+        converted = _encode_ima_adpcm_wav(samples, rate)
+    except (wave.Error, EOFError, ValueError, struct.error, OverflowError):
+        return None
+    # Keep the original if ADPCM framing/padding would make a tiny sound larger.
+    return converted if len(converted) < len(payload) else None
+
+
+def convert_sfx(path: Path) -> tuple[int, int, int, int]:
+    """Convert supported WAV entries in the legacy count/(n_buff,size,payload) bank."""
+    raw = path.read_bytes()
+    if len(raw) < 4:
+        raise ValueError("SFX bank is shorter than its count")
+    count = I32.unpack_from(raw, 0)[0]
+    if count < 0 or count > 4096:
+        raise ValueError(f"invalid SFX count {count}")
+    pos = 4
+    out = bytearray(I32.pack(count))
+    converted_count = 0
+    for sound_no in range(count):
+        if pos + 8 > len(raw):
+            raise ValueError(f"sound {sound_no}: truncated bank header")
+        n_buff, size = struct.unpack_from("<ii", raw, pos)
+        pos += 8
+        if size < 0 or pos + size > len(raw):
+            raise ValueError(f"sound {sound_no}: invalid payload size {size}")
+        payload = raw[pos:pos + size]
+        pos += size
+        compressed = _convert_sound_payload_to_ima(payload)
+        if compressed is not None:
+            payload = compressed
+            converted_count += 1
+        out.extend(struct.pack("<ii", n_buff, len(payload)))
+        out.extend(payload)
+    if pos != len(raw):
+        raise ValueError(f"unexpected trailing bytes after {count} sounds: {len(raw)-pos}")
+    new_raw = bytes(out)
+    if converted_count:
+        path.write_bytes(new_raw)
+    return count, len(raw), len(new_raw), converted_count
+
 def convert_folder(data_dir: Path, log=print):
     data_dir = data_dir.resolve()
     if not data_dir.is_dir():
@@ -204,6 +381,7 @@ def convert_folder(data_dir: Path, log=print):
         shutil.rmtree(output)
     shutil.copytree(data_dir, output)
     files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
+    sfx_files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".sfx")
     if not files:
         raise ValueError(f"No .gfx files found in {data_dir}")
     total_saved = 0; total_images = 0
@@ -211,10 +389,22 @@ def convert_folder(data_dir: Path, log=print):
         count, old_size, new_size = convert_gfx(path)
         total_images += count
         total_saved += old_size - new_size
-        log(f"[{index}/{len(files)}] {path.relative_to(output)}: {count} images, {old_size:,} -> {new_size:,} bytes")
-    log(f"Finished: {len(files)} banks, {total_images} images. File-size change: {-total_saved:+,} bytes.")
+        log(f"[GFX {index}/{len(files)}] {path.relative_to(output)}: {count} images, {old_size:,} -> {new_size:,} bytes")
+    total_sfx_saved = 0; total_sounds = 0; total_sfx_converted = 0
+    for index, path in enumerate(sfx_files, 1):
+        try:
+            count, old_size, new_size, converted_count = convert_sfx(path)
+        except Exception as exc:
+            log(f"[SFX {index}/{len(sfx_files)}] {path.relative_to(output)}: left unchanged ({exc})")
+            continue
+        total_sounds += count
+        total_sfx_converted += converted_count
+        total_sfx_saved += old_size - new_size
+        log(f"[SFX {index}/{len(sfx_files)}] {path.relative_to(output)}: {count} sounds ({converted_count} IMA ADPCM), {old_size:,} -> {new_size:,} bytes")
+    log(f"Finished: {len(files)} graphics banks / {total_images} images; {len(sfx_files)} sound banks / {total_sounds} sounds; {total_sfx_converted} sound entries compressed to IMA ADPCM.")
+    log(f"File-size change: graphics {-total_saved:+,} bytes; SFX {-total_sfx_saved:+,} bytes (negative means smaller output).")
     log(f"Output: {output}")
-    log("Image dimensions and hotspots are unchanged. Pixel colors are quantized to <=256 colors per image.")
+    log("Graphics dimensions and hotspots are unchanged. Sound conversion only touches PCM WAV entries when IMA ADPCM is smaller; unsupported and already-compressed sounds are preserved.")
     return output
 
 

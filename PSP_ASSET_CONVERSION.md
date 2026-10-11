@@ -35,3 +35,12 @@ image encodings. It aborts on malformed/unknown `.gfx` records instead of
 silently copying a partially converted bank. The project archive does not
 include the proprietary/original `data` assets, so run the converter against
 your local asset folder.
+
+
+## Sound effects and PSP-1000 memory
+
+The converter also inspects legacy `.sfx` banks. Eligible uncompressed PCM WAV entries are downmixed to mono, resampled to at most 22,050 Hz, and encoded as standard 4-bit IMA ADPCM WAV **only when the new payload is smaller**. Unsupported, already-compressed, or too-small sounds are left unchanged. The bank container and sound indices remain unchanged.
+
+On PSP builds, the SDL_mixer output/mix format is set to signed 16-bit, 22,050 Hz mono. SDL_mixer stores `Mix_Chunk` effects in the mixer format, so this avoids expanding mono 22,050 Hz effects to the previous 44,100 Hz stereo representation (up to a 4x reduction in decoded SFX buffer bytes). This is an intentional PSP memory/quality trade-off: sound effects and music are mixed in mono at 22,050 Hz. Music source files are still streamed and are not transcoded by this step.
+
+The game prefers `data_psp/*.sfx` banks on PSP and falls back to the original `data/*.sfx` file when no converted counterpart exists. The log records the actual mixer rate/channels plus current and peak decoded SFX chunk bytes. Check these at runtime to confirm your particular SDL/PSP audio backend opened the expected mix format.
