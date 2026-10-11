@@ -3,11 +3,11 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
-#include <cstdint>
 
 #if defined(__PSP__)
 #include <malloc.h>
-extern "C" int sceKernelQueryMemoryInfo(unsigned int address, int* partitionId, int* blockId);
+#include <pspmodulemgr.h>  // PSP_MEMORY_PARTITION_USER
+#include <pspsysmem.h>     // PSP_SMEM_High, sceKernelAllocPartitionMemory
 #endif
 
 namespace {
@@ -34,6 +34,7 @@ bool EchoToPpsspp(const char* line) {
                std::strstr(line, "P8I SDL_CreateRGBSurface allocation failed") ||
                std::strstr(line, "gameplay checkpoint");
     }
+    if (std::strstr(line, "[BB-DIAG] memory.probe:")) return true;
     // The log file receives every diagnostic, but PPSSPP gets only decisive
     // checkpoints so verbose graphics/audio tracing does not bury the failure.
     if (!std::strstr(line, "[BB-DIAG]")) return true; // native errors / warnings
@@ -121,94 +122,105 @@ void BB_DiagClose() {
     }
 }
 
-
 #if defined(__PSP__)
 namespace {
-// PSP-1000 main user partition: 0x08800000..0x0A000000 (24 MiB).
-// sceKernelQueryMemoryInfo is a passive SysMemUserForUser query. A block ID of -1
-// (and partition ID of -1 or 2) means no SysMem block owns that address.
-// Scanning page starts gives a 4-KiB-resolution estimate of unallocated address space.
-static const unsigned int kPsp1000UserBase = 0x08800000u;
-static const unsigned int kPsp1000UserBytes = 24u * 1024u * 1024u;
-static const unsigned int kMemoryScanPageBytes = 4096u;
+// We deliberately do not use pspSdkTotalFreeUserMemSize(): the PSPSDK
+// implementation allocates/frees through libc while interrupts are disabled.
+// These probes use the PSP user partition directly and always release their
+// temporary blocks before returning. Results are reported as the bytes that
+// the PSP partition allocator actually accepted, not as an OS-reported guess.
+static const SceSize kUserProbeMinChunk = 4U * 1024U;
+static const unsigned int kUserProbeMaxBlocks = 2048;
+static SceUID g_userProbeBlocks[kUserProbeMaxBlocks];
 
-struct UserMemoryMapStats {
-    bool available;
-    unsigned int queryCalls;
-    unsigned int unallocatedPages;
-    unsigned int unallocatedBytes;
-    unsigned int largestUnallocatedRunBytes;
-    unsigned int queryNegativeReturns;
-    unsigned int unexpectedPartitionPages;
-    int probeResult;
-    int probePartition;
-    int probeBlock;
-};
-
-static UserMemoryMapStats ScanPsp1000UserAddressMap() {
-    UserMemoryMapStats stats = {};
-    stats.probePartition = -1;
-    stats.probeBlock = -1;
-
-    // Calibrate the import with a known-valid address before trusting scan results.
-    // If the import is unresolved/unsupported, never report the whole range as free.
-    int probeRc = sceKernelQueryMemoryInfo(
-        static_cast<unsigned int>(reinterpret_cast<uintptr_t>(&g_diagFile)),
-        &stats.probePartition, &stats.probeBlock);
-    stats.probeResult = probeRc;
-    if (probeRc < 0 || stats.probeBlock < 0 || stats.probePartition != 2) {
-        stats.available = false;
-        return stats;
-    }
-
-    unsigned int currentRunBytes = 0;
-    for (unsigned int offset = 0; offset < kPsp1000UserBytes; offset += kMemoryScanPageBytes) {
-        int partitionId = -1;
-        int blockId = -1;
-        const int rc = sceKernelQueryMemoryInfo(kPsp1000UserBase + offset, &partitionId, &blockId);
-        ++stats.queryCalls;
-        if (rc < 0) ++stats.queryNegativeReturns;
-
-        // -1/-1 is the SDK's documented result when no memory block owns the address.
-        // Treat a query error with other output values as unknown, not as free.
-        // A failed query must never be interpreted as a free page. Output values
-        // are initialized to -1 before each call, so gate both free tests on success.
-        const bool querySucceeded = rc >= 0;
-        const bool noBlock = querySucceeded && partitionId == -1 && blockId == -1;
-        const bool freeInUserPartition = querySucceeded && partitionId == 2 && blockId == -1;
-        const bool freePage = noBlock || freeInUserPartition;
-        const bool unknownPartition = !querySucceeded || (!freePage && (partitionId != 2 || blockId < 0));
-        if (unknownPartition) ++stats.unexpectedPartitionPages;
-
-        if (freePage) {
-            ++stats.unallocatedPages;
-            currentRunBytes += kMemoryScanPageBytes;
-            if (currentRunBytes > stats.largestUnallocatedRunBytes)
-                stats.largestUnallocatedRunBytes = currentRunBytes;
+static SceSize ProbeLargestUserPartitionBlock() {
+    // The PSP-2000 user partition is larger than the PSP-1000's, so use a
+    // 64 MiB upper bound rather than assuming a 24 MiB model.
+    SceSize low = 0;
+    SceSize high = 64U * 1024U * 1024U;
+    while (high - low > kUserProbeMinChunk) {
+        SceSize middle = (low + high) / 2U;
+        middle = (middle / kUserProbeMinChunk) * kUserProbeMinChunk;
+        if (middle <= low) middle = low + kUserProbeMinChunk;
+        const SceUID id = sceKernelAllocPartitionMemory(
+            PSP_MEMORY_PARTITION_USER, "bbdiag_max_probe", PSP_SMEM_High,
+            middle, NULL);
+        if (id >= 0) {
+            sceKernelFreePartitionMemory(id);
+            low = middle;
         } else {
-            currentRunBytes = 0;
+            high = middle;
         }
     }
-    stats.unallocatedBytes = stats.unallocatedPages * kMemoryScanPageBytes;
-    stats.available = true;
-    return stats;
+    return low;
 }
 
-static bool ShouldScanUserMemoryMap(const char* label) {
-    if (!label) return false;
-    return std::strstr(label, "after InitApp") != 0 ||
-           std::strstr(label, "picture bank loaded") != 0 ||
-           std::strstr(label, "after briefing image released") != 0 ||
-           std::strstr(label, "P8I SDL_CreateRGBSurface allocation failed") != 0 ||
-           std::strstr(label, "gameplay checkpoint") != 0;
+struct UserPartitionProbeResult {
+    unsigned long long allocatableBytes;
+    SceSize largestBlockBytes;
+    unsigned int blockCount;
+    unsigned int blocksHeld;
+    int truncated;
+};
+
+static UserPartitionProbeResult ProbeUserPartition() {
+    UserPartitionProbeResult result;
+    result.allocatableBytes = 0;
+    result.largestBlockBytes = ProbeLargestUserPartitionBlock();
+    result.blockCount = 0;
+    result.blocksHeld = 0;
+    result.truncated = 0;
+
+    // Greedy power-of-two allocations measure the sum of memory the PSP's
+    // actual user-partition allocator accepts. 4 KiB is the smallest probe,
+    // so the residual uncertainty is bounded by the small free regions that
+    // cannot fit a 4 KiB request. The static UID list avoids malloc during the
+    // measurement and does not grow with the reported free-memory amount. The
+    // field is intentionally labelled a probe/estimate rather than a passive
+    // hardware counter.
+    for (SceSize chunk = 32U * 1024U * 1024U;
+         chunk >= kUserProbeMinChunk; chunk >>= 1U) {
+        while (result.blockCount < kUserProbeMaxBlocks) {
+            const SceUID id = sceKernelAllocPartitionMemory(
+                PSP_MEMORY_PARTITION_USER, "bbdiag_total_probe", PSP_SMEM_High,
+                chunk, NULL);
+            if (id < 0) break;
+            g_userProbeBlocks[result.blockCount++] = id;
+            result.allocatableBytes += (unsigned long long)chunk;
+        }
+        if (result.blockCount >= kUserProbeMaxBlocks) {
+            // Reaching the fixed table is only truncation if another minimum
+            // block really is available; do not flag an exact-capacity result.
+            const SceUID extra = sceKernelAllocPartitionMemory(
+                PSP_MEMORY_PARTITION_USER, "bbdiag_cap_probe", PSP_SMEM_High,
+                kUserProbeMinChunk, NULL);
+            if (extra >= 0) {
+                result.truncated = 1;
+                sceKernelFreePartitionMemory(extra);
+            }
+            break;
+        }
+    }
+
+    result.blocksHeld = result.blockCount;
+    // Free in reverse order to encourage the system allocator to coalesce
+    // adjacent regions in the same order they were acquired.
+    while (result.blockCount > 0) {
+        --result.blockCount;
+        sceKernelFreePartitionMemory(g_userProbeBlocks[result.blockCount]);
+    }
+    // Report the number of blocks attempted/held as a useful effort metric;
+    // this is saved before the list is cleared above.
+    return result;
 }
 }
 #endif
 
-static void WriteLibcMemorySnapshot(const char* label) {
+static void WriteLibcMemorySnapshot(const char* label,
+                                    const char* userProbeFields) {
 #if defined(__PSP__)
-    // mallinfo is passive: it reports the free/used chunks inside newlib's heap.
-    // It is not by itself a report of the whole PSP-1000 user partition.
+    // mallinfo describes the newlib heap only. It does not include unreserved
+    // user-partition memory measured by the explicit PSP sysmem probe below.
     const struct mallinfo info = mallinfo();
     const unsigned long long arena = info.arena > 0 ? (unsigned long long)info.arena : 0ULL;
     const unsigned long long used = info.uordblks > 0 ? (unsigned long long)info.uordblks : 0ULL;
@@ -218,50 +230,52 @@ static void WriteLibcMemorySnapshot(const char* label) {
     const unsigned long long mappedRegions = info.hblks > 0 ? (unsigned long long)info.hblks : 0ULL;
     const unsigned long long totalManaged = arena + mapped;
     const unsigned long long totalUsed = used + mapped;
-
-    if (ShouldScanUserMemoryMap(label)) {
-        const UserMemoryMapStats map = ScanPsp1000UserAddressMap();
-        if (map.available) {
-            const unsigned long long totalFreeEstimate = (unsigned long long)map.unallocatedBytes + freeBytes;
-            BB_DiagPrintf(
-                "[BB-DIAG] memory: context='%s' psp_user_range='0x08800000-0x0A000000' "
-                "psp_user_map_unallocated_estimate=%u bytes (%u KiB) psp_user_map_largest_unallocated_estimate=%u bytes (%u KiB) "
-                "map_resolution=%u bytes map_query_calls=%u map_query_negative_returns=%u map_unexpected_pages=%u "
-                "libc_total_managed=%llu bytes (%llu KiB) libc_used=%llu bytes (%llu KiB) "
-                "libc_heap_free_chunks=%llu bytes (%llu KiB) libc_top_free_chunk=%llu bytes (%llu KiB) "
-                "libc_mapped_allocations=%llu bytes mapped_regions=%llu "
-                "user_free_total_estimate=%llu bytes (%llu KiB)\n",
-                label, map.unallocatedBytes, map.unallocatedBytes / 1024u,
-                map.largestUnallocatedRunBytes, map.largestUnallocatedRunBytes / 1024u,
-                kMemoryScanPageBytes, map.queryCalls, map.queryNegativeReturns, map.unexpectedPartitionPages,
-                totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
-                freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL, mapped, mappedRegions,
-                totalFreeEstimate, totalFreeEstimate / 1024ULL);
-        } else {
-            BB_DiagPrintf(
-                "[BB-DIAG] memory: context='%s' psp_user_map_scan=UNAVAILABLE probe_rc=%d "
-                "probe_partition=%d probe_block=%d libc_total_managed=%llu bytes (%llu KiB) "
-                "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
-                "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes mapped_regions=%llu\n",
-                label, map.probeResult, map.probePartition, map.probeBlock,
-                totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
-                freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL, mapped, mappedRegions);
-        }
-    } else {
-        // Per-image samples intentionally avoid repeating the 6,144-query map scan.
-        BB_DiagPrintf(
-            "[BB-DIAG] memory: context='%s' psp_user_map_scan=not_sampled_for_asset "
-            "libc_total_managed=%llu bytes (%llu KiB) libc_used=%llu bytes (%llu KiB) "
-            "libc_heap_free_chunks=%llu bytes (%llu KiB) libc_top_free_chunk=%llu bytes (%llu KiB) "
-            "libc_mapped_allocations=%llu bytes mapped_regions=%llu\n",
-            label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
-            freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL, mapped, mappedRegions);
-    }
+    BB_DiagPrintf(
+        "[BB-DIAG] memory: context='%s' %s"
+        "libc_total_managed=%llu bytes (%llu KiB) libc_used=%llu bytes (%llu KiB) "
+        "libc_heap_free_chunks=%llu bytes (%llu KiB) libc_top_free_chunk=%llu bytes (%llu KiB) "
+        "libc_mapped_allocations=%llu bytes mapped_regions=%llu\n",
+        label, userProbeFields ? userProbeFields : "",
+        totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
+        freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
+        mapped, mappedRegions);
 #else
     BB_DiagPrintf("[BB-DIAG] memory: context='%s' libc_heap_stats=PSP-only\n", label);
 #endif
 }
 
 void BB_DiagMemorySnapshot(const char* context) {
-    WriteLibcMemorySnapshot(context ? context : "(unknown)");
+    WriteLibcMemorySnapshot(context ? context : "(unknown)", "");
+}
+
+void BB_DiagMemoryProbeSnapshot(const char* context) {
+    const char* label = context ? context : "(unknown)";
+#if defined(__PSP__)
+    BB_DiagPrintf("[BB-DIAG] memory.probe: begin context='%s' method=temporary_user_partition_allocations min_chunk=%lu bytes\n",
+                  label, (unsigned long)kUserProbeMinChunk);
+    const UserPartitionProbeResult result = ProbeUserPartition();
+    const struct mallinfo afterProbe = mallinfo();
+    const unsigned long long libcFreeAfterProbe =
+        afterProbe.fordblks > 0 ? (unsigned long long)afterProbe.fordblks : 0ULL;
+    const unsigned long long combinedAllocatable =
+        result.allocatableBytes + libcFreeAfterProbe;
+    char fields[448];
+    std::snprintf(fields, sizeof(fields),
+        "user_partition_allocatable_probe=%llu bytes (%llu KiB) "
+        "user_partition_largest_probe=%lu bytes (%lu KiB) "
+        "userland_free_allocatable_estimate=%llu bytes (%llu KiB) "
+        "user_probe_min_chunk=%lu bytes user_probe_blocks=%u user_probe_truncated=%d ",
+        result.allocatableBytes, result.allocatableBytes / 1024ULL,
+        (unsigned long)result.largestBlockBytes,
+        (unsigned long)(result.largestBlockBytes / 1024U),
+        combinedAllocatable, combinedAllocatable / 1024ULL,
+        (unsigned long)kUserProbeMinChunk, result.blocksHeld, result.truncated);
+    BB_DiagPrintf("[BB-DIAG] memory.probe: complete context='%s' user_partition_allocatable_probe=%llu bytes largest_request=%lu bytes blocks=%u truncated=%d\n",
+                  label, result.allocatableBytes,
+                  (unsigned long)result.largestBlockBytes,
+                  result.blocksHeld, result.truncated);
+    WriteLibcMemorySnapshot(label, fields);
+#else
+    WriteLibcMemorySnapshot(label, "user_partition_probe=PSP-only ");
+#endif
 }

@@ -2919,7 +2919,7 @@ void Game::showBriefing(char* fn) {
         pbk_briefing.getSize() == 0 || pbk_briefing[0] == NULL) {
         BB_DiagPrintf("[BB-DIAG] briefing: load failed file='%s'; skipping briefing image\n",
                       fn ? fn : "(null)");
-        BB_DiagMemorySnapshot("briefing image load failed");
+        BB_DiagMemoryProbeSnapshot("briefing image load failed");
         pbk_briefing.clear();
         briefing = false;
         return;
@@ -2954,7 +2954,7 @@ void Game::showBriefing(char* fn) {
     const size_t releasedImages = pbk_briefing.clear();
     BB_DiagPrintf("[BB-DIAG] briefing: rendered to back buffer; released decoded images=%lu before level load\n",
                   static_cast<unsigned long>(releasedImages));
-    BB_DiagMemorySnapshot("after briefing image released, before level load");
+    BB_DiagMemoryProbeSnapshot("after briefing image released, before level load");
 }
 
 //-----------------------------------------------------------------------------

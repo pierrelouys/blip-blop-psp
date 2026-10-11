@@ -21,19 +21,10 @@ target_link_libraries(blipblop PRIVATE ${SDL2_LIBRARIES} ${SDL2_MIXER_LIBRARIES}
 target_compile_options(blipblop PRIVATE ${SDL2_CFLAGS_OTHER} ${SDL2_MIXER_CFLAGS_OTHER})
 
 if(PSP)
-    # Import the passive user-memory address query used by the diagnostic scanner.
-    # It queries block ownership; it does not allocate memory or disable interrupts.
-    # Use the PSP C compiler driver as the assembler-with-cpp when the toolchain
-    # has not provided a dedicated ASM compiler; never fall back to host gcc/as.
-    if(NOT CMAKE_ASM_COMPILER)
-        set(CMAKE_ASM_COMPILER "${CMAKE_C_COMPILER}" CACHE FILEPATH "PSP assembler compiler")
-    endif()
-    enable_language(ASM)
-    target_sources(blipblop PRIVATE bb_memquery.S)
     target_compile_definitions(blipblop PRIVATE __PSP__ PSP=1)
     # Input::update polls the PSP controller directly for reliable physical
     # button state even when SDL2 doesn't synthesize keyboard events.
-    target_link_libraries(blipblop PRIVATE pspctrl)
+    target_link_libraries(blipblop PRIVATE pspctrl pspuser)
     # Keep the PSP import/NID sections intact. PSPSDK's post-link
     # psp-fixup-imports pass needs these sections and fails if linker GC drops
     # their metadata, even when the executable itself links successfully.
