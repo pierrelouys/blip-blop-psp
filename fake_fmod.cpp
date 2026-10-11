@@ -309,15 +309,7 @@ signed char FSOUND_Stream_Close(FSOUND_STREAM* stream) {
 }
 
 signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
-    int outputRate = mixrate;
-#if defined(__PSP__)
-    // PCM effects are loaded into SDL_mixer's output format. Reducing the PSP
-    // output rate halves their decoded sample-buffer size while preserving
-    // stereo output; desktop builds retain the original requested rate.
-    outputRate = 22050;
-#endif
-    AudioDiag("audio.init: begin requested_rate=%d output_rate=%d channels=%d", mixrate,
-              outputRate,
+    AudioDiag("audio.init: begin rate=%d channels=%d", mixrate,
               maxsoftwarechannels);
     // SDL_mixer may not have every optional codec enabled in a given PSPSDK
     // build; WAV sound effects should still work when optional music codecs do
@@ -327,8 +319,8 @@ signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
     AudioDiag("audio.init: Mix_Init requested=0x%x returned=0x%x error='%s'",
               optional_codecs, codec_result, Mix_GetError());
     AudioDiag("audio.init: Mix_OpenAudio begin rate=%d format=0x%x channels=2 buffer=1024",
-              outputRate, MIX_DEFAULT_FORMAT);
-    if (Mix_OpenAudio(outputRate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
+              mixrate, MIX_DEFAULT_FORMAT);
+    if (Mix_OpenAudio(mixrate, MIX_DEFAULT_FORMAT, 2, 1024) == -1) {
         AudioDiag("audio.init: Mix_OpenAudio failed error='%s'", Mix_GetError());
         Mix_Quit();
         return 0;
