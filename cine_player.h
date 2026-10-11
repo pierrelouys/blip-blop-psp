@@ -1,4 +1,3 @@
-#include <string>
 
 #ifndef _CINEPlayer_
 #define _CINEPlayer_
@@ -66,7 +65,6 @@ protected:
 	*/
 
         std::ifstream fic_;
-	std::string activeScriptPath_;
 	char			buffer[BUFFER_SIZE + 1];
 	char			buffer2[BUFFER_SIZE + 1];
 

@@ -30,52 +30,17 @@
 
 #include "lgx_packer.h"
 #include "ben_debug.h"
-#include "bb_diag.h"
 #include "fonte.h"
 
 
 //-----------------------------------------------------------------------------
 
-Fonte::~Fonte()
-{
-    if (!filename_.empty())
-        BB_AssetEvent("UNLOAD", "font-bank", filename_.c_str(), 0, -1,
-                      "font object destroyed; glyph bytes logged individually");
-    for (std::size_t i = 0; i < pictab_.size(); ++i) {
-        if (!pictab_[i] || !pictab_[i]->Surf() || !pictab_[i]->Surf()->Get()) continue;
-        SDL_Surface* surface = pictab_[i]->Surf()->Get();
-        const long long bytes = surface->pitch > 0 && surface->h > 0
-            ? static_cast<long long>(surface->pitch) * surface->h : 0;
-        char name[256];
-        std::snprintf(name, sizeof(name), "%.190s#glyph[%lu]", filename_.c_str(),
-                      static_cast<unsigned long>(i));
-        BB_AssetEvent("UNLOAD", "font-glyph", name, bytes, -1,
-                      "decoded glyph surface pixel buffer released; SDL metadata excluded");
-    }
-}
-
 bool Fonte::load(const char * fic, int flags)
 {
-        if (!filename_.empty())
-            BB_AssetEvent("UNLOAD", "font-bank", filename_.c_str(), 0, -1,
-                          "font bank replaced by reload; glyph buffers logged individually");
-        for (std::size_t i = 0; i < pictab_.size(); ++i) {
-            if (!pictab_[i] || !pictab_[i]->Surf() || !pictab_[i]->Surf()->Get()) continue;
-            SDL_Surface* surface = pictab_[i]->Surf()->Get();
-            const long long bytes = surface->pitch > 0 && surface->h > 0
-                ? static_cast<long long>(surface->pitch) * surface->h : 0;
-            char name[256];
-            std::snprintf(name, sizeof(name), "%.190s#glyph[%lu]", filename_.c_str(),
-                          static_cast<unsigned long>(i));
-            BB_AssetEvent("UNLOAD", "font-glyph", name, bytes, -1,
-                          "glyph surface replaced by font reload");
-        }
         pictab_.clear();
         std::ifstream fh(fic, std::ios::binary);
 
 	if (!fh.good()) {
-                BB_AssetEvent("FAIL", "font-bank", fic, -1,
-                              BB_AssetFileSize(fic), "could not open font bank");
 		debug << "Fonte::load->Ne peut pas ouvrir " << fic << "\n";
 		return false;
 	}
@@ -106,15 +71,6 @@ bool Fonte::load(const char * fic, int flags)
             pictab_[i]->SetSpot(0, 0);
             //		pictab[i]->SetColorKey( RGB( 250, 212, 152));
             pictab_[i]->SetColorKey(RGB( 246, 205, 148));
-            if (surf && surf->Get()) {
-                SDL_Surface* surface = surf->Get();
-                const long long bytes = surface->pitch > 0 && surface->h > 0
-                    ? static_cast<long long>(surface->pitch) * surface->h : 0;
-                char name[256];
-                std::snprintf(name, sizeof(name), "%.190s#glyph[%d]", fic, i);
-                BB_AssetEvent("LOAD", "font-glyph", name, bytes, taille,
-                              "decoded glyph pixel buffer; pitch*height, SDL metadata excluded");
-            }
             //pictab[i]->SetColorKey(RGB(250, 206, 152));
 
             /*static int test_i = 1;
@@ -126,8 +82,6 @@ bool Fonte::load(const char * fic, int flags)
         }
 
         filename_ = fic;
-        BB_AssetEvent("LOAD", "font-bank", filename_.c_str(), 0,
-                      BB_AssetFileSize(fic), "glyph surfaces logged individually");
         flag_fic = flags;
         return true;
 }

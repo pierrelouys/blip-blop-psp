@@ -245,10 +245,6 @@ void FSOUND_Sample_Free(FSOUND_SAMPLE* sample) {
     delete sample;
 }
 
-unsigned int BB_FSOUND_Sample_GetDecodedBytes(FSOUND_SAMPLE* sample) {
-    return sample && sample->chunk ? static_cast<unsigned int>(sample->chunk->alen) : 0U;
-}
-
 FSOUND_STREAM* FSOUND_Stream_OpenFile(const char* filename,
                                       unsigned int mode, int) {
     AudioDiag("stream.open: begin path='%s' mode=0x%x",

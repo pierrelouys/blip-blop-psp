@@ -14,29 +14,11 @@
 #define TYPE_MOD 0
 #define TYPE_MP3 1
 
-MusicBank::~MusicBank() { clear(); }
-
-void MusicBank::clear() {
-    for (std::size_t i = 0; i < musicPaths_.size(); ++i) {
-        if (musicPaths_[i].empty()) continue; // failed loads have FAIL, not UNLOAD
-        char note[160];
-        std::snprintf(note, sizeof(note), "stream/decoder RAM is backend-managed and not exposed; %s",
-                      i < musicFileSizes_.size() ? "source size recorded" : "source size unknown");
-        BB_AssetEvent("UNLOAD", "music-track", musicPaths_[i].c_str(), -1,
-                      i < musicFileSizes_.size() ? musicFileSizes_[i] : -1, note);
-    }
-    musics_.clear();
-    musicPaths_.clear();
-    musicFileSizes_.clear();
-}
-
 bool MusicBank::open(const char* file, bool loop) {
     BB_DiagPrintf( "[BB-DIAG] musicbank.open: begin file='%s' loop=%d music_on=%d\n",
                  file ? file : "(null)", loop ? 1 : 0, music_on ? 1 : 0);
     fflush(stderr);
     if (!music_on) {
-        BB_AssetEvent("SKIP", "music-bank", file, 0, BB_AssetFileSize(file),
-                      "music disabled; manifest and tracks not opened");
         BB_DiagPrintf( "[BB-DIAG] musicbank.open: skipped because music is disabled\n");
         fflush(stderr);
         return true;
@@ -45,15 +27,11 @@ bool MusicBank::open(const char* file, bool loop) {
     std::ifstream f(file, std::ios::in);
 
     if (f.is_open() == 0) {
-        BB_AssetEvent("FAIL", "music-manifest", file, -1,
-                      BB_AssetFileSize(file), "could not open music manifest");
         debug << "MusicBank::load() -> Impossible d'ouvrir le fichier " << file
               << "\n";
         return false;
     }
 
-    BB_AssetEvent("LOAD", "music-manifest", file, 0, BB_AssetFileSize(file),
-                  "manifest parsed; file buffer is transient");
     int nb_musics;
     f >> nb_musics;
     BB_DiagPrintf( "[BB-DIAG] musicbank.open: count=%d file='%s'\n",
@@ -62,17 +40,12 @@ bool MusicBank::open(const char* file, bool loop) {
 
     if (nb_musics < 1) {
         f.close();
-        BB_AssetEvent("UNLOAD", "music-manifest", file, 0, BB_AssetFileSize(file),
-                      "invalid manifest rejected; transient file buffer closed");
         debug << "MusicBank::load() -> Fichier " << file << " corrompu ("
               << nb_musics << ")\n";
         return false;
     }
 
-    clear();
     musics_.resize(nb_musics);
-    musicPaths_.resize(nb_musics);
-    musicFileSizes_.resize(nb_musics, -1);
 
     for (int i = 0; i < nb_musics; i++) {
         int type;
@@ -84,23 +57,10 @@ bool MusicBank::open(const char* file, bool loop) {
         BB_DiagPrintf( "[BB-DIAG] musicbank.open: entry index=%d type=%d path='%s'\n",
                      i, type, fname.c_str());
         fflush(stderr);
-        const long long sourceBytes = BB_AssetFileSize(fname.c_str());
         if (type == TYPE_MOD) {
             musics_[i].reset(new ModMusic(fname));
         } else {  // TYPE_MP3
             musics_[i].reset(new Mp3Music(fname, loop));
-        }
-        musicFileSizes_[i] = sourceBytes;
-        if (musics_[i] && musics_[i]->IsLoaded()) {
-            musicPaths_[i] = fname;
-            BB_AssetEvent("LOAD", "music-track", fname.c_str(), -1,
-                          sourceBytes,
-                          type == TYPE_MOD
-                            ? "module loaded; resident RAM not exposed by backend"
-                            : "stream opened; decoder/buffer RAM not exposed by backend");
-        } else {
-            BB_AssetEvent("FAIL", "music-track", fname.c_str(), -1, sourceBytes,
-                          "music backend failed to load track");
         }
         BB_DiagPrintf( "[BB-DIAG] musicbank.open: entry loaded index=%d object=%p\n",
                      i, static_cast<void*>(musics_[i].get()));
@@ -108,8 +68,6 @@ bool MusicBank::open(const char* file, bool loop) {
     }
 
     f.close();
-    BB_AssetEvent("UNLOAD", "music-manifest", file, 0, BB_AssetFileSize(file),
-                  "manifest parsing complete; no persistent file buffer retained");
     BB_DiagPrintf( "[BB-DIAG] musicbank.open: end file='%s' count=%d\n",
                  file ? file : "(null)", nb_musics);
     fflush(stderr);

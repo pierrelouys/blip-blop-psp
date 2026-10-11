@@ -66,8 +66,6 @@ bool CINEPlayer::playScene(const char * file, SDL::Surface * s1, SDL::Surface * 
 	fflush(stderr);
 
 	if (fic_.is_open() == 0) {
-                BB_AssetEvent("FAIL", "cinematic-script", file, -1,
-                              BB_AssetFileSize(file), "could not open cinematic script");
 		debug << "CINEPlayer -> Cannot open file " << file << "\n";
 		return false;
 	}

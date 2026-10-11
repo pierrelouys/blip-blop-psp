@@ -2,7 +2,6 @@
 
 #include <memory>
 #include <vector>
-#include <string>
 
 #include "ben_debug.h"
 #include "fmod.h"
@@ -15,7 +14,6 @@ class Music {
     virtual void Play() const = 0;
     virtual void Stop() const = 0;
     virtual void set_volume(int v) = 0;
-    virtual bool IsLoaded() const = 0;
 };
 
 // TODO: ModMusic appears to be unused. Make sure it can safely be removed to
@@ -36,7 +34,6 @@ class ModMusic : public Music {
     void set_volume(int v) override {
         if (mod_) FMUSIC_SetMasterVolume(mod_, v);
     }
-    bool IsLoaded() const override { return mod_ != nullptr; }
 
    private:
     FMUSIC_MODULE* mod_;
@@ -59,7 +56,6 @@ class Mp3Music : public Music {
     void set_volume(int) override {
         // SDL_mixer uses a global music volume; retain the old per-track no-op.
     }
-    bool IsLoaded() const override { return mp3_ != nullptr; }
 
    private:
     FSOUND_STREAM* mp3_;
@@ -68,13 +64,8 @@ class Mp3Music : public Music {
 class MusicBank {
    protected:
     std::vector<std::unique_ptr<Music>> musics_;
-    std::vector<std::string> musicPaths_;
-    std::vector<long long> musicFileSizes_;
 
    public:
-    MusicBank() = default;
-    ~MusicBank();
-    void clear();
     void setVol(int v);
     bool open(const char* file, bool loop = true);
     void play(int n);

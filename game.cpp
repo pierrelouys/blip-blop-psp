@@ -26,7 +26,6 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
-#include <string>
 
 #include "ben_debug.h"
 #include "ben_divers.h"
@@ -97,8 +96,6 @@ static void BB_DiagPauseForInput(const char* reason) {
     BB_DiagPrintf("[BB-DIAG] gameplay: PAUSE resumed key=0x%08x reason='%s'\n", key, reason);
     in.waitClean();
 }
-
-static std::string g_assetLevelPath;
 
 //-----------------------------------------------------------------------------
 
@@ -619,14 +616,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         return false;
     }
     BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau opened level file='%s'\n", nom_niveau);
-    if (!g_assetLevelPath.empty()) {
-        BB_AssetEvent("UNLOAD", "level-state", g_assetLevelPath.c_str(), -1, -1,
-                      "replaced by a new level load");
-    }
-    g_assetLevelPath = nom_niveau ? nom_niveau : "(null)";
-    BB_AssetEvent("LOAD", "level-state", g_assetLevelPath.c_str(), -1,
-                  BB_AssetFileSize(nom_niveau),
-                  "level file is parsed into gameplay objects; resident aggregate unknown");
 
     debug
         << "---------------------------------------------------------------\n";
@@ -1103,11 +1092,6 @@ void Game::releaseNiveau() {
     list_meteo.clear();
     list_bulles.clear();
 
-    if (!g_assetLevelPath.empty()) {
-        BB_AssetEvent("UNLOAD", "level-state", g_assetLevelPath.c_str(), -1, -1,
-                      "level gameplay objects released; aggregate heap footprint not directly measurable");
-        g_assetLevelPath.clear();
-    }
 }
 
 //-----------------------------------------------------------------------------

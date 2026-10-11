@@ -49,10 +49,8 @@ private:
 	int			ysize;				// Hauteur de l'image
 	int			xspot;				// X du point chaud
 	int			yspot;				// Y du point chaud
-        std::string assetPath_;
 
 	void FindSize();
-        void LogLoadedBMP(const char* file);
 
 public:
 	Picture();

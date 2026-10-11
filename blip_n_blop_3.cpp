@@ -463,7 +463,6 @@ static bool InitApp(int nCmdShow) {
 #undef main
 int main(int argc, char** argv) {
     BB_DiagInit();
-    BB_AssetLogInit();
     BB_DiagPrintf("[BB-DIAG] main: argc=%d\n", argc);
     char lpCmdLine[512] = {0};
     for (int i = 1; i < argc; i++) {
@@ -487,7 +486,6 @@ int main(int argc, char** argv) {
     if (!InitApp(nCmdShow)) {
         BB_DiagPrintf( "[BB-DIAG] main: InitApp returned failure\n");
         fflush(stderr);
-        BB_AssetLogClose();
         BB_DiagClose();
         return -1;
     }
@@ -531,8 +529,6 @@ int main(int argc, char** argv) {
     save_BB3_config(CONFIG_FILE);
 
     BB_DiagPrintf("[BB-DIAG] main: normal shutdown\n");
-    releaseTxtData();
-    BB_AssetLogClose();
     BB_DiagClose();
     return 0;
 }  // WinMain ------------------------
