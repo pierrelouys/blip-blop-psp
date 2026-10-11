@@ -326,8 +326,6 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
     BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau chargeNiveau begin path='%s'\n", nom_niveau);
     if (!chargeNiveau(nom_niveau)) {
         BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau FAILED because chargeNiveau returned false path='%s'\n", nom_niveau);
-        // chargeNiveau may already have allocated banks and level arrays.
-        releaseNiveau();
         return false;
     }
     BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau chargeNiveau OK path='%s'; entering level setup\n", nom_niveau);
@@ -1093,32 +1091,11 @@ void Game::releaseNiveau() {
 
     list_meteo.clear();
     list_bulles.clear();
-
-    // Release level-only assets even when the next level omits optional banks.
-    // Otherwise old enemy/RPG, sound and music resources can stay resident.
-    pbk_decor.clear();
-    pbk_niveau.clear();
-    pbk_ennemis.clear();
-    pbk_rpg.clear();
-    sbk_niveau.clear();
-    mbk_niveau.clear();
-    BB_DiagMemorySnapshot("level resources released");
 }
 
 //-----------------------------------------------------------------------------
 
 void Game::updateAll() {
-    // Periodically sample during active gameplay so slow leaks are visible
-    // even when no level or graphics bank is being loaded.
-    static Uint32 lastMemorySampleTicks = 0;
-    const Uint32 memorySampleTicks = SDL_GetTicks();
-    if (lastMemorySampleTicks == 0) {
-        lastMemorySampleTicks = memorySampleTicks;
-    } else if (memorySampleTicks - lastMemorySampleTicks >= 5000U) {
-        BB_DiagMemorySnapshot("gameplay checkpoint");
-        lastMemorySampleTicks = memorySampleTicks;
-    }
-
     /*
             if ( scroll_speed < 1)
                     scroll_speed = 1;

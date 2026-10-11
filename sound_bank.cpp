@@ -38,13 +38,6 @@ void SoundBank::reload() {
     }
 }
 
-void SoundBank::clear() {
-    tab_.clear();
-    std::vector<std::unique_ptr<Sound> > empty;
-    tab_.swap(empty);
-    filename_.clear();
-}
-
 bool SoundBank::loadSFX(const char* nom_fic) {
     int n_buff;  // Nombre de buffers
     int taille;  // Taille d'un WAV
@@ -65,8 +58,6 @@ bool SoundBank::loadSFX(const char* nom_fic) {
         debug << "SoundBank::loadSFX() -> Fichier " << nom_fic << " corrompu\n";
         return false;
     }
-    // Do not keep the previous sample bank resident while replacing it.
-    clear();
     tab_.resize(nb_snd);
 
     for (int i = 0; i < nb_snd; i++) {
