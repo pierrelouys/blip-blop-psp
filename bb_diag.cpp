@@ -6,7 +6,6 @@
 
 #if defined(__PSP__)
 #include <malloc.h>
-#include <pspsdk.h>
 #include <pspsysmem.h>
 #endif
 
@@ -126,10 +125,10 @@ void BB_DiagMemorySnapshot(const char* context) {
     // counter is not a useful measure of these allocations; mallinfo reports
     // the allocator arena and its allocated/free blocks instead.
     const struct mallinfo info = mallinfo();
-    // These are deliberately separate from libc mallinfo(): they report the
-    // PSP user partition(s) and kernel partition, not just newlib's heap.
-    const unsigned long long pspUserFree =
-        (unsigned long long)pspSdkTotalFreeUserMemSize();
+    // Keep the kernel-partition counters separate from libc mallinfo().
+    // Do NOT call pspSdkTotalFreeUserMemSize() here: PSPSDK implements it by
+    // repeatedly probing malloc sizes while interrupts are disabled, so it is
+    // not a passive query and can stall or perturb low-memory measurements.
     const unsigned long long pspKernelFree =
         (unsigned long long)sceKernelTotalFreeMemSize();
     const unsigned long long pspKernelLargest =
@@ -146,13 +145,12 @@ void BB_DiagMemorySnapshot(const char* context) {
         "[BB-DIAG] memory: context='%s' libc_total_managed=%llu bytes (%llu KiB) "
         "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
         "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
-        "mapped_regions=%llu psp_user_partition_free_total=%llu bytes (%llu KiB) "
+        "mapped_regions=%llu psp_user_partition_free_total=NOT_SAMPLED "
         "psp_kernel_partition_free_total=%llu bytes (%llu KiB) "
         "psp_kernel_largest_free_block=%llu bytes (%llu KiB)\n",
         label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
         freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
         mapped, mappedRegions,
-        pspUserFree, pspUserFree / 1024ULL,
         pspKernelFree, pspKernelFree / 1024ULL,
         pspKernelLargest, pspKernelLargest / 1024ULL);
 #else
