@@ -95,23 +95,20 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     int depth;
 
 #if defined(__PSP__)
-    // Keep the primary/back buffers in 32-bit format for SDL_Renderer
-    // presentation. Decoded/off-screen surfaces can use RGB565 to save RAM.
-    // The primary/back buffers are the surfaces created with flags == 0.
     if (flags == 0) {
-        depth = 32;
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-        rmask = 0xff000000;
-        gmask = 0x00ff0000;
-        bmask = 0x0000ff00;
-        amask = 0x000000ff;
-#else
-        rmask = 0x000000ff;
-        gmask = 0x0000ff00;
-        bmask = 0x00ff0000;
-        amask = 0xff000000;
-#endif
+        // Only the 640x480 primary/back buffers use BGR565. SDL's PSP
+        // renderer supports this native 16-bit texture format, reducing the
+        // two framebuffers by 1,200 KiB and the tiled presentation textures
+        // by another 640 KiB versus 32-bit presentation.
+        depth = 16;
+        rmask = 0x001F;
+        gmask = 0x07E0;
+        bmask = 0xF800;
+        amask = 0;
     } else {
+        // Preserve the existing RGB565 format for decoded sprites, fonts,
+        // level graphics and other off-screen surfaces. LGX decoding maps
+        // colours between the framebuffer and asset formats as needed.
         depth = 16;
         rmask = 0xF800;
         gmask = 0x07E0;

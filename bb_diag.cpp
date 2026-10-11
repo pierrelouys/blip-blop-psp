@@ -6,6 +6,7 @@
 
 #if defined(__PSP__)
 #include <malloc.h>
+#include <pspsdk.h>
 #endif
 
 namespace {
@@ -49,12 +50,24 @@ bool EchoToPpsspp(const char* line) {
            std::strstr(line, "no PART_LEVEL") ||
            std::strstr(line, "Game::go") ||
            std::strstr(line, "main:") ||
-           std::strstr(line, "input.pad");
+           std::strstr(line, "input.pad") ||
+           std::strstr(line, "phase=pre-open-snapshot-skipped") ||
+           std::strstr(line, "phase=file-open-before") ||
+           std::strstr(line, "phase=file-open-after");
 }
 }
 
 void BB_DiagInit() {
-    EnsureOpen();
+    // Always begin a fresh diagnostic session, even if a static initializer
+    // happened to open the log before main().
+    if (g_diagFile) {
+        std::fflush(g_diagFile);
+        std::fclose(g_diagFile);
+        g_diagFile = 0;
+    }
+    g_diagInitTried = true;
+    g_diagFile = std::fopen("bb-diagnostics.log", "w");
+    if (!g_diagFile) g_diagFile = std::fopen("data/bb-diagnostics.log", "w");
     if (!g_diagFile) {
         std::fprintf(stderr, "[BB-DIAG] FATAL: could not open bb-diagnostics.log or data/bb-diagnostics.log for writing\n");
         std::fflush(stderr);
@@ -112,9 +125,9 @@ void BB_DiagClose() {
 void BB_DiagMemorySnapshot(const char* context) {
     const char* label = context ? context : "(unknown)";
 #if defined(__PSP__)
-    // The game and SDL use newlib malloc/new. The kernel-partition free-space
-    // counter is not a useful measure of these allocations; mallinfo reports
-    // the allocator arena and its allocated/free blocks instead.
+    // mallinfo() measures allocations handled by newlib. The PSP SDK user
+    // partition query is more expensive and is only sampled at milestones;
+    // calling it once per image adds noise and makes failures harder to isolate.
     const struct mallinfo info = mallinfo();
     const unsigned long long arena = info.arena > 0 ? (unsigned long long)info.arena : 0ULL;
     const unsigned long long used = info.uordblks > 0 ? (unsigned long long)info.uordblks : 0ULL;
@@ -124,12 +137,35 @@ void BB_DiagMemorySnapshot(const char* context) {
     const unsigned long long mappedRegions = info.hblks > 0 ? (unsigned long long)info.hblks : 0ULL;
     const unsigned long long totalManaged = arena + mapped;
     const unsigned long long totalUsed = used + mapped;
+
+    const bool sampleUserPartition =
+        std::strstr(label, "after InitApp") != 0 ||
+        std::strstr(label, "picture bank loaded") != 0 ||
+        std::strstr(label, "picture bank cleared") != 0 ||
+        std::strstr(label, "before level object cleanup") != 0 ||
+        std::strstr(label, "after level object cleanup") != 0 ||
+        std::strstr(label, "before level picture release") != 0 ||
+        std::strstr(label, "after level picture release") != 0 ||
+        std::strstr(label, "gameplay checkpoint") != 0;
+    char userPartitionText[64];
+    if (sampleUserPartition) {
+        const unsigned long long userPartitionFree =
+            (unsigned long long)pspSdkTotalFreeUserMemSize();
+        std::snprintf(userPartitionText, sizeof(userPartitionText),
+                      "%llu bytes (%llu KiB)", userPartitionFree,
+                      userPartitionFree / 1024ULL);
+    } else {
+        std::snprintf(userPartitionText, sizeof(userPartitionText), "not_sampled");
+    }
+
     BB_DiagPrintf(
-        "[BB-DIAG] memory: context='%s' libc_total_managed=%llu bytes (%llu KiB) "
-        "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
-        "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
-        "mapped_regions=%llu\n",
-        label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
+        "[BB-DIAG] memory: context='%s' user_partition_free=%s "
+        "libc_total_managed=%llu bytes (%llu KiB) libc_used=%llu bytes (%llu KiB) "
+        "libc_heap_free_chunks=%llu bytes (%llu KiB) "
+        "libc_topmost_free_chunk=%llu bytes (%llu KiB) "
+        "libc_mapped_allocations=%llu bytes mapped_regions=%llu\n",
+        label, userPartitionText,
+        totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
         freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
         mapped, mappedRegions);
 #else
