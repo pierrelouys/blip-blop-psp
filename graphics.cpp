@@ -8,6 +8,7 @@
 #include <pspkernel.h>
 PSP_MODULE_INFO("BlipBlop", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
+PSP_HEAP_SIZE_KB(-1);
 #endif
 
 // PSP GE textures are limited to 512x512. The game renders into a 640x480

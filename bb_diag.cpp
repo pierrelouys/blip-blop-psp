@@ -6,6 +6,8 @@
 
 #if defined(__PSP__)
 #include <malloc.h>
+#include <pspsdk.h>
+#include <pspsysmem.h>
 #endif
 
 namespace {
@@ -22,9 +24,12 @@ void EnsureOpen() {
 }
 
 bool EchoToPpsspp(const char* line) {
+    // The four explicit PSP-wide probes are important even though they are sparse.
+    if (std::strstr(line, "[BB-DIAG] PSP checkpoint:")) return true;
     // Keep per-image memory samples in the file; echo only useful checkpoints.
     if (std::strstr(line, "[BB-DIAG] memory:")) {
         return std::strstr(line, "after InitApp") ||
+               std::strstr(line, "PSP checkpoint") ||
                std::strstr(line, "picture bank loaded") ||
                std::strstr(line, "before level picture release") ||
                std::strstr(line, "after level picture release") ||
@@ -143,5 +148,31 @@ void BB_DiagMemorySnapshot(const char* context) {
 #else
     BB_DiagPrintf(
         "[BB-DIAG] memory: context='%s' libc_heap_stats=PSP-only\n", label);
+#endif
+}
+
+
+void BB_DiagPspMemoryCheckpoint(const char* context) {
+    const char* label = context ? context : "(unknown)";
+#if defined(__PSP__)
+    // This PSPSDK routine probes user memory by allocating/freeing blocks and
+    // disables interrupts while probing. Deliberately call it only at the four
+    // requested milestones, never from the per-image diagnostics.
+    const unsigned int userFree = (unsigned int)pspSdkTotalFreeUserMemSize();
+    // These sceKernel* counters refer to the kernel partition, not user heap.
+    // Keep their names explicit so they cannot be mistaken for user memory.
+    const unsigned int kernelFree = (unsigned int)sceKernelTotalFreeMemSize();
+    const unsigned int kernelLargest = (unsigned int)sceKernelMaxFreeMemSize();
+    // Take libc stats after the PSPSDK probe has returned and freed its probes.
+    BB_DiagMemorySnapshot(label);
+    BB_DiagPrintf(
+        "[BB-DIAG] PSP checkpoint: context='%s' user_partition_free=%u bytes (%u KiB) "
+        "kernel_partition_free=%u bytes (%u KiB) "
+        "kernel_partition_largest_free_block=%u bytes (%u KiB)\n",
+        label, userFree, userFree / 1024U, kernelFree, kernelFree / 1024U,
+        kernelLargest, kernelLargest / 1024U);
+#else
+    BB_DiagMemorySnapshot(label);
+    BB_DiagPrintf("[BB-DIAG] PSP checkpoint: context='%s' PSP-only counters unavailable on host\n", label);
 #endif
 }
