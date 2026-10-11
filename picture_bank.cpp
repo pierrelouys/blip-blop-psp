@@ -27,7 +27,6 @@
 #include <stdint.h>
 #include <limits>
 #include <cstdlib>
-#include <string>
 #include <cstdarg>
 #include "ben_debug.h"
 #include "dd_gfx.h"
@@ -72,39 +71,6 @@ std::size_t PictureBank::clear() {
     return oldCount;
 }
 
-static bool ValidateP8IBlob(const void* blob, size_t size,
-                            unsigned long long* decodedBytes) {
-    if (!blob || size < sizeof(LGX_HEADER) + 768U) return false;
-    const LGX_HEADER* h = static_cast<const LGX_HEADER*>(blob);
-    if (h->id[0] != 'P' || h->id[1] != '8' || h->id[2] != 'I' ||
-        (h->version != 0 && h->version != 1) || h->depth != 8 ||
-        h->xsize == 0 || h->ysize == 0) return false;
-    const uint64_t pixels = (uint64_t)h->xsize * (uint64_t)h->ysize;
-    if (pixels > 16ULL * 1024ULL * 1024ULL) return false;
-    const unsigned char* encoded = static_cast<const unsigned char*>(blob) + sizeof(LGX_HEADER) + 768U;
-    const size_t encodedSize = size - sizeof(LGX_HEADER) - 768U;
-    size_t cursor = 0;
-    uint64_t produced = 0;
-    while (produced < pixels) {
-        if (cursor >= encodedSize) return false;
-        const unsigned char token = encoded[cursor++];
-        const size_t count = (token & 0x80) ? (size_t)(token & 0x7f) + 1U
-                                             : (size_t)token + 1U;
-        if (count > pixels - produced) return false;
-        if (token & 0x80) {
-            if (cursor >= encodedSize) return false;
-            ++cursor;
-        } else {
-            if (count > encodedSize - cursor) return false;
-            cursor += count;
-        }
-        produced += count;
-    }
-    if (cursor != encodedSize) return false;
-    *decodedBytes = pixels;
-    return true;
-}
-
 static bool ValidateLGXBlob(const void* blob, size_t size,
                             unsigned long long* decodedBytes) {
     if (!blob || size < sizeof(LGX_HEADER)) {
@@ -113,8 +79,6 @@ static bool ValidateLGXBlob(const void* blob, size_t size,
     }
 
     const LGX_HEADER* h = static_cast<const LGX_HEADER*>(blob);
-    if (h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I')
-        return ValidateP8IBlob(blob, size, decodedBytes);
     if (h->id[0] != 'L' || h->id[1] != 'G' || h->id[2] != 'X') {
         GfxDiag("LGX invalid magic %.3s size=%lu", h->id, (unsigned long)size);
         return false;
@@ -194,25 +158,12 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     int yspot;
     int version;
 
+    GfxDiag("load begin path='%s'", file ? file : "(null)");
     char memoryContext[160];
     std::snprintf(memoryContext, sizeof(memoryContext), "graphics load begin %.100s",
                   file ? file : "(null)");
     BB_DiagMemorySnapshot(memoryContext);
-    std::string resolvedPath = file ? file : "";
-#if defined(__PSP__)
-    // Converted indexed banks live beside the original data as data_psp/*.gfx.
-    // Fall back to the original asset if a converted counterpart is absent.
-    if (resolvedPath.compare(0, 5, "data/") == 0) {
-        const std::string candidate = std::string("data_psp/") + resolvedPath.substr(5);
-        std::ifstream converted(candidate.c_str(), std::ios::binary);
-        if (converted.good()) {
-            resolvedPath = candidate;
-            converted.close();
-        }
-    }
-#endif
-    GfxDiag("load begin path='%s' resolved='%s'", file ? file : "(null)", resolvedPath.c_str());
-    std::ifstream fic(resolvedPath.c_str(), std::ios::binary);
+    std::ifstream fic(file, std::ios::binary);
     if (!fic.good()) {
         GfxDiag("open failed path='%s'", file ? file : "(null)");
         debug << "PictureBank::loadGFX() - Impossible de charger le fichier "
@@ -295,10 +246,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         }
         GfxDiag("image[%d] decode begin estimatedSurfaceBytes=%llu bankBytesBefore=%llu",
                 i, imageDecodedBytes, decodedBytesTotal);
-        if (h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I')
-            surf = LGXpaker.loadP8I(ptr, (size_t)size, flag, &version);
-        else
-            surf = LGXpaker.loadLGX(ptr, flag, &version);
+        surf = LGXpaker.loadLGX(ptr, flag, &version);
         free(ptr);
 
         GfxDiag("image[%d] decode end surface=%p version=%d", i,
