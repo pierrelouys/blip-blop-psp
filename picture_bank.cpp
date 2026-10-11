@@ -22,6 +22,7 @@
 #include <fstream>
 
 #include <stdio.h>
+#include <cstdio>
 #include <string.h>
 #include <stdint.h>
 #include <limits>
@@ -44,6 +45,15 @@ static void GfxDiag(const char* fmt, ...) {
 
 std::size_t PictureBank::clear() {
     const std::size_t oldCount = tab_.size();
+    unsigned long long oldPixelBytes = 0;
+    for (std::size_t i = 0; i < tab_.size(); ++i) {
+        if (!tab_[i] || !tab_[i]->Surf() || !tab_[i]->Surf()->Get()) continue;
+        const SDL_Surface* surface = tab_[i]->Surf()->Get();
+        if (surface->pitch > 0 && surface->h > 0) {
+            oldPixelBytes += static_cast<unsigned long long>(surface->pitch) *
+                             static_cast<unsigned long long>(surface->h);
+        }
+    }
     // Picture::~Picture() releases each SDL surface as the unique_ptr is
     // destroyed. Swapping with an empty vector also releases the pointer array.
     tab_.clear();
@@ -53,8 +63,10 @@ std::size_t PictureBank::clear() {
     flag_fic = 0;
     trans_fic = true;
     if (oldCount != 0) {
-        GfxDiag("bank clear released images=%lu\n",
-                static_cast<unsigned long>(oldCount));
+        GfxDiag("bank clear released images=%lu decoded_pixel_bytes=%llu (%llu KiB)\n",
+                static_cast<unsigned long>(oldCount), oldPixelBytes,
+                oldPixelBytes / 1024ULL);
+        BB_DiagMemorySnapshot("picture bank cleared");
     }
     return oldCount;
 }
@@ -147,6 +159,10 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     int version;
 
     GfxDiag("load begin path='%s'", file ? file : "(null)");
+    char memoryContext[160];
+    std::snprintf(memoryContext, sizeof(memoryContext), "graphics load begin %.100s",
+                  file ? file : "(null)");
+    BB_DiagMemorySnapshot(memoryContext);
     std::ifstream fic(file, std::ios::binary);
     if (!fic.good()) {
         GfxDiag("open failed path='%s'", file ? file : "(null)");
@@ -235,6 +251,11 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
 
         GfxDiag("image[%d] decode end surface=%p version=%d", i,
                 (void*)surf, surf ? version : -1);
+        if (surf != NULL && surf->Get() != NULL &&
+            surf->Get()->pitch > 0 && surf->Get()->h > 0) {
+            imageDecodedBytes = static_cast<unsigned long long>(surf->Get()->pitch) *
+                                static_cast<unsigned long long>(surf->Get()->h);
+        }
         if (surf == NULL) {
             GfxDiag("image[%d] decoder returned null; releasing partial bank", i);
             debug << "PictureBank::loadGFX() - surface à NULL\n";
@@ -256,15 +277,21 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
             GfxDiag("image[%d] color key end", i);
         }
         decodedBytesTotal += imageDecodedBytes;
-        GfxDiag("image[%d] complete totalDecodedSurfaceBytes=%llu", i,
-                decodedBytesTotal);
+        GfxDiag("image[%d] complete actualSurfaceBytes=%llu totalDecodedSurfaceBytes=%llu",
+                i, imageDecodedBytes, decodedBytesTotal);
+        std::snprintf(memoryContext, sizeof(memoryContext), "graphics image %d %.80s",
+                      i, file ? file : "(null)");
+        BB_DiagMemorySnapshot(memoryContext);
     }
 
     filename_ = file;
     flag_fic = flag;
     trans_fic = trans;
-    GfxDiag("load complete path='%s' images=%d estimatedDecodedBytes=%llu",
-            file, nb_pic, decodedBytesTotal);
+    GfxDiag("load complete path='%s' images=%d actualDecodedPixelBytes=%llu (%llu KiB)",
+            file, nb_pic, decodedBytesTotal, decodedBytesTotal / 1024ULL);
+    std::snprintf(memoryContext, sizeof(memoryContext), "picture bank loaded %.100s",
+                  file ? file : "(null)");
+    BB_DiagMemorySnapshot(memoryContext);
     return true;
 }
 
