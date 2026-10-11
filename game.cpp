@@ -83,6 +83,10 @@
 
 Personnage dummyPlayer;
 
+// The first mission background is preloaded before global gameplay assets to
+// avoid a large contiguous allocation after heap fragmentation.
+static std::string g_preloadedLevelBackgroundPath;
+
 // Global player art, HUD fonts and shared sound samples are used only while a
 // match is active. Release them together on every exit path so a failed/short
 // match does not leave the next menu or match competing with stale resources.
@@ -105,6 +109,7 @@ static void ReleaseGameplayResources() {
     mbk_niveau.clear();
 
     pbk_decor.clear();
+    g_preloadedLevelBackgroundPath.clear();
     pbk_niveau.clear();
     pbk_ennemis.clear();
     pbk_rpg.clear();
@@ -116,6 +121,54 @@ static void ReleaseGameplayResources() {
 static bool EnsureInterfaceMusicLoaded() {
     if (!music_on || mbk_inter.getSize() != 0) return true;
     return mbk_inter.open("data/inter.mbk", false);
+}
+
+// The first mission background is the largest early gameplay allocation.
+// Allocate it before loading the many smaller player sprites/fonts/sounds so
+// heap fragmentation cannot prevent a 640x480 surface allocation later.
+static bool PreloadFirstLevelBackground(const char* levelPath) {
+    g_preloadedLevelBackgroundPath.clear();
+    pbk_decor.clear();
+
+    std::ifstream level(levelPath, std::ios::binary);
+    if (!level) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: cannot open first level '%s' to preload background\n",
+                      levelPath ? levelPath : "(null)");
+        return false;
+    }
+
+    char backgroundName[21] = {0};
+    level.read(backgroundName, 20);
+    if (level.gcount() != 20) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: first level '%s' has no complete background field\n",
+                      levelPath);
+        return false;
+    }
+    backgroundName[20] = '\0';
+    size_t nameLength = 0;
+    while (nameLength < 20 && backgroundName[nameLength] != '\0') ++nameLength;
+    if (nameLength == 0) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: first level '%s' has an empty background field\n",
+                      levelPath);
+        return false;
+    }
+
+    const std::string backgroundPath = std::string("data/") +
+                                       std::string(backgroundName, nameLength);
+    BB_DiagPrintf("[BB-DIAG] gameplay: preloading first level background='%s' before global gameplay assets\n",
+                  backgroundPath.c_str());
+    BB_DiagMemorySnapshot("before first-level background preload");
+    if (!pbk_decor.loadGFX(backgroundPath.c_str(), DDSURF_SYSTEM)) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: first-level background preload FAILED path='%s'\n",
+                      backgroundPath.c_str());
+        pbk_decor.clear();
+        BB_DiagMemorySnapshot("first-level background preload failed");
+        return false;
+    }
+
+    g_preloadedLevelBackgroundPath = backgroundPath;
+    BB_DiagMemorySnapshot("after first-level background preload");
+    return true;
 }
 
 // Deliberate diagnostic stop. The file is flushed before waiting; a fresh
@@ -166,27 +219,64 @@ void Game::jouePartie(int nbj, int idj) {
     //
     mbk_interl.stop();
 
-    // Charge Tout
-    //
-    BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie begin (global player assets + data/bb.lst)\n");
-    const bool partieLoaded = chargePartie(nbj, idj);
-    BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie end success=%d\n", partieLoaded ? 1 : 0);
-    if (partieLoaded) BB_DiagPrintf("[BB-DIAG] gameplay: loaded part count=%d\n", nb_part);
-    if (!partieLoaded) {
-        BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: global asset or data/bb.lst loading returned false\n");
-        BB_DiagPauseForInput("chargePartie failed before any level could start; see bb-diagnostics.log");
-        releasePartie();
+    // Parse the part list and play any opening cinematic/briefing before
+    // allocating the long-lived gameplay banks. Then allocate the first level's
+    // large background surface before the many smaller player assets fragment
+    // the heap. The already-decoded background is reused by chargeNiveau().
+    BB_DiagPrintf("[BB-DIAG] gameplay: loading data/bb.lst before gameplay assets\n");
+    if (!loadList("data/bb.lst")) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: FAILED reading data/bb.lst\n");
+        BB_DiagPauseForInput("Cannot load data/bb.lst; see bb-diagnostics.log");
         ReleaseGameplayResources();
-        BB_DiagPrintf("[BB-DIAG] gameplay: jouePartie returning after chargePartie failure\n");
         return;
     }
     if (nb_part <= 0) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: data/bb.lst has zero parts\n");
         BB_DiagPauseForInput("data/bb.lst has no parts; see bb-diagnostics.log");
-        releasePartie();
         ReleaseGameplayResources();
         return;
     }
+
+    int firstLevelPart = 0;
+    while (firstLevelPart < nb_part && type_part[firstLevelPart] != PART_LEVEL && !app_killed) {
+        if (type_part[firstLevelPart] == PART_BRIEFING) {
+            BB_DiagPrintf("[BB-DIAG] gameplay: playing opening briefing part[%d] file='%s' before global assets\n",
+                          firstLevelPart, fic_names[firstLevelPart]);
+            showBriefing(fic_names[firstLevelPart]);
+        } else {
+            BB_DiagPrintf("[BB-DIAG] gameplay: playing opening cinematic part[%d] file='%s' before global assets\n",
+                          firstLevelPart, fic_names[firstLevelPart]);
+            cine.playScene(fic_names[firstLevelPart], primSurface, backSurface);
+            cine.releaseGraphics("opening cinematic complete before gameplay assets");
+        }
+        ++firstLevelPart;
+    }
+    if (app_killed) {
+        ReleaseGameplayResources();
+        return;
+    }
+
+    if (firstLevelPart < nb_part &&
+        !PreloadFirstLevelBackground(fic_names[firstLevelPart])) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: aborting before global assets because first-level background preload failed\n");
+        BB_DiagPauseForInput("first level background could not be preloaded; see bb-diagnostics.log");
+        ReleaseGameplayResources();
+        return;
+    }
+
+    BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie begin (global player assets; part list already loaded)\n");
+    const bool partieLoaded = chargePartie(nbj, idj);
+    BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie end success=%d\n", partieLoaded ? 1 : 0);
+    if (!partieLoaded) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: FAILED loading global gameplay assets\n");
+        BB_DiagPauseForInput("global gameplay asset loading failed; see bb-diagnostics.log");
+        releasePartie();
+        ReleaseGameplayResources();
+        g_preloadedLevelBackgroundPath.clear();
+        BB_DiagPrintf("[BB-DIAG] gameplay: jouePartie returning after global asset failure\n");
+        return;
+    }
+    BB_DiagPrintf("[BB-DIAG] gameplay: loaded part count=%d\n", nb_part);
 
     wait_for_death = 0;
     current_zik = -1;
@@ -214,9 +304,10 @@ void Game::jouePartie(int nbj, int idj) {
     cowBombOn = false;
     last_perfect1 = last_perfect2 = false;
     int nbNiv = 0;
-    i = 0;
+    i = firstLevelPart;
 
     bool firstLevelDispatched = false;
+    bool levelResourceLoadFailed = false;
     BB_DiagPrintf("[BB-DIAG] gameplay: part loop begin count=%d\n", nb_part);
     while (i < nb_part && letsgo && !app_killed) {
         if (type_part[i] == PART_LEVEL) {
@@ -225,8 +316,15 @@ void Game::jouePartie(int nbj, int idj) {
                 firstLevelDispatched = true;
                 BB_DiagPrintf("[BB-DIAG] gameplay: FIRST LEVEL dispatch begin path='%s' levelType=%d\n", fic_names[i], type_lvl[i]);
             }
-            const bool levelResult = joueNiveau(fic_names[i], type_lvl[i]);
-            BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau returned=%d path='%s' partIndex=%d\n", levelResult ? 1 : 0, fic_names[i], i);
+            bool levelLoadFailed = false;
+            const bool levelResult = joueNiveau(fic_names[i], type_lvl[i], &levelLoadFailed);
+            BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau returned=%d loadFailed=%d path='%s' partIndex=%d\n",
+                          levelResult ? 1 : 0, levelLoadFailed ? 1 : 0, fic_names[i], i);
+            if (levelLoadFailed) {
+                levelResourceLoadFailed = true;
+                letsgo = false;
+                break;
+            }
             letsgo = levelResult;
 
             if (!cowBombOn) {
@@ -312,7 +410,7 @@ void Game::jouePartie(int nbj, int idj) {
     // if the application is returning to the title screen.
     mbk_inter.clear();
 
-    if (!skipped && !app_killed) {
+    if (!skipped && !app_killed && !levelResourceLoadFailed) {
         if (!pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST)) {
             debug << "Cannot load interface graphics for post-game screens\n";
         } else {
@@ -346,8 +444,9 @@ void Game::jouePartie(int nbj, int idj) {
 
 //-----------------------------------------------------------------------------
 
-bool Game::joueNiveau(const char* nom_niveau, int type) {
+bool Game::joueNiveau(const char* nom_niveau, int type, bool* loadFailed) {
     BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau ENTER path='%s' type=%d\n", nom_niveau, type);
+    if (loadFailed) *loadFailed = false;
     int p1_life;  // Si il s'agit d'un niveau bonus on
     bool p1_bringBack;
     int p2_life;  // conserve le nombre de vies des joueurs
@@ -383,6 +482,7 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
     BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau chargeNiveau begin path='%s'\n", nom_niveau);
     if (!chargeNiveau(nom_niveau)) {
+        if (loadFailed) *loadFailed = true;
         BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau FAILED because chargeNiveau returned false path='%s'\n", nom_niveau);
         // chargeNiveau may have allocated some banks before a later resource
         // failed. Do not retain that partial level in the menu or next attempt.
@@ -682,20 +782,43 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     debug
         << "---------------------------------------------------------------\n";
 
-    // GFX decors
+    // GFX decors. The first level background may already have been decoded
+    // before global gameplay assets were allocated, to avoid heap fragmentation.
     //
-    fic.read(buffer, 20);
-    strcpy(buffer2, "data/");
-    strcat(buffer2, buffer);
-
-    BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background load begin file='%s'\n", buffer2);
-    if (!pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM)) {
-        BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading background file='%s'\n", buffer2);
-        debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as background\n";
-        BB_DiagPauseForInput("level background failed to load; see bb-diagnostics.log");
+    char backgroundName[21] = {0};
+    fic.read(backgroundName, 20);
+    if (fic.gcount() != 20) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED reading background field path='%s'\n", nom_niveau);
         return false;
     }
-    BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background load OK file='%s'\n", buffer2);
+    backgroundName[20] = '\0';
+    size_t backgroundNameLength = 0;
+    while (backgroundNameLength < 20 && backgroundName[backgroundNameLength] != '\0') ++backgroundNameLength;
+    if (backgroundNameLength == 0) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED empty background field path='%s'\n", nom_niveau);
+        return false;
+    }
+    const std::string backgroundPath = std::string("data/") +
+                                       std::string(backgroundName, backgroundNameLength);
+    std::strncpy(buffer2, backgroundPath.c_str(), sizeof(buffer2) - 1);
+    buffer2[sizeof(buffer2) - 1] = '\0';
+
+    BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background begin file='%s' preloaded=%d\n",
+                  buffer2, (g_preloadedLevelBackgroundPath == backgroundPath && pbk_decor.getSize() > 0) ? 1 : 0);
+    if (g_preloadedLevelBackgroundPath == backgroundPath && pbk_decor.getSize() > 0) {
+        // Consume the marker so a later level using the same file reloads it
+        // after releaseNiveau() has freed the previous bank.
+        g_preloadedLevelBackgroundPath.clear();
+        BB_DiagPrintf("[BB-DIAG] gameplay: reusing preloaded first-level background='%s'\n", buffer2);
+    } else {
+        if (!pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM)) {
+            BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading background file='%s'\n", buffer2);
+            debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as background\n";
+            BB_DiagPauseForInput("level background failed to load; see bb-diagnostics.log");
+            return false;
+        }
+    }
+    BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background ready file='%s'\n", buffer2);
 
     debug << "Successfully loaded <" << buffer2 << "> as background\n";
 
@@ -1148,6 +1271,7 @@ void Game::releaseNiveau() {
     // banks remain available for results screens and the next menu transition.
     BB_DiagMemorySnapshot("before level picture release");
     pbk_decor.clear();
+    g_preloadedLevelBackgroundPath.clear();
     pbk_niveau.clear();
     pbk_ennemis.clear();
     pbk_rpg.clear();
@@ -1452,11 +1576,6 @@ bool Game::chargePartie(int nbj, int idj) {
 
     debug << "Successfully loaded <bb.sfx>\n";
 
-    // La liste des niveaux
-    //
-    BB_LOAD_GAME_RESOURCE("data/bb.lst", loadList("data/bb.lst"));
-
-    debug << "Successfully loaded <bb.lst>\n";
     debug << "Successfully loaded all needed global game files\n";
 
     BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie COMPLETE entries=%d\n", nb_part);

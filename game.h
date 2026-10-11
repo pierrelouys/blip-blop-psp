@@ -134,7 +134,7 @@ public:
 	// joueNiveau -> Balance les PEs! Retourne VRAI si les joueurs
 	// passent le niveau avec succès
 	//
-	bool joueNiveau(const char * nom_niveau, int type);
+	bool joueNiveau(const char * nom_niveau, int type, bool* loadFailed = NULL);
 
 
 	// chargeNiveau -> Charge le niveau (appelé par joueNiveau)
