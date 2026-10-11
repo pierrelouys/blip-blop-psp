@@ -476,23 +476,16 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
     SDL_Delay(2000);
 
     if (briefing) {
-        DDBLTFX ddfx;
-        Rect r;
-
-        memset(&ddfx, 0, sizeof(ddfx));
-        ddfx.dwSize = sizeof(ddfx);
-        ddfx.dwFillColor = 0;  // Noir
-
-        r.left = 0;
-        r.right = 640;
-        r.top = 0;
-        r.bottom = 480;
-
-        // backSurface->Blt(&r, NULL, NULL, DDBLT_WAIT | DDBLT_COLORFILL,
-        // &ddfx);
-        backSurface->FillRect(&r, 0);
-
-        pbk_briefing[0]->PasteTo(backSurface, 0, 0);
+        // showBriefing() already copied the briefing pixels into backSurface.
+        // Keep that copy and only clear the footer before drawing the prompt:
+        // pbk_briefing has been freed before chargeNiveau allocates the large
+        // level background surface.
+        Rect promptRect;
+        promptRect.left = 0;
+        promptRect.right = 640;
+        promptRect.top = 440;
+        promptRect.bottom = 480;
+        backSurface->FillRect(&promptRect, 0);
         fnt_rpg.printC(backSurface, 320, 460, "Press a key to start.");
         DDFlip();
 
@@ -2927,10 +2920,14 @@ void Game::go() {
 //-----------------------------------------------------------------------------
 
 void Game::showBriefing(char* fn) {
-    pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false);
-    // This code path only ever displays pbk_briefing[0]. Drop the unused
-    // images before loading the level background to preserve a large heap block.
-    pbk_briefing.keepOnlyFirst();
+    const bool briefingLoaded = pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false);
+    if (!briefingLoaded || pbk_briefing.getSize() == 0 || !pbk_briefing[0]) {
+        BB_DiagPrintf("[BB-DIAG] gameplay: briefing load failed path='%s' images=%lu\n",
+                      fn ? fn : "(null)", (unsigned long)pbk_briefing.getSize());
+        pbk_briefing.clear();
+        briefing = false;
+        return;
+    }
 
     briefing = true;
 
@@ -2951,6 +2948,15 @@ void Game::showBriefing(char* fn) {
     pbk_briefing[0]->PasteTo(backSurface, 0, 0);
     fnt_rpg.printC(backSurface, 320, 460, "Loading...");
     DDFlip();
+
+    // Blit copied the pixels into backSurface, which is retained by the game
+    // renderer. The source bank is no longer needed and was otherwise kept
+    // alive through chargeNiveau(), exactly when the next 640x480 surface is
+    // allocated. Release it now to return both memory and heap contiguity.
+    const std::size_t releasedImages = pbk_briefing.clear();
+    BB_DiagPrintf("[BB-DIAG] gameplay: briefing copied to backSurface; released_images=%lu before level background allocation\n",
+                  (unsigned long)releasedImages);
+    BB_DiagMemorySnapshot("after briefing bank released before level");
 }
 
 //-----------------------------------------------------------------------------

@@ -41,6 +41,4 @@ class PictureBank {
     bool restoreAll();
     // Release all decoded surfaces so PSP-1000 heap memory can be reused.
     std::size_t clear();
-    // Keep image 0 and discard the rest when a caller only uses the first image.
-    std::size_t keepOnlyFirst();
 };
