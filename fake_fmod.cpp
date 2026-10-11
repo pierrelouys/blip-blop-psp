@@ -346,14 +346,6 @@ void FSOUND_Close() {
     AudioDiag("audio.close: end");
 }
 
-signed char FSOUND_IsPlaying(int channel) {
-    return Mix_Playing(channel) ? 1 : 0;
-}
-int FSOUND_IsPlayingSample(int channel, FSOUND_SAMPLE* sample) {
-    return sample && sample->chunk && Mix_Playing(channel) &&
-           Mix_GetChunk(channel) == sample->chunk;
-}
-
 int FSOUND_GetError() { return 0; }
 int FSOUND_GetChannelsPlaying() { return Mix_Playing(-1); }
 signed char FSOUND_SetPriority(int, int) { return 1; }

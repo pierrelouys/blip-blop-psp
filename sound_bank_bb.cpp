@@ -28,16 +28,11 @@ void SoundBankBB::play(int n, int flags)
 	if (!sound_on)
 		return;
 
-	if (n < 0 || n >= (int)tab_.size()) {
+	if (n >= tab_.size()) {
 		debug << "Tentative de jouer son " << n << "\n";
 		return;
 	}
 
-	// Retire les PCM des effets précédents qui ont fini de jouer avant de
-	// charger celui-ci. Les WAV du .sfx restent sur disque jusqu'à leur usage.
-	for (size_t i = 0; i < tab_.size(); ++i) {
-		if (tab_[i]) tab_[i]->unloadIfFinished();
-	}
 	tab_[n]->play(flags);
 }
 

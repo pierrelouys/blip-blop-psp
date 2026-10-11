@@ -20,62 +20,45 @@ class Music {
 // simplify the code.
 class ModMusic : public Music {
    public:
-    explicit ModMusic(const std::string& path) : path_(path), mod_(nullptr) {}
-    ~ModMusic() override { Stop(); }
-    void Play() const override {
-        if (!mod_) mod_ = FMUSIC_LoadSong(path_.c_str());
+    ModMusic(const std::string& path) : mod_(FMUSIC_LoadSong(path.c_str())) {
         if (!mod_) {
-            debug << "ModMusic(\"" << path_ << "\") unsupported; skipping track\n";
-            return;
-        }
-        FMUSIC_PlaySong(mod_);
-    }
-    void Stop() const override {
-        if (mod_) {
-            FMUSIC_StopSong(mod_);
-            FMUSIC_FreeSong(mod_);
-            mod_ = nullptr;
+            // An unavailable optional tracker decoder must not terminate the game.
+            // Keep this slot so music indices in the original data remain valid.
+            debug << "ModMusic(\"" << path << "\") unsupported; skipping track\n";
         }
     }
-    void set_volume(int v) override { if (mod_) FMUSIC_SetMasterVolume(mod_, v); }
+
+    ~ModMusic() override { if (mod_) FMUSIC_FreeSong(mod_); }
+    void Play() const override { if (mod_) FMUSIC_PlaySong(mod_); }
+    void Stop() const override { if (mod_) FMUSIC_StopSong(mod_); }
+    void set_volume(int v) override {
+        if (mod_) FMUSIC_SetMasterVolume(mod_, v);
+    }
+
    private:
-    std::string path_;
-    mutable FMUSIC_MODULE* mod_;
+    FMUSIC_MODULE* mod_;
 };
 
 class Mp3Music : public Music {
    public:
     Mp3Music(const std::string& fname, bool loop = true)
-        : path_(fname), loop_(loop), mp3_(nullptr) {}
-    ~Mp3Music() override { Stop(); }
-    void Play() const override {
+        : mp3_(FSOUND_Stream_OpenFile(
+              fname.c_str(), loop ? FSOUND_LOOP_NORMAL : FSOUND_LOOP_OFF, 0)) {
         if (!mp3_) {
-            mp3_ = FSOUND_Stream_OpenFile(
-                path_.c_str(), loop_ ? FSOUND_LOOP_NORMAL : FSOUND_LOOP_OFF, 0);
-        }
-        if (!mp3_) {
-            debug << "Mp3Music(\"" << path_ << "\") unsupported; skipping track\n";
-            return;
-        }
-        if (FSOUND_Stream_Play(0, mp3_) < 0) {
-            FSOUND_Stream_Close(mp3_);
-            mp3_ = nullptr;
+            // Unsupported legacy .zik codecs should silence this track, not crash.
+            debug << "Mp3Music(\"" << fname << "\") unsupported; skipping track\n";
         }
     }
-    void Stop() const override {
-        if (mp3_) {
-            FSOUND_Stream_Stop(mp3_);
-            FSOUND_Stream_Close(mp3_);
-            mp3_ = nullptr;
-        }
-    }
+
+    ~Mp3Music() override { if (mp3_) FSOUND_Stream_Close(mp3_); }
+    void Play() const override { if (mp3_) FSOUND_Stream_Play(0, mp3_); }
+    void Stop() const override { if (mp3_) FSOUND_Stream_Stop(mp3_); }
     void set_volume(int) override {
         // SDL_mixer uses a global music volume; retain the old per-track no-op.
     }
+
    private:
-    std::string path_;
-    bool loop_;
-    mutable FSOUND_STREAM* mp3_;
+    FSOUND_STREAM* mp3_;
 };
 
 class MusicBank {

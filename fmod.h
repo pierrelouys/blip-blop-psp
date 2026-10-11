@@ -698,8 +698,6 @@ DLL_API signed char     F_API FSOUND_FX_SetWavesReverb(int channel, float InGain
 */
 
 DLL_API signed char		F_API FSOUND_IsPlaying(int channel);
-/* Port helper: true only if this channel is playing this exact sample. */
-int FSOUND_IsPlayingSample(int channel, FSOUND_SAMPLE *sample);
 DLL_API int				F_API FSOUND_GetFrequency(int channel);
 DLL_API int				F_API FSOUND_GetVolume(int channel);
 DLL_API int				F_API FSOUND_GetPan(int channel);
