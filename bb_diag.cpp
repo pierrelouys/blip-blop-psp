@@ -30,7 +30,6 @@ bool EchoToPpsspp(const char* line) {
                std::strstr(line, "before level picture release") ||
                std::strstr(line, "after level picture release") ||
                std::strstr(line, "after briefing bank trim") ||
-               std::strstr(line, "after briefing bank released before level") ||
                std::strstr(line, "P8I SDL_CreateRGBSurface failure") ||
                std::strstr(line, "gameplay checkpoint");
     }

@@ -36,7 +36,6 @@
 
 #include <fcntl.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "ben_debug.h"
@@ -639,21 +638,9 @@ SDL::Surface * LGXpacker::loadP8I(void * ptr, size_t size, int flags, int * vers
 
     SDL_Surface *raw = SDL_CreateRGBSurface(0, h->xsize, h->ysize, 8, 0, 0, 0, 0);
     if (!raw) {
-        // One normal malloc/free of the requested pixel-buffer size diagnoses
-        // whether libc can still provide a contiguous block of this size. It
-        // does not disable interrupts or exhaust the heap like the PSPSDK-wide
-        // free-memory probe does.
-        const size_t probePitch = ((size_t)h->xsize + 3U) & ~(size_t)3U;
-        const size_t probeBytes = probePitch * (size_t)h->ysize;
-        void *probe = malloc(probeBytes);
-        const bool probeSucceeded = probe != NULL;
-        if (probe) free(probe);
-        BB_DiagPrintf("[BB-DIAG] p8i: SDL_CreateRGBSurface failed %ux%u requested_pixel_bytes=%lu: %s\n",
-                      (unsigned)h->xsize, (unsigned)h->ysize,
-                      (unsigned long)probeBytes, SDL_GetError());
-        BB_DiagPrintf("[BB-DIAG] p8i: libc_contiguous_pixel_buffer_probe bytes=%lu result=%s\n",
-                      (unsigned long)probeBytes, probeSucceeded ? "success" : "failed");
-        BB_DiagMemorySnapshot("P8I SDL_CreateRGBSurface failure after pixel probe");
+        BB_DiagPrintf("[BB-DIAG] p8i: SDL_CreateRGBSurface failed %ux%u: %s\n",
+                      (unsigned)h->xsize, (unsigned)h->ysize, SDL_GetError());
+        BB_DiagMemorySnapshot("P8I SDL_CreateRGBSurface failure");
         return NULL;
     }
     SDL_Color colors[256];
