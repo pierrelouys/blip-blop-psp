@@ -29,6 +29,8 @@ bool EchoToPpsspp(const char* line) {
                std::strstr(line, "picture bank loaded") ||
                std::strstr(line, "before level picture release") ||
                std::strstr(line, "after level picture release") ||
+               std::strstr(line, "after briefing bank trim") ||
+               std::strstr(line, "P8I SDL_CreateRGBSurface failure") ||
                std::strstr(line, "gameplay checkpoint");
     }
     // The log file receives every diagnostic, but PPSSPP gets only decisive
@@ -136,6 +138,7 @@ void BB_DiagMemorySnapshot(const char* context) {
     const unsigned long long arena = info.arena > 0 ? (unsigned long long)info.arena : 0ULL;
     const unsigned long long used = info.uordblks > 0 ? (unsigned long long)info.uordblks : 0ULL;
     const unsigned long long freeBytes = info.fordblks > 0 ? (unsigned long long)info.fordblks : 0ULL;
+    const unsigned long long freeBlockCount = info.ordblks > 0 ? (unsigned long long)info.ordblks : 0ULL;
     const unsigned long long topFree = info.keepcost > 0 ? (unsigned long long)info.keepcost : 0ULL;
     const unsigned long long mapped = info.hblkhd > 0 ? (unsigned long long)info.hblkhd : 0ULL;
     const unsigned long long mappedRegions = info.hblks > 0 ? (unsigned long long)info.hblks : 0ULL;
@@ -144,12 +147,12 @@ void BB_DiagMemorySnapshot(const char* context) {
     BB_DiagPrintf(
         "[BB-DIAG] memory: context='%s' libc_total_managed=%llu bytes (%llu KiB) "
         "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
-        "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
+        "libc_free_block_count=%llu libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
         "mapped_regions=%llu psp_user_partition_free_total=NOT_SAMPLED "
         "psp_kernel_partition_free_total=%llu bytes (%llu KiB) "
         "psp_kernel_largest_free_block=%llu bytes (%llu KiB)\n",
         label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
-        freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
+        freeBytes, freeBytes / 1024ULL, freeBlockCount, topFree, topFree / 1024ULL,
         mapped, mappedRegions,
         pspKernelFree, pspKernelFree / 1024ULL,
         pspKernelLargest, pspKernelLargest / 1024ULL);

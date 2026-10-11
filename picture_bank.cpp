@@ -28,6 +28,7 @@
 #include <limits>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <cstdarg>
 #include "ben_debug.h"
 #include "dd_gfx.h"
@@ -70,6 +71,37 @@ std::size_t PictureBank::clear() {
         BB_DiagMemorySnapshot("picture bank cleared");
     }
     return oldCount;
+}
+
+std::size_t PictureBank::keepOnlyFirst() {
+    const std::size_t oldCount = tab_.size();
+    if (oldCount <= 1) return 0;
+
+    unsigned long long releasedPixelBytes = 0;
+    for (std::size_t i = 1; i < tab_.size(); ++i) {
+        if (!tab_[i] || !tab_[i]->Surf() || !tab_[i]->Surf()->Get()) continue;
+        const SDL_Surface* surface = tab_[i]->Surf()->Get();
+        if (surface->pitch > 0 && surface->h > 0) {
+            releasedPixelBytes += static_cast<unsigned long long>(surface->pitch) *
+                                  static_cast<unsigned long long>(surface->h);
+        }
+    }
+
+    // Only image 0 is used for level briefings. Moving it into a one-element
+    // vector destroys every other Picture and releases their SDL surfaces.
+    // Clear filename_ because restoreAll() assumes the whole original bank is
+    // still present; briefing images are not part of the suspend restore list.
+    std::vector<std::unique_ptr<Picture> > firstOnly;
+    firstOnly.reserve(1);
+    firstOnly.push_back(std::move(tab_[0]));
+    tab_.swap(firstOnly);
+    filename_.clear();
+
+    GfxDiag("bank trim kept_images=1 released_images=%lu decoded_pixel_bytes=%llu (%llu KiB)\n",
+            static_cast<unsigned long>(oldCount - 1), releasedPixelBytes,
+            releasedPixelBytes / 1024ULL);
+    BB_DiagMemorySnapshot("after briefing bank trim");
+    return oldCount - 1;
 }
 
 static bool ValidateP8IBlob(const void* blob, size_t size,

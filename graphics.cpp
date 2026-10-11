@@ -7,6 +7,9 @@
 #if defined(__PSP__)
 #include <pspkernel.h>
 PSP_MODULE_INFO("BlipBlop", 0, 1, 0);
+// Let newlib use the available user heap; do not run the intrusive PSPSDK
+// free-user-memory probe from the graphics/loading path.
+PSP_HEAP_SIZE_KB(-1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 #endif
 
