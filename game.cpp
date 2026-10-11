@@ -2928,9 +2928,6 @@ void Game::go() {
 
 void Game::showBriefing(char* fn) {
     pbk_briefing.loadGFX(fn, DDSURF_SYSTEM, false);
-    // This code path only ever displays pbk_briefing[0]. Drop the unused
-    // images before loading the level background to preserve a large heap block.
-    pbk_briefing.keepOnlyFirst();
 
     briefing = true;
 
