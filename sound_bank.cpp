@@ -23,6 +23,9 @@
 #include <malloc.h>
 #include <string.h>
 #include <fstream>
+#include <algorithm>
+#include <string>
+#include "bb_diag.h"
 
 #include "ben_debug.h"
 #include "sound.h"
@@ -43,11 +46,28 @@ bool SoundBank::loadSFX(const char* nom_fic) {
     int taille;  // Taille d'un WAV
     void* ptr;
 
-    std::ifstream fh(nom_fic, std::ios::binary);
+    std::string resolved_path = nom_fic ? nom_fic : "";
+    std::replace(resolved_path.begin(), resolved_path.end(), '\\', '/');
+#if defined(__PSP__)
+    // The asset converter writes lower-rate mono SFX banks to data_psp/ while
+    // leaving originals intact. Prefer converted banks when present.
+    if (resolved_path.compare(0, 5, "data/") == 0) {
+        const std::string converted_path = std::string("data_psp/") + resolved_path.substr(5);
+        std::ifstream converted(converted_path.c_str(), std::ios::binary);
+        if (converted.good()) {
+            resolved_path = converted_path;
+            converted.close();
+        }
+    }
+#endif
+    BB_DiagPrintf("[BB-DIAG] sfxbank.load: requested='%s' resolved='%s'\n",
+                  nom_fic ? nom_fic : "(null)", resolved_path.c_str());
+
+    std::ifstream fh(resolved_path.c_str(), std::ios::binary);
 
     if (!fh.good()) {
         debug << "SoundBank::loadSFX() -> Impossible d'ouvrir le fichier "
-              << nom_fic << "\n";
+              << resolved_path << "\n";
         return false;
     }
 
@@ -82,7 +102,7 @@ bool SoundBank::loadSFX(const char* nom_fic) {
         free(ptr);
     }
 
-    filename_ = nom_fic;
+    filename_ = resolved_path;
 
     return true;
 }
