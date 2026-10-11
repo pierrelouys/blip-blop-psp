@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <limits>
 #include <cstdlib>
+#include <new>
 #include <string>
 #include <cstdarg>
 #include "ben_debug.h"
@@ -245,6 +246,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
 
     unsigned long long decodedBytesTotal = 0;
     for (int i = 0; i < nb_pic; i++) {
+        GfxDiag("progress image[%d/%d] record read begin", i, nb_pic);
         const std::streamoff recordOffset = fic.tellg();
         int size = -1;
         // Hot-spot coordinates and packed image size.
@@ -295,11 +297,18 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         }
         GfxDiag("image[%d] decode begin estimatedSurfaceBytes=%llu bankBytesBefore=%llu",
                 i, imageDecodedBytes, decodedBytesTotal);
+        GfxDiag("progress image[%d] decoder call begin kind=%s ptr=%p size=%d",
+                i, (h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I') ? "P8I" : "LGX",
+                ptr, size);
         if (h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I')
             surf = LGXpaker.loadP8I(ptr, (size_t)size, flag, &version);
         else
             surf = LGXpaker.loadLGX(ptr, flag, &version);
+        GfxDiag("progress image[%d] decoder call returned surface=%p version=%d",
+                i, (void*)surf, surf ? version : -1);
         free(ptr);
+        ptr = NULL;
+        GfxDiag("progress image[%d] compressed buffer freed", i);
 
         GfxDiag("image[%d] decode end surface=%p version=%d", i,
                 (void*)surf, surf ? version : -1);
@@ -315,9 +324,23 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
             return false;
         }
 
-        tab_[i] = std::make_unique<Picture>();
+        GfxDiag("progress image[%d] picture allocation begin", i);
+        // Do not let a low-memory PSP build terminate via an uncaught
+        // std::bad_alloc here. Report the exact failure and release the
+        // partially populated bank cleanly instead.
+        Picture* picture = new (std::nothrow) Picture();
+        if (!picture) {
+            GfxDiag("progress image[%d] picture allocation FAILED size=%lu", i,
+                    (unsigned long)sizeof(Picture));
+            tab_.clear();
+            return false;
+        }
+        tab_[i].reset(picture);
+        GfxDiag("progress image[%d] picture allocation ok object=%p", i, (void*)picture);
         tab_[i]->SetSpot(xspot, yspot);
+        GfxDiag("progress image[%d] SetSpot complete", i);
         tab_[i]->SetSurface(surf);
+        GfxDiag("progress image[%d] SetSurface complete surface=%p", i, (void*)surf);
 
         if (trans) {
             GfxDiag("image[%d] color key begin", i);
@@ -333,7 +356,9 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
                 i, imageDecodedBytes, decodedBytesTotal);
         std::snprintf(memoryContext, sizeof(memoryContext), "graphics image %d %.80s",
                       i, file ? file : "(null)");
+        GfxDiag("progress image[%d] memory snapshot begin", i);
         BB_DiagMemorySnapshot(memoryContext);
+        GfxDiag("progress image[%d] memory snapshot complete; next image follows", i);
     }
 
     filename_ = file;
