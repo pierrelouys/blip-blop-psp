@@ -4,6 +4,10 @@
 #include <cstdarg>
 #include <cstring>
 
+#if defined(__PSP__)
+#include <malloc.h>
+#endif
+
 namespace {
 FILE* g_diagFile = 0;
 bool g_diagInitTried = false;
@@ -18,6 +22,14 @@ void EnsureOpen() {
 }
 
 bool EchoToPpsspp(const char* line) {
+    // Keep per-image memory samples in the file; echo only useful checkpoints.
+    if (std::strstr(line, "[BB-DIAG] memory:")) {
+        return std::strstr(line, "after InitApp") ||
+               std::strstr(line, "picture bank loaded") ||
+               std::strstr(line, "before level picture release") ||
+               std::strstr(line, "after level picture release") ||
+               std::strstr(line, "gameplay checkpoint");
+    }
     // The log file receives every diagnostic, but PPSSPP gets only decisive
     // checkpoints so verbose graphics/audio tracing does not bury the failure.
     if (!std::strstr(line, "[BB-DIAG]")) return true; // native errors / warnings
@@ -95,4 +107,33 @@ void BB_DiagClose() {
         std::fclose(g_diagFile);
         g_diagFile = 0;
     }
+}
+
+void BB_DiagMemorySnapshot(const char* context) {
+    const char* label = context ? context : "(unknown)";
+#if defined(__PSP__)
+    // The game and SDL use newlib malloc/new. The kernel-partition free-space
+    // counter is not a useful measure of these allocations; mallinfo reports
+    // the allocator arena and its allocated/free blocks instead.
+    const struct mallinfo info = mallinfo();
+    const unsigned long long arena = info.arena > 0 ? (unsigned long long)info.arena : 0ULL;
+    const unsigned long long used = info.uordblks > 0 ? (unsigned long long)info.uordblks : 0ULL;
+    const unsigned long long freeBytes = info.fordblks > 0 ? (unsigned long long)info.fordblks : 0ULL;
+    const unsigned long long topFree = info.keepcost > 0 ? (unsigned long long)info.keepcost : 0ULL;
+    const unsigned long long mapped = info.hblkhd > 0 ? (unsigned long long)info.hblkhd : 0ULL;
+    const unsigned long long mappedRegions = info.hblks > 0 ? (unsigned long long)info.hblks : 0ULL;
+    const unsigned long long totalManaged = arena + mapped;
+    const unsigned long long totalUsed = used + mapped;
+    BB_DiagPrintf(
+        "[BB-DIAG] memory: context='%s' libc_total_managed=%llu bytes (%llu KiB) "
+        "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
+        "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
+        "mapped_regions=%llu\n",
+        label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
+        freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
+        mapped, mappedRegions);
+#else
+    BB_DiagPrintf(
+        "[BB-DIAG] memory: context='%s' libc_heap_stats=PSP-only\n", label);
+#endif
 }

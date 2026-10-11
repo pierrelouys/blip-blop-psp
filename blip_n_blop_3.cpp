@@ -491,6 +491,7 @@ int main(int argc, char** argv) {
     }
     BB_DiagPrintf( "[BB-DIAG] main: InitApp returned success\n");
     fflush(stderr);
+    BB_DiagMemorySnapshot("after InitApp");
 
     //------------------------------------------------------------------
     //                      Joue la partie
