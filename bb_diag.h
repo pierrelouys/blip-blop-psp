@@ -9,6 +9,3 @@ void BB_DiagPrintf(const char* format, ...);
 void BB_DiagVPrintf(const char* format, va_list args);
 void BB_DiagFlush();
 void BB_DiagClose();
-
-// Current newlib allocator statistics on PSP (heap, not kernel-partition free space).
-void BB_DiagMemorySnapshot(const char* context);

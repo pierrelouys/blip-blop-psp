@@ -52,7 +52,7 @@ LGXpacker	LGXpaker;
 //		LGXpacker::LGXpacker() - met les pointeurs à NULL
 //-----------------------------------------------------------------------------
 
-LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), tableFormat(NULL)
+LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), half_tone(NULL), tableFormat(NULL)
 {
 }
 
@@ -62,7 +62,7 @@ LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), tableFormat(NULL)
 
 LGXpacker::~LGXpacker()
 {
-	if (tab_0 != NULL || tab_1 != NULL) {
+	if (tab_0 != NULL || tab_1 != NULL || half_tone != NULL) {
 		debug << "LGXpacker non désaloué\n";
 		closePaker();
 	}
@@ -197,8 +197,34 @@ bool LGXpacker::init(SDL::Surface * surf)
 							 pf.dwABitMask;	//Alpha fix;
 			}
 
-	// The old 65,536-entry half-tone lookup table was never read: halfTone()
-	// computes directly from the destination surface. Do not allocate its 128 KiB.
+	//
+	// ************************ HALF TONE ****************************
+	//
+	half_tone = new unsigned short[0x10000];
+	if (half_tone == NULL) {
+		debug << "Impossible d'allouer la mémoire HALF TONE\n";
+		delete [] tab_0;
+		tab_0 = NULL;
+		delete [] tab_1;
+		tab_1 = NULL;
+		return false;
+	}
+
+	int		r;
+	int		g;
+	int		b;
+
+	for (int i = 0; i <= 0xFFFF; i++) {
+		r = i & rMask;
+		g = i & gMask;
+		b = i & bMask;
+
+		r = (r >> 1) & rMask;
+		g = (g >> 1) & gMask;
+		b = (b >> 1) & bMask;
+
+		half_tone[i] = r | g | b;
+	}
 
 	return true;
 }
@@ -219,6 +245,10 @@ void LGXpacker::closePaker()
 		tab_1 = NULL;
 	}
 
+	if (half_tone != NULL) {
+		delete [] half_tone;
+		half_tone = NULL;
+	}
 }
 
 //-----------------------------------------------------------------------------

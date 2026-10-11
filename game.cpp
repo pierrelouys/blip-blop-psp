@@ -1091,29 +1091,11 @@ void Game::releaseNiveau() {
 
     list_meteo.clear();
     list_bulles.clear();
-
-    // End-of-level rendering is complete and level-object lists are gone.
-    // Release only level-specific image banks; the persistent menu/player
-    // banks remain available for results screens and the next menu transition.
-    BB_DiagMemorySnapshot("before level picture release");
-    pbk_decor.clear();
-    pbk_niveau.clear();
-    pbk_ennemis.clear();
-    pbk_rpg.clear();
-    BB_DiagMemorySnapshot("after level picture release");
 }
 
 //-----------------------------------------------------------------------------
 
 void Game::updateAll() {
-    static Uint32 lastMemorySampleTicks = 0;
-    const Uint32 nowTicks = SDL_GetTicks();
-    if (lastMemorySampleTicks == 0) {
-        lastMemorySampleTicks = nowTicks;
-    } else if (nowTicks - lastMemorySampleTicks >= 5000U) {
-        BB_DiagMemorySnapshot("gameplay checkpoint");
-        lastMemorySampleTicks = nowTicks;
-    }
     /*
             if ( scroll_speed < 1)
                     scroll_speed = 1;
