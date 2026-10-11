@@ -24,6 +24,8 @@
 #ifndef _LGX_
 #define _LGX_
 
+#include <stddef.h>
+
 //-----------------------------------------------------------------------------
 //		Headers
 //-----------------------------------------------------------------------------
@@ -80,6 +82,7 @@ class LGXpacker
 private:
 	unsigned int *	tab_0;
 	unsigned int *	tab_1;
+	unsigned short *	half_tone;
 
 	int		rDecal;	// Décalages des masques par rapport au bit de droite
 	int		gDecal;	// (avec la carte vidéo)
@@ -111,6 +114,7 @@ public:
 #endif
 
 	SDL::Surface * loadLGX(void * ptr, int flag = DDSURF_BEST, int * version = NULL);
+	SDL::Surface * loadP8I(void * ptr, size_t size, int flag = DDSURF_BEST, int * version = NULL);
 	SDL::Surface * loadLGX(const char * fic, int flag = DDSURF_BEST);
 
 	int	findColor(Pixel rgb);

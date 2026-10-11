@@ -52,7 +52,7 @@ LGXpacker	LGXpaker;
 //		LGXpacker::LGXpacker() - met les pointeurs à NULL
 //-----------------------------------------------------------------------------
 
-LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), tableFormat(NULL)
+LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), half_tone(NULL), tableFormat(NULL)
 {
 }
 
@@ -62,7 +62,7 @@ LGXpacker::LGXpacker() : tab_0(NULL), tab_1(NULL), tableFormat(NULL)
 
 LGXpacker::~LGXpacker()
 {
-	if (tab_0 != NULL || tab_1 != NULL) {
+	if (tab_0 != NULL || tab_1 != NULL || half_tone != NULL) {
 		debug << "LGXpacker non désaloué\n";
 		closePaker();
 	}
@@ -197,8 +197,23 @@ bool LGXpacker::init(SDL::Surface * surf)
 							 pf.dwABitMask;	//Alpha fix;
 			}
 
-	// The old 65,536-entry half-tone lookup table was never read: halfTone()
-	// computes directly from the destination surface. Do not allocate its 128 KiB.
+	// ************************ HALF TONE ****************************
+	half_tone = new unsigned short[0x10000];
+	if (half_tone == NULL) {
+		debug << "Impossible d'allouer la mémoire HALF TONE\n";
+		delete [] tab_0; tab_0 = NULL;
+		delete [] tab_1; tab_1 = NULL;
+		return false;
+	}
+	for (int i = 0; i <= 0xFFFF; i++) {
+		int r = i & rMask;
+		int g = i & gMask;
+		int b = i & bMask;
+		r = (r >> 1) & rMask;
+		g = (g >> 1) & gMask;
+		b = (b >> 1) & bMask;
+		half_tone[i] = (unsigned short)(r | g | b);
+	}
 
 	return true;
 }
@@ -217,6 +232,10 @@ void LGXpacker::closePaker()
 	if (tab_1 != NULL) {
 		delete [] tab_1;
 		tab_1 = NULL;
+	}
+	if (half_tone != NULL) {
+		delete [] half_tone;
+		half_tone = NULL;
 	}
 
 }
@@ -597,6 +616,84 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 
 }
 
+
+// Decode the PSP indexed format produced by tools/convert_data_psp.py.
+// Payload: 10-byte LGX-shaped header with id P8I, 768-byte RGB palette,
+// followed by PackBits-style byte RLE. The source image dimensions are unchanged.
+SDL::Surface * LGXpacker::loadP8I(void * ptr, size_t size, int flags, int * version)
+{
+    (void)flags;
+    if (!ptr || size < sizeof(LGX_HEADER) + 768) return NULL;
+    const LGX_HEADER *h = static_cast<const LGX_HEADER *>(ptr);
+    if (h->id[0] != 'P' || h->id[1] != '8' || h->id[2] != 'I' ||
+        (h->version != 0 && h->version != 1) || h->depth != 8 ||
+        h->xsize == 0 || h->ysize == 0) return NULL;
+    const size_t pixels = (size_t)h->xsize * (size_t)h->ysize;
+    if (pixels > 16U * 1024U * 1024U ||
+        size < sizeof(LGX_HEADER) + 768U) return NULL;
+    const unsigned char *bytes = static_cast<const unsigned char *>(ptr);
+    const unsigned char *paletteBytes = bytes + sizeof(LGX_HEADER);
+    const unsigned char *encoded = paletteBytes + 768;
+    const size_t encodedSize = size - sizeof(LGX_HEADER) - 768;
+
+    SDL_Surface *raw = SDL_CreateRGBSurface(0, h->xsize, h->ysize, 8, 0, 0, 0, 0);
+    if (!raw) {
+        BB_DiagPrintf("[BB-DIAG] p8i: SDL_CreateRGBSurface failed %ux%u: %s\n",
+                      (unsigned)h->xsize, (unsigned)h->ysize, SDL_GetError());
+        return NULL;
+    }
+    SDL_Color colors[256];
+    for (int i = 0; i < 256; ++i) {
+        colors[i].r = paletteBytes[i * 3 + 0];
+        colors[i].g = paletteBytes[i * 3 + 1];
+        colors[i].b = paletteBytes[i * 3 + 2];
+        colors[i].a = 255;
+    }
+    if (!raw->format->palette || SDL_SetPaletteColors(raw->format->palette, colors, 0, 256) != 0) {
+        BB_DiagPrintf("[BB-DIAG] p8i: palette setup failed: %s\n", SDL_GetError());
+        SDL_FreeSurface(raw);
+        return NULL;
+    }
+    if (SDL_LockSurface(raw) != 0) {
+        BB_DiagPrintf("[BB-DIAG] p8i: surface lock failed: %s\n", SDL_GetError());
+        SDL_FreeSurface(raw);
+        return NULL;
+    }
+    size_t in = 0, out = 0;
+    bool ok = true;
+    unsigned char *dst = static_cast<unsigned char *>(raw->pixels);
+    while (out < pixels && in < encodedSize) {
+        const unsigned char token = encoded[in++];
+        if (token & 0x80) {
+            const size_t count = (size_t)(token & 0x7f) + 1;
+            if (in >= encodedSize || count > pixels - out) { ok = false; break; }
+            const unsigned char value = encoded[in++];
+            for (size_t j = 0; j < count; ++j, ++out) {
+                dst[(out / h->xsize) * (size_t)raw->pitch + (out % h->xsize)] = value;
+            }
+        } else {
+            const size_t count = (size_t)token + 1;
+            if (count > encodedSize - in || count > pixels - out) { ok = false; break; }
+            for (size_t j = 0; j < count; ++j, ++out) {
+                dst[(out / h->xsize) * (size_t)raw->pitch + (out % h->xsize)] = encoded[in++];
+            }
+        }
+    }
+    ok = ok && out == pixels && in == encodedSize;
+    SDL_UnlockSurface(raw);
+    if (!ok) {
+        BB_DiagPrintf("[BB-DIAG] p8i: invalid RLE stream produced=%lu expected=%lu consumed=%lu encoded=%lu\n",
+                      (unsigned long)out, (unsigned long)pixels,
+                      (unsigned long)in, (unsigned long)encodedSize);
+        SDL_FreeSurface(raw);
+        return NULL;
+    }
+    SDL::Surface *wrapper = NULL;
+    try { wrapper = new SDL::Surface(raw); }
+    catch (...) { SDL_FreeSurface(raw); return NULL; }
+    if (version) *version = h->version;
+    return wrapper;
+}
 
 //-----------------------------------------------------------------------------
 //		LGXpacker::loadLGX() - charge une image LGX à partir d'un fichier
