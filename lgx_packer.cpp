@@ -640,7 +640,7 @@ SDL::Surface * LGXpacker::loadP8I(void * ptr, size_t size, int flags, int * vers
     if (!raw) {
         BB_DiagPrintf("[BB-DIAG] p8i: SDL_CreateRGBSurface failed %ux%u: %s\n",
                       (unsigned)h->xsize, (unsigned)h->ysize, SDL_GetError());
-        BB_DiagMemoryProbeSnapshot("P8I SDL_CreateRGBSurface allocation failed");
+        BB_DiagMemorySnapshot("P8I SDL_CreateRGBSurface allocation failed");
         return NULL;
     }
     SDL_Color colors[256];

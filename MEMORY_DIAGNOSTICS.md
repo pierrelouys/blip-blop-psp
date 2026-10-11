@@ -1,39 +1,31 @@
-# PSP memory diagnostics and briefing-load fix
+# PSP memory diagnostics and briefing image lifetime
 
-`bb-diagnostics.log` is truncated at process startup. Ordinary snapshots report
-newlib/libc allocator statistics. The detailed user-partition probe runs only
-at startup, after the briefing image is released, and on a P8I surface-allocation
-failure.
+`bb-diagnostics.log` is truncated at startup. The snapshots use newlib `mallinfo()`
+plus the existing per-image and decoded-surface byte counters.
 
-The detailed snapshot reports:
+## Why the partition probe was removed
 
-- `user_partition_allocatable_probe`: sum of successful temporary allocations
-  from `PSP_MEMORY_PARTITION_USER`, trying power-of-two request sizes down to
-  4 KiB. Temporary blocks are released before the call returns. This is an
-  allocation-based measurement, not a passive counter; tiny regions below the
-  4 KiB request granularity are not included. `user_probe_truncated=1` means
-  the fixed diagnostic UID table filled before the probe was complete.
-- `user_partition_largest_probe`: largest single user-partition request found
-  by a binary search at 4 KiB resolution. This is direct evidence of the largest
-  request accepted by the PSP partition allocator, not a libc `malloc` limit.
-- `userland_free_allocatable_estimate`: the user-partition probe total plus
-  `mallinfo().fordblks`, which is free space inside the already-managed libc
-  heap. They are reported separately as well; the sum is an estimate because
-  the partition probe has 4 KiB granularity.
-- `libc_total_managed`, `libc_used`, `libc_heap_free_chunks`, and
-  `libc_top_free_chunk`: newlib `mallinfo()` fields for the libc heap. The top
-  free chunk is not the same thing as the largest arbitrary free chunk.
+The previous implementation attempted to measure all free user-partition memory by
+allocating blocks until the partition was nearly exhausted. That is an active
+starvation test, not passive instrumentation. It ran while SDL/audio and other game
+threads were alive, including after a surface-allocation failure. It has been removed.
 
-The probe uses `sceKernelAllocPartitionMemory()` and
-`sceKernelFreePartitionMemory()` against the user partition. It does not call
-`pspSdkTotalFreeUserMemSize()` and does not disable interrupts, but it temporarily
-reserves available user-partition blocks while measuring; it is deliberately
-run only at the listed checkpoints, not per image.
+The current log explicitly reports `user_partition_total=NOT_PASSIVELY_AVAILABLE`
+and `user_partition_largest=NOT_PASSIVELY_AVAILABLE`: an ordinary user-mode process
+cannot obtain these user-partition totals through `mallinfo()`. The log does not label
+kernel-partition free memory as user RAM. The `libc_*` fields describe newlib's heap
+only; per-image diagnostics describe known SDL pixel-buffer allocation sizes.
 
-## Briefing lifetime fix
+## Briefing image lifetime
 
-`showBriefing()` blits the briefing into the persistent `backSurface`, calls
-`DDFlip()`, then clears the decoded `pbk_briefing` image bank before level asset
-loading begins. The prompt after loading is drawn over the already-rendered
-back buffer, rather than dereferencing the released picture. This releases the
-briefing's decoded source surface before the first level background allocation.
+`showBriefing()` copies the decoded briefing image to the persistent `backSurface`,
+flips that frame, then releases the decoded `pbk_briefing` image bank before the first
+level's graphics are loaded. The post-loading prompt is drawn over the retained back
+buffer instead of dereferencing the released image.
+
+
+## Passive PSP-1000 user-memory map measurement
+
+The PSP build imports `sceKernelQueryMemoryInfo` from `SysMemUserForUser`. At selected checkpoints it scans page starts in the PSP-1000 user address range `0x08800000..0x0A000000` (24 MiB), without allocating test buffers or disabling interrupts. Addresses for which no SysMem block is reported are counted as unallocated at 4 KiB resolution. Query failures are counted as unknown, never as free. The logger adds this byte count to `mallinfo().fordblks` so the log includes both unallocated partition address space and free chunks inside newlib's heap. It separately logs the largest consecutive unallocated run and newlib's top free chunk.
+
+This is passive but page-resolution: small allocations that fall entirely between sampled page starts and sub-page edges can affect accuracy. The combined value is therefore labelled `user_free_total_estimate`, not an exact kernel allocator counter. This is intended for the PSP-1000's 24 MiB user range and does not attempt to count the PSP-2000 extra-memory extension. Per-image samples report libc stats only; full address-map scans run at initialization, picture-bank, post-briefing, allocation-failure, and gameplay checkpoints to avoid thousands of syscalls for every decoded image.
