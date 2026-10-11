@@ -3,9 +3,11 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+#include <cstdlib>
 
 #if defined(__PSP__)
 #include <malloc.h>
+#include <pspsdk.h>
 #endif
 
 namespace {
@@ -28,7 +30,9 @@ bool EchoToPpsspp(const char* line) {
                std::strstr(line, "picture bank loaded") ||
                std::strstr(line, "before level picture release") ||
                std::strstr(line, "after level picture release") ||
-               std::strstr(line, "gameplay checkpoint");
+               std::strstr(line, "gameplay checkpoint") ||
+               std::strstr(line, "allocation failed") ||
+               std::strstr(line, "surface failure");
     }
     // The log file receives every diagnostic, but PPSSPP gets only decisive
     // checkpoints so verbose graphics/audio tracing does not bury the failure.
@@ -117,29 +121,60 @@ void BB_DiagClose() {
     }
 }
 
+#if defined(__PSP__)
+namespace {
+// Probe the largest malloc request that the current libc allocator can satisfy.
+// The temporary allocation is immediately freed. Resolution is 4 KiB to keep
+// the probe bounded (about 13-15 allocations for PSP-sized heaps).
+unsigned long long ProbeLargestMallocRequest(unsigned long long upperBound) {
+    const unsigned long long quantum = 4096ULL;
+    unsigned long long low = 0;
+    unsigned long long high = (upperBound / quantum) * quantum;
+    while (low + quantum <= high) {
+        const unsigned long long mid = ((low + high + quantum) / (2ULL * quantum)) * quantum;
+        if (mid <= low || mid > high) break;
+        void* block = std::malloc(static_cast<size_t>(mid));
+        if (block) {
+            std::free(block);
+            low = mid;
+        } else {
+            high = mid - quantum;
+        }
+    }
+    return low;
+}
+}
+#endif
+
 void BB_DiagMemorySnapshot(const char* context) {
     const char* label = context ? context : "(unknown)";
 #if defined(__PSP__)
-    // The game and SDL use newlib malloc/new. The kernel-partition free-space
-    // counter is not a useful measure of these allocations; mallinfo reports
-    // the allocator arena and its allocated/free blocks instead.
+    // pspSdkTotalFreeUserMemSize() measures free memory in PSP user partition(s).
+    // It is intentionally distinct from sceKernelTotalFreeMemSize(), which is
+    // the kernel partition and does not represent game-available user RAM.
+    const unsigned long long pspUserFree =
+        static_cast<unsigned long long>(pspSdkTotalFreeUserMemSize());
     const struct mallinfo info = mallinfo();
-    const unsigned long long arena = info.arena > 0 ? (unsigned long long)info.arena : 0ULL;
-    const unsigned long long used = info.uordblks > 0 ? (unsigned long long)info.uordblks : 0ULL;
-    const unsigned long long freeBytes = info.fordblks > 0 ? (unsigned long long)info.fordblks : 0ULL;
-    const unsigned long long topFree = info.keepcost > 0 ? (unsigned long long)info.keepcost : 0ULL;
-    const unsigned long long mapped = info.hblkhd > 0 ? (unsigned long long)info.hblkhd : 0ULL;
-    const unsigned long long mappedRegions = info.hblks > 0 ? (unsigned long long)info.hblks : 0ULL;
+    const unsigned long long arena = info.arena > 0 ? static_cast<unsigned long long>(info.arena) : 0ULL;
+    const unsigned long long used = info.uordblks > 0 ? static_cast<unsigned long long>(info.uordblks) : 0ULL;
+    const unsigned long long freeBytes = info.fordblks > 0 ? static_cast<unsigned long long>(info.fordblks) : 0ULL;
+    const unsigned long long topFree = info.keepcost > 0 ? static_cast<unsigned long long>(info.keepcost) : 0ULL;
+    const unsigned long long mapped = info.hblkhd > 0 ? static_cast<unsigned long long>(info.hblkhd) : 0ULL;
+    const unsigned long long mappedRegions = info.hblks > 0 ? static_cast<unsigned long long>(info.hblks) : 0ULL;
     const unsigned long long totalManaged = arena + mapped;
     const unsigned long long totalUsed = used + mapped;
+    const unsigned long long probeLimit = totalManaged + pspUserFree;
+    const unsigned long long largestMalloc = ProbeLargestMallocRequest(probeLimit);
     BB_DiagPrintf(
-        "[BB-DIAG] memory: context='%s' libc_total_managed=%llu bytes (%llu KiB) "
-        "libc_used=%llu bytes (%llu KiB) libc_heap_free_chunks=%llu bytes (%llu KiB) "
-        "libc_top_free_chunk=%llu bytes (%llu KiB) libc_mapped_allocations=%llu bytes "
-        "mapped_regions=%llu\n",
-        label, totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
+        "[BB-DIAG] memory: context='%s' psp_user_partition_free=%llu bytes (%llu KiB) "
+        "libc_total_managed=%llu bytes (%llu KiB) libc_used=%llu bytes (%llu KiB) "
+        "libc_heap_free_chunks=%llu bytes (%llu KiB) libc_top_free_chunk=%llu bytes (%llu KiB) "
+        "libc_largest_tested_malloc=%llu bytes (%llu KiB) probe_resolution=4096 "
+        "libc_mapped_allocations=%llu bytes mapped_regions=%llu\n",
+        label, pspUserFree, pspUserFree / 1024ULL,
+        totalManaged, totalManaged / 1024ULL, totalUsed, totalUsed / 1024ULL,
         freeBytes, freeBytes / 1024ULL, topFree, topFree / 1024ULL,
-        mapped, mappedRegions);
+        largestMalloc, largestMalloc / 1024ULL, mapped, mappedRegions);
 #else
     BB_DiagPrintf(
         "[BB-DIAG] memory: context='%s' libc_heap_stats=PSP-only\n", label);
