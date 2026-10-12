@@ -159,7 +159,7 @@ static bool InitApp(int nCmdShow) {
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
-    if (!FSOUND_Init(22050, CHANNEL_NUMBER, 0)) {
+    if (!FSOUND_Init(44100, CHANNEL_NUMBER, 0)) {
         Warning("Cannot initialise FMOD. Sound will be turned off");
         sound_on = false;
         music_on = false;
