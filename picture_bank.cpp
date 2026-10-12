@@ -202,10 +202,7 @@ bool PictureBank::loadLazyPicture(int n) const {
     std::unique_ptr<Picture> picture(new Picture());
     picture->SetSpot(record.xspot, record.yspot);
     picture->SetSurface(surf);
-    if (trans_fic) {
-        if (version == 1) picture->SetColorKey(RGB(246, 205, 148));
-        else picture->SetColorKey(RGB(246, 210, 148));
-    }
+    if (trans_fic) picture->SetLGXColorKey(version);
     tab_[static_cast<std::size_t>(n)] = std::move(picture);
     lazyLoadedIndex_ = n;
 
@@ -436,6 +433,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
 
         unsigned long long imageDecodedBytes = 0;
         const LGX_HEADER* h = static_cast<const LGX_HEADER*>(ptr);
+        const bool indexedAsset = h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I';
         GfxDiag("image[%d] record=%lld payload=%lld size=%d spot=(%d,%d) header='%.3s' ver=%u dims=%ux%u depth=%u",
                 i, (long long)recordOffset, (long long)dataOffset, size,
                 xspot, yspot, h->id,
@@ -449,7 +447,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         }
         GfxDiag("image[%d] decode begin estimatedSurfaceBytes=%llu bankBytesBefore=%llu",
                 i, imageDecodedBytes, decodedBytesTotal);
-        if (h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I')
+        if (indexedAsset)
             surf = LGXpaker.loadP8I(ptr, (size_t)size, flag, &version);
         else
             surf = LGXpaker.loadLGX(ptr, flag, &version);
@@ -495,11 +493,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
 
         if (trans) {
             GfxDiag("image[%d] color key begin", i);
-            if (version == 1) {
-                tab_[i]->SetColorKey(RGB(246, 205, 148));
-            } else {
-                tab_[i]->SetColorKey(RGB(246, 210, 148));
-            }
+            tab_[i]->SetLGXColorKey(version);
             GfxDiag("image[%d] color key end", i);
         }
         decodedBytesTotal += imageDecodedBytes;
@@ -507,7 +501,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         std::snprintf(assetName, sizeof(assetName), "%.180s#image[%d]", assetPath_.c_str(), i);
         BB_AssetEvent("LOAD", "graphics-image", assetName,
                       static_cast<long long>(imageDecodedBytes), (long long)size,
-                      h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I'
+                      indexedAsset
                           ? "indexed 8-bit surface; pitch*height, palette and SDL metadata excluded"
                           : "decoded surface; pitch*height, SDL metadata excluded");
         GfxDiag("image[%d] complete actualSurfaceBytes=%llu totalDecodedSurfaceBytes=%llu",
@@ -643,73 +637,73 @@ bool PictureBank::loadGFXLazy(const char* file, int flag, bool trans) {
 }
 
 bool PictureBank::restoreAll() {
-    if (filename_.empty()) {
-        return true;
-    }
+    if (filename_.empty()) return true;
     if (lazyEnabled_) {
         // RestoreAllSurfaces may invalidate PSP video-backed surfaces. Discard
-        // the sole cached source; the next scroller lookup will decode it again.
+        // the one-image cache; the scroller will decode it again on demand.
         releaseLazyPicture();
         return true;
     }
-    SDL::Surface* surf;
-    int xspot;
-    int yspot;
-    int taille;
-    int version;
-    void* ptr;
 
-    std::ifstream fic(filename_.c_str(), std::ios::binary);
+    // Restore the exact file that was decoded (possibly data_psp/*.gfx), not
+    // the original LGX file named by filename_. Otherwise P8I banks silently
+    // turn back into the wrong format after a video-surface restore.
+    const std::string& restorePath = assetPath_.empty() ? filename_ : assetPath_;
+    std::ifstream fic(restorePath.c_str(), std::ios::binary);
     if (!fic.good()) {
-        debug << "PictureBank::restoreAll() - Impossible de charger le "
-                 "fichier "
-              << filename_ << "\n";
+        debug << "PictureBank::restoreAll() - Impossible de charger le fichier "
+              << restorePath << "\n";
         return false;
     }
 
-    int nb_pic;
-    fic.read(reinterpret_cast<char*>(&nb_pic), sizeof(nb_pic));
-
-    for (int i = 0; i < nb_pic; i++) {
-        // Libère l'ancienne surface
-        //
-        surf = tab_[i]->Surf();
-        surf->Release();
-
-        fic.read(reinterpret_cast<char*>(&xspot),
-                 sizeof(xspot));  // Coordonnées du point chaud
-        fic.read(reinterpret_cast<char*>(&yspot), sizeof(yspot));
-
-        fic.read(reinterpret_cast<char*>(&taille), sizeof(taille));
-
-        ptr = malloc(taille);
-
-        if (ptr == NULL) {
-            debug << "PictureBank::restoreAll() - Impossible d'allouer "
-                  << taille << " octets \n";
-            return false;
-        }
-
-        fic.read(reinterpret_cast<char*>(ptr), taille);
-        surf = LGXpaker.loadLGX(ptr, flag_fic, &version);
-
-        free(ptr);
-
-        if (surf == NULL) {
-            debug << "PictureBank::restoreAll() - surface à NULL\n";
-            return false;
-        }
-
-        tab_[i]->SetSpot(xspot, yspot);
-        tab_[i]->SetSurface(surf);
-
-        if (trans_fic) {
-            if (version == 1)
-                tab_[i]->SetColorKey(RGB(250, 206, 152));
-            else
-                tab_[i]->SetColorKey(RGB(250, 214, 152));
-        }
+    int count = -1;
+    fic.read(reinterpret_cast<char*>(&count), sizeof(count));
+    if (!fic || count < 0 || static_cast<std::size_t>(count) != tab_.size()) {
+        GfxDiag("restore rejected path='%s' count=%d loadedImages=%lu",
+                restorePath.c_str(), count, static_cast<unsigned long>(tab_.size()));
+        return false;
     }
 
+    for (int i = 0; i < count; ++i) {
+        int xspot = 0, yspot = 0, size = 0, version = 0;
+        fic.read(reinterpret_cast<char*>(&xspot), sizeof(xspot));
+        fic.read(reinterpret_cast<char*>(&yspot), sizeof(yspot));
+        fic.read(reinterpret_cast<char*>(&size), sizeof(size));
+        if (!fic || size < static_cast<int>(sizeof(LGX_HEADER))) {
+            GfxDiag("restore image[%d] invalid header size=%d", i, size);
+            return false;
+        }
+
+        std::vector<unsigned char> payload(static_cast<std::size_t>(size));
+        fic.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+        if (!fic || fic.gcount() != static_cast<std::streamsize>(payload.size())) {
+            GfxDiag("restore image[%d] short read wanted=%lu got=%lld", i,
+                    static_cast<unsigned long>(payload.size()), static_cast<long long>(fic.gcount()));
+            return false;
+        }
+
+        // Free the old decoded pixels before allocating the replacement. A
+        // restore must not briefly double a whole graphics bank's RAM use.
+        if (tab_[static_cast<std::size_t>(i)]) tab_[static_cast<std::size_t>(i)]->Close();
+        const LGX_HEADER* header = reinterpret_cast<const LGX_HEADER*>(payload.data());
+        SDL::Surface* restored = nullptr;
+        if (header->id[0] == 'P' && header->id[1] == '8' && header->id[2] == 'I') {
+            restored = LGXpaker.loadP8I(payload.data(), payload.size(), flag_fic, &version);
+        } else {
+            restored = LGXpaker.loadLGX(payload.data(), flag_fic, &version);
+        }
+        if (!restored || !restored->Get()) {
+            if (restored) restored->Release();
+            GfxDiag("restore image[%d] decode failed path='%s'", i, restorePath.c_str());
+            return false;
+        }
+
+        if (!tab_[static_cast<std::size_t>(i)]) tab_[static_cast<std::size_t>(i)] = std::make_unique<Picture>();
+        tab_[static_cast<std::size_t>(i)]->SetSpot(xspot, yspot);
+        tab_[static_cast<std::size_t>(i)]->SetSurface(restored);
+        if (trans_fic) tab_[static_cast<std::size_t>(i)]->SetLGXColorKey(version);
+    }
+
+    GfxDiag("restore complete path='%s' images=%d", restorePath.c_str(), count);
     return true;
 }

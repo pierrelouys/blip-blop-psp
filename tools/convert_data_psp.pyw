@@ -1,30 +1,44 @@
 #!/usr/bin/env python3
-"""Convert Blip & Blop .gfx banks to indexed 8-bit P8I assets for PSP-1000.
+"""Prepare graphics and music assets for the PSP-1000 low-memory build.
 
-Usage: py convert_data_psp.py [path-to-data-folder]
-The output is a sibling folder named data_psp. Image dimensions and hot spots
-are preserved. Each image is quantized to at most 256 colors (including the
-source format's transparency-key color), so color quality may change slightly.
-No images are resized. Other files are copied unchanged for a complete mirror.
+GUI:  py convert_data_psp.pyw [path-to-original-data-folder]
+CLI:  py convert_data_psp.pyw --cli path-to-original-data-folder
+
+Medium LGX images are quantized to P8I; tiny and full-screen images stay
+native to balance decoded RAM, frame time, and image quality. MP3 tracks stored
+as .zik are re-encoded to 22.05
+kHz stereo (FFmpeg required) to match the PSP mixer while retaining its lower
+PCM-buffer memory use. The source folder is never modified.
 
 Optional drag/drop GUI dependency: py -m pip install tkinterdnd2
 """
 from __future__ import annotations
+import argparse
 import collections
 import os
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import threading
 import traceback
 import tkinter as tk
+from typing import Optional
 from tkinter import filedialog, messagebox, ttk
 
 MAGIC_LGX = b"LGX"
 MAGIC_P8I = b"P8I"
 HEADER = struct.Struct("<3sBHHH")
 I32 = struct.Struct("<i")
+# Every indexed surface carries a 256-colour SDL palette and a cached 565
+# blit table. Avoid converting tiny images where that metadata costs more RAM
+# than the one-byte-per-pixel saving. Keep very large images native so a huge
+# scenic blit does not become the frame-time bottleneck.
+MIN_INDEXED_IMAGE_PIXELS = 2048
+MAX_INDEXED_IMAGE_PIXELS = 480 * 272  # PSP display area; keep full-screen images native
+PSP_AUDIO_RATE = 22050
 
 
 def decode_lgx(blob: bytes):
@@ -68,10 +82,14 @@ def decode_lgx(blob: bytes):
         # Exact color produced by SDL_MapRGB on the original RGB565 surface.
         key = (30 * 255 // 31, 52 * 255 // 63, 18 * 255 // 31)  # RGB(246,210,148)
     else:
+        # Model the PSP decoder's RGB555 -> RGB565 expansion exactly. In
+        # particular, green is first expanded from 5 to 6 bits with integer
+        # truncation; using direct RGB555-to-RGB888 scaling changes colors.
         colors = [(((v >> 10) & 31) * 255 // 31,
-                   ((v >> 5) & 31) * 255 // 31,
+                   (((v >> 5) & 31) * 63 // 31) * 255 // 63,
                    (v & 31) * 255 // 31) for v in values]
-        key = (30 * 255 // 31, 25 * 255 // 31, 18 * 255 // 31)  # RGB(246,205,148) mapped to RGB555
+        key = (30 * 255 // 31, (25 * 63 // 31) * 255 // 63,
+               18 * 255 // 31)  # RGB565 output of the RGB555 transparency key
     return width, height, version, colors, key
 
 
@@ -158,7 +176,7 @@ def convert_image(blob: bytes) -> bytes:
     return header + bytes(palette_bytes) + packbits(indices)
 
 
-def convert_gfx(path: Path) -> tuple[int, int, int]:
+def convert_gfx(path: Path) -> tuple[int, int, int, int, int]:
     raw = path.read_bytes()
     if len(raw) < 4:
         raise ValueError("GFX file is shorter than its image count")
@@ -167,7 +185,7 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
         raise ValueError(f"invalid GFX image count {count}")
     pos = 4
     out = bytearray(I32.pack(count))
-    total_in = len(raw); total_out = 4; converted = 0
+    total_in = len(raw); total_out = 4; converted = 0; kept_native = 0
     for image_no in range(count):
         if pos + 12 > len(raw):
             raise ValueError(f"image {image_no}: truncated record header")
@@ -176,8 +194,31 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
             raise ValueError(f"image {image_no}: invalid payload size {size}")
         blob = raw[pos:pos + size]; pos += size
         if blob[:3] == MAGIC_LGX:
-            new_blob = convert_image(blob)
-            converted += 1
+            if len(blob) >= HEADER.size:
+                magic, version, width, height, depth = HEADER.unpack_from(blob)
+            else:
+                raise ValueError(f"image {image_no}: truncated LGX header")
+            pixels = width * height
+            if magic != MAGIC_LGX or version not in (0, 1) or depth != 16 or not width or not height:
+                raise ValueError(f"image {image_no}: invalid LGX header")
+            if version == 0 and len(blob) < HEADER.size + pixels * 2:
+                raise ValueError(f"image {image_no}: truncated LGX v0 pixels")
+            if version == 1 and (len(blob) - HEADER.size) % 2:
+                raise ValueError(f"image {image_no}: invalid LGX v1 payload length")
+            if pixels < MIN_INDEXED_IMAGE_PIXELS:
+                # For tiny images, the SDL palette and cached blitter table
+                # would outweigh the saved pixel-buffer bytes.
+                new_blob = blob
+                kept_native += 1
+            elif pixels >= MAX_INDEXED_IMAGE_PIXELS:
+                # Full-screen scenery/splash surfaces are commonly blitted on
+                # every frame. Keep images at least as large as the PSP display
+                # native, avoiding quantization and a large indexed blit.
+                new_blob = blob
+                kept_native += 1
+            else:
+                new_blob = convert_image(blob)
+                converted += 1
         elif blob[:3] == MAGIC_P8I:
             new_blob = blob  # safe to rerun on an already converted tree
         else:
@@ -188,10 +229,101 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
     if pos != len(raw):
         raise ValueError(f"unexpected trailing bytes after {count} images: {len(raw)-pos}")
     path.write_bytes(out)
-    return count, total_in, total_out
+    return count, total_in, total_out, converted, kept_native
 
 
-def convert_folder(data_dir: Path, log=print):
+def _mp3_frame_length(data: bytes, offset: int) -> int:
+    if offset < 0 or offset + 4 > len(data):
+        return 0
+    header = int.from_bytes(data[offset:offset + 4], "big")
+    if (header & 0xFFE00000) != 0xFFE00000:
+        return 0
+    version = (header >> 19) & 0x3
+    layer = (header >> 17) & 0x3
+    bitrate_index = (header >> 12) & 0xF
+    sample_index = (header >> 10) & 0x3
+    padding = (header >> 9) & 0x1
+    if version == 1 or layer != 1 or bitrate_index in (0, 15) or sample_index == 3:
+        return 0
+    mpeg1 = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0)
+    mpeg2 = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0)
+    sample_rate = (44100, 48000, 32000)[sample_index]
+    if version == 2:
+        sample_rate //= 2
+    elif version == 0:
+        sample_rate //= 4
+    bitrate = (mpeg1 if version == 3 else mpeg2)[bitrate_index] * 1000
+    coefficient = 144 if version == 3 else 72
+    frame_length = coefficient * bitrate // sample_rate + padding
+    return frame_length if frame_length >= 4 else 0
+
+
+def _find_mp3_frame_offset(data: bytes, search_bytes: int = 64 * 1024) -> Optional[int]:
+    limit = min(len(data), search_bytes)
+    probe = data[:limit]
+    for offset in range(max(0, limit - 4)):
+        frame_length = _mp3_frame_length(probe, offset)
+        if not frame_length or offset + frame_length + 4 > limit:
+            continue
+        if _mp3_frame_length(probe, offset + frame_length):
+            return offset
+    return None
+
+
+def _looks_like_mp3_zik(path: Path) -> bool:
+    with path.open("rb") as stream:
+        prefix = stream.read(64 * 1024)
+    return prefix.startswith(b"ID3") or _find_mp3_frame_offset(prefix) is not None
+
+
+def _normalise_zik_mp3(source: Path, target: Path, audio_rate: int, log=print,
+                       ffmpeg_path: Optional[str] = None) -> bool:
+    """Re-encode legacy .zik MP3 streams for the PSP mixer; return True if MP3."""
+    data = source.read_bytes()
+    if data.startswith(b"ID3"):
+        offset = 0
+    else:
+        found = _find_mp3_frame_offset(data)
+        if found is None:
+            return False  # e.g. a tracker module stored under a .zik extension
+        offset = found
+
+    ffmpeg = ffmpeg_path or shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError(
+            f"MP3 asset found but ffmpeg is not installed: {source}. "
+            "Install FFmpeg and ensure ffmpeg.exe is on PATH; the PSP converter "
+            f"re-encodes MP3 .zik tracks to {audio_rate} Hz for the low-memory mixer."
+        )
+
+    with tempfile.TemporaryDirectory(prefix="bb_psp_audio_") as temp_dir:
+        temp = Path(temp_dir)
+        input_path = source if offset == 0 else temp / "input.mp3"
+        if offset != 0:
+            input_path.write_bytes(data[offset:])  # strip the legacy zero-filled frame prefix
+        output_path = temp / "normalised.mp3"
+        command = [
+            ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "mp3", "-i", str(input_path), "-map", "0:a:0", "-vn",
+            "-ar", str(audio_rate), "-ac", "2", "-c:a", "libmp3lame",
+            "-b:a", "96k", "-map_metadata", "-1", "-write_xing", "0",
+            "-id3v2_version", "0", "-f", "mp3", str(output_path),
+        ]
+        try:
+            result = subprocess.run(command, check=False, capture_output=True, text=True)
+        except OSError as exc:
+            raise RuntimeError(f"Could not run FFmpeg for {source}: {exc}") from exc
+        if result.returncode != 0 or not output_path.is_file() or output_path.stat().st_size == 0:
+            detail = (result.stderr or "no FFmpeg diagnostic").strip()
+            raise RuntimeError(f"FFmpeg failed converting {source}: {detail}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(output_path, target)
+    log(f"  audio {source.name}: MP3 normalised to {audio_rate} Hz stereo")
+    return True
+
+
+def convert_folder(data_dir: Path, log=print, audio_rate: int = PSP_AUDIO_RATE,
+                   ffmpeg_path: Optional[str] = None):
     data_dir = data_dir.resolve()
     if not data_dir.is_dir():
         raise ValueError(f"Not a folder: {data_dir}")
@@ -200,22 +332,69 @@ def convert_folder(data_dir: Path, log=print):
     output = data_dir.parent / "data_psp"
     if output == data_dir:
         raise ValueError("Input and output folders must differ")
-    if output.exists():
-        shutil.rmtree(output)
-    shutil.copytree(data_dir, output)
-    files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
-    if not files:
+
+    source_gfx = sorted(p for p in data_dir.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
+    if not source_gfx:
         raise ValueError(f"No .gfx files found in {data_dir}")
-    total_saved = 0; total_images = 0
-    for index, path in enumerate(files, 1):
-        count, old_size, new_size = convert_gfx(path)
-        total_images += count
-        total_saved += old_size - new_size
-        log(f"[{index}/{len(files)}] {path.relative_to(output)}: {count} images, {old_size:,} -> {new_size:,} bytes")
-    log(f"Finished: {len(files)} banks, {total_images} images. File-size change: {-total_saved:+,} bytes.")
-    log(f"Output: {output}")
-    log("Image dimensions and hotspots are unchanged. Pixel colors are quantized to <=256 colors per image.")
-    return output
+    source_tracks = sorted(p for p in data_dir.rglob("*") if p.is_file() and p.suffix.lower() == ".zik")
+    mp3_tracks = []
+    if audio_rate > 0:
+        mp3_tracks = [path for path in source_tracks if _looks_like_mp3_zik(path)]
+        resolved_ffmpeg = ffmpeg_path or shutil.which("ffmpeg")
+        if mp3_tracks and not resolved_ffmpeg:
+            raise RuntimeError(
+                "MP3 .zik music was found, but FFmpeg is not on PATH. Install FFmpeg "
+                "before running the converter; the existing data_psp folder has not been changed."
+            )
+    else:
+        resolved_ffmpeg = ffmpeg_path
+
+    # Build beside the destination and swap into place only after every bank
+    # and audio track converts successfully. A malformed asset must not erase a
+    # previously working data_psp tree.
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staging_root = Path(tempfile.mkdtemp(prefix=".data_psp_stage_", dir=str(output.parent)))
+    staged_output = staging_root / "data_psp"
+    backup_output = staging_root / "previous_data_psp"
+    had_previous_output = output.exists()
+    try:
+        shutil.copytree(data_dir, staged_output)
+        files = sorted(p for p in staged_output.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
+        total_saved = 0; total_images = 0; total_converted = 0; total_native = 0
+        for index, path in enumerate(files, 1):
+            count, old_size, new_size, converted, native = convert_gfx(path)
+            total_images += count
+            total_converted += converted
+            total_native += native
+            total_saved += old_size - new_size
+            log(f"[{index}/{len(files)}] {path.relative_to(staged_output)}: {count} images; "
+                f"{converted} indexed, {native} native, {old_size:,} -> {new_size:,} bytes")
+
+        audio_converted = 0
+        for source in mp3_tracks:
+            target = staged_output / source.relative_to(data_dir)
+            if _normalise_zik_mp3(source, target, audio_rate, log, resolved_ffmpeg):
+                audio_converted += 1
+
+        if had_previous_output:
+            output.rename(backup_output)
+        try:
+            staged_output.rename(output)
+        except Exception:
+            if had_previous_output and backup_output.exists() and not output.exists():
+                backup_output.rename(output)
+            raise
+
+        log(f"Finished: {len(files)} banks, {total_images} images "
+            f"({total_converted} indexed, {total_native} native). "
+            f"File-size change: {-total_saved:+,} bytes; {audio_converted} MP3 tracks converted.")
+        log(f"Output: {output}")
+        log("Medium images use indexed P8I; tiny and large images remain native LGX to balance RAM and frame time.")
+        if audio_rate > 0:
+            log(f"MP3 .zik music is encoded at {audio_rate} Hz stereo for the PSP mixer; other files are copied unchanged.")
+        return output
+    finally:
+        shutil.rmtree(staging_root, ignore_errors=True)
 
 
 class ConverterApp:
@@ -239,7 +418,7 @@ class ConverterApp:
             self.entry.dnd_bind("<<Drop>>", self.drop)
         except Exception:
             self.drop_label.configure(text="Drag-and-drop needs tkinterdnd2; Browse works without it.\nInstall: py -m pip install tkinterdnd2")
-        ttk.Label(root, text="Creates a sibling data_psp folder. Original files are not modified.").pack(anchor="w", padx=12)
+        ttk.Label(root, text="Creates data_psp with indexed medium images and 22.05 kHz MP3 music. Original data is untouched.").pack(anchor="w", padx=12)
         buttons = ttk.Frame(root); buttons.pack(fill="x", padx=12, pady=8)
         self.run_button = ttk.Button(buttons, text="Convert to data_psp", command=self.start); self.run_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=root.destroy).pack(side="right")
@@ -291,6 +470,18 @@ class ConverterApp:
 
 
 def main():
+    # A headless path is useful for repeatable builds/CI; the existing one-arg
+    # invocation still opens the drag-and-drop GUI with that folder preselected.
+    if len(sys.argv) >= 2 and sys.argv[1] == "--cli":
+        parser = argparse.ArgumentParser(description="Convert Blip & Blop assets for PSP-1000")
+        parser.add_argument("--cli", dest="data_dir", required=True, help="original data folder")
+        parser.add_argument("--audio-rate", type=int, default=PSP_AUDIO_RATE,
+                            help="target MP3 .zik sample rate; use 0 to skip audio conversion")
+        parser.add_argument("--ffmpeg", default=None, help="path to ffmpeg executable (default: PATH)")
+        args = parser.parse_args()
+        convert_folder(Path(args.data_dir), audio_rate=args.audio_rate, ffmpeg_path=args.ffmpeg)
+        return
+
     initial = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
     try:
         from tkinterdnd2 import TkinterDnD
