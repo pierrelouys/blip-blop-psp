@@ -56,7 +56,10 @@ class PictureBank {
 
     PictureBank();
     ~PictureBank();
-    bool loadGFX(const char* file, int flag = DDSURF_BEST, bool trans = true);
+    // Prefer compact indexed data_psp banks when available; hot sprite banks
+    // can pass preferIndexed=false to keep per-frame blits on native LGX surfaces.
+    bool loadGFX(const char* file, int flag = DDSURF_BEST, bool trans = true,
+                 bool preferIndexed = true);
     // Index a graphics bank without decoding every image. At most one image
     // remains decoded; intended for background banks consumed sequentially by
     // the scrolling renderer.

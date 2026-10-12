@@ -1347,23 +1347,23 @@ bool Game::chargePartie() {
     debug
         << "---------------------------------------------------------------\n";
 
-    BB_LOAD_GAME_RESOURCE("data/blip.gfx", pbk_blip.loadGFX("data/blip.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/blip.gfx", pbk_blip.loadGFX("data/blip.gfx", mem_flag, true, false));
 
     debug << "Successfully loaded <blip.gfx>\n";
 
-    BB_LOAD_GAME_RESOURCE("data/blop.gfx", pbk_blop.loadGFX("data/blop.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/blop.gfx", pbk_blop.loadGFX("data/blop.gfx", mem_flag, true, false));
 
     debug << "Successfully loaded <blop.gfx>\n";
 
     // Charge BB
     //
-    BB_LOAD_GAME_RESOURCE("data/bb.gfx", pbk_bb.loadGFX("data/bb.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/bb.gfx", pbk_bb.loadGFX("data/bb.gfx", mem_flag, true, false));
 
     debug << "Successfully loaded <bb.gfx>\n";
 
     // Charge Divers
     //
-    BB_LOAD_GAME_RESOURCE("data/misc.gfx", pbk_misc.loadGFX("data/misc.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/misc.gfx", pbk_misc.loadGFX("data/misc.gfx", mem_flag, true, false));
 
     debug << "Successfully loaded <misc.gfx>\n";
 

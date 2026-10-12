@@ -80,6 +80,9 @@ public:
 
 	void SetSpot(int x, int y);
 	void SetColorKey(Pixel rgb);
+	// Apply the transparency color encoded by an LGX image version, accounting
+	// for indexed palettes and RGB555-to-RGB565 decoding on PSP.
+	void SetLGXColorKey(int version);
 	void SetSurface(SDL::Surface * s);
 
 	void LoadBMP(char * file);
