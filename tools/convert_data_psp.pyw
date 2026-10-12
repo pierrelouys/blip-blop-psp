@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Convert Blip & Blop .gfx banks to indexed 8-bit P8I assets for PSP-1000.
+"""Build PSP indexed asset banks with 9/16 Lanczos downscaling.
 
-Usage: py convert_data_psp.py [path-to-data-folder]
-The output is a sibling folder named data_psp. Image dimensions and hot spots
-are preserved. Each image is quantized to at most 256 colors (including the
-source format's transparency-key color), so color quality may change slightly.
-No images are resized. Other files are copied unchanged for a complete mirror.
-
-Optional drag/drop GUI dependency: py -m pip install tkinterdnd2
+Usage: py convert_data_psp.pyw [path-to-original-data-folder]
+The output is a sibling data_psp folder. GFX sprites and LFT glyphs are resized
+with Pillow Lanczos to 9/16 dimensions. Original dimensions/hotspots are retained
+as logical metadata for collision, font metrics, clipping and logical placement.
+Other files are copied unchanged. Install Pillow; tkinterdnd2 is optional.
 """
 from __future__ import annotations
 import collections
@@ -21,9 +19,15 @@ import traceback
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
 MAGIC_LGX = b"LGX"
 MAGIC_P8I = b"P8I"
 HEADER = struct.Struct("<3sBHHH")
+P8I_METADATA = struct.Struct("<HHB")  # logical width, height, source LGX version
 I32 = struct.Struct("<i")
 
 
@@ -147,15 +151,33 @@ def packbits(data: bytes) -> bytes:
 
 
 def convert_image(blob: bytes) -> bytes:
+    """Lanczos-downscale one LGX image and store it as indexed P8I v2."""
+    if Image is None:
+        raise RuntimeError("Pillow is required for Lanczos resizing. Install it with: py -m pip install Pillow")
     width, height, version, colors, key = decode_lgx(blob)
-    palette, mapping = median_cut_palette(colors, key)
-    indices = bytes(mapping[c] for c in colors)
+    target_width = max(1, (width * 9 + 8) // 16)
+    target_height = max(1, (height * 9 + 8) // 16)
+
+    # Premultiplied-alpha filtering avoids key-color fringes; the old runtime
+    # only supports a color key, so restore binary transparency after filtering.
+    rgba = Image.new("RGBA", (width, height))
+    rgba.putdata([(r, g, b, 0 if rgb == key else 255) for rgb in colors
+                  for r, g, b in [rgb]])
+    resampling = getattr(Image, "Resampling", Image).LANCZOS
+    filtered = rgba.convert("RGBa").resize((target_width, target_height), resample=resampling).convert("RGBA")
+    scaled_colors = []
+    for r, g, b, alpha in filtered.getdata():
+        scaled_colors.append(key if alpha < 128 else (r, g, b))
+
+    palette, mapping = median_cut_palette(scaled_colors, key)
+    indices = bytes(mapping[c] for c in scaled_colors)
     palette_bytes = bytearray()
     for i in range(256):
         r, g, b = palette[i] if i < len(palette) else (0, 0, 0)
         palette_bytes.extend((r, g, b))
-    header = HEADER.pack(MAGIC_P8I, version, width, height, 8)
-    return header + bytes(palette_bytes) + packbits(indices)
+    header = HEADER.pack(MAGIC_P8I, 2, target_width, target_height, 8)
+    metadata = P8I_METADATA.pack(width, height, version)
+    return header + metadata + bytes(palette_bytes) + packbits(indices)
 
 
 def convert_gfx(path: Path) -> tuple[int, int, int]:
@@ -191,6 +213,37 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
     return count, total_in, total_out
 
 
+
+def convert_font(path: Path) -> tuple[int, int, int]:
+    """Convert the 255 optional LGX glyph payloads in a binary .lft font bank."""
+    raw = path.read_bytes()
+    if len(raw) < 8:
+        raise ValueError("font bank is shorter than its height/spacing header")
+    out = bytearray(raw[:8])  # h and spc remain in logical units.
+    pos = 8
+    total_in = len(raw)
+    converted = 0
+    for glyph in range(1, 256):
+        if pos + 4 > len(raw):
+            raise ValueError(f"glyph {glyph}: missing payload length")
+        size = I32.unpack_from(raw, pos)[0]
+        pos += 4
+        if size < 0 or pos + size > len(raw):
+            raise ValueError(f"glyph {glyph}: invalid payload size {size}")
+        payload = raw[pos:pos + size]
+        pos += size
+        if size and payload[:3] == MAGIC_LGX:
+            payload = convert_image(payload)
+            converted += 1
+        elif size and payload[:3] != MAGIC_P8I:
+            raise ValueError(f"glyph {glyph}: unsupported image payload {payload[:3]!r}")
+        out.extend(I32.pack(len(payload)))
+        out.extend(payload)
+    if pos != len(raw):
+        raise ValueError(f"unexpected {len(raw) - pos} trailing bytes in font bank")
+    path.write_bytes(out)
+    return converted, total_in, len(out)
+
 def convert_folder(data_dir: Path, log=print):
     data_dir = data_dir.resolve()
     if not data_dir.is_dir():
@@ -203,25 +256,28 @@ def convert_folder(data_dir: Path, log=print):
     if output.exists():
         shutil.rmtree(output)
     shutil.copytree(data_dir, output)
-    files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
+    files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() in (".gfx", ".lft"))
     if not files:
-        raise ValueError(f"No .gfx files found in {data_dir}")
+        raise ValueError(f"No .gfx or .lft image banks found in {data_dir}")
     total_saved = 0; total_images = 0
     for index, path in enumerate(files, 1):
-        count, old_size, new_size = convert_gfx(path)
+        if path.suffix.lower() == ".gfx":
+            count, old_size, new_size = convert_gfx(path)
+        else:
+            count, old_size, new_size = convert_font(path)
         total_images += count
         total_saved += old_size - new_size
-        log(f"[{index}/{len(files)}] {path.relative_to(output)}: {count} images, {old_size:,} -> {new_size:,} bytes")
-    log(f"Finished: {len(files)} banks, {total_images} images. File-size change: {-total_saved:+,} bytes.")
+        log(f"[{index}/{len(files)}] {path.relative_to(output)}: {count} resized images/glyphs, {old_size:,} -> {new_size:,} bytes")
+    log(f"Finished: {len(files)} banks, {total_images} resized images/glyphs. File-size change: {-total_saved:+,} bytes.")
     log(f"Output: {output}")
-    log("Image dimensions and hotspots are unchanged. Pixel colors are quantized to <=256 colors per image.")
+    log("Images/glyphs use Lanczos 9/16 downscaling. P8I v2 retains original dimensions; hotspots and font metrics remain logical.")
     return output
 
 
 class ConverterApp:
     def __init__(self, root):
         self.root = root
-        root.title("Blip & Blop — PSP data converter")
+        root.title("Blip & Blop — PSP 360x270 asset converter")
         root.geometry("700x470")
         root.minsize(580, 380)
         self.path = tk.StringVar()
@@ -239,7 +295,7 @@ class ConverterApp:
             self.entry.dnd_bind("<<Drop>>", self.drop)
         except Exception:
             self.drop_label.configure(text="Drag-and-drop needs tkinterdnd2; Browse works without it.\nInstall: py -m pip install tkinterdnd2")
-        ttk.Label(root, text="Creates a sibling data_psp folder. Original files are not modified.").pack(anchor="w", padx=12)
+        ttk.Label(root, text="Creates a sibling data_psp folder with Lanczos-downscaled .gfx/.lft banks. Original files are not modified. Pillow is required.").pack(anchor="w", padx=12)
         buttons = ttk.Frame(root); buttons.pack(fill="x", padx=12, pady=8)
         self.run_button = ttk.Button(buttons, text="Convert to data_psp", command=self.start); self.run_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=root.destroy).pack(side="right")

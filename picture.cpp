@@ -107,6 +107,17 @@ void Picture::SetSpot(int x, int y)
 	yspot = y;
 }
 
+// Override physical surface dimensions when loading a downscaled P8I v2 asset.
+// xsize/ysize are deliberately logical values: every drawing wrapper scales
+// source rectangles once, while collision and gameplay remain in world units.
+void Picture::SetLogicalSize(int width, int height)
+{
+	if (width > 0 && height > 0) {
+		xsize = width;
+		ysize = height;
+	}
+}
+
 
 //-----------------------------------------------------------------------------
 // Nom: Picture::SetSurface()
