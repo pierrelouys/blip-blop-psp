@@ -19,15 +19,6 @@ static SDL_Texture* g_frameTextureRight = 0;
 
 extern SDL::Surface* backSurface;
 
-// On PSP, CreateSurface(..., 0) selects the historical 32-bit format and a
-// nonzero selector selects RGB565. Use RGB565 for both frame buffers; host
-// builds remain 32-bit regardless of this selector.
-#if defined(__PSP__)
-static const int kPrimarySurfaceFormatSelector = 1;
-#else
-static const int kPrimarySurfaceFormatSelector = 0;
-#endif
-
 void Graphics::Init() {
     if (SDL_Init(SDL_INIT_EVERYTHING) == -1) {
         throw std::runtime_error(std::string("Can't initialize SDL") +
@@ -72,7 +63,7 @@ SDL::Surface* Graphics::CreatePrimary() {
     /**/
     debug << "CreatePrimary() - Creating a 640 x 480 Surface"
           << "\n";
-    return CreateSurface(640, 480, kPrimarySurfaceFormatSelector);
+    return CreateSurface(640, 480, 0);
     // return 0;
 }
 
@@ -80,13 +71,12 @@ SDL::Surface* Graphics::CreatePrimary(SDL::Surface*& back) {
     debug << "Graphics::CreatePrimary(SDL::Surface * & back) - Creating a "
              "640x480 surface"
           << "\n";
-    SDL::Surface* tmp =
-        CreateSurface(640, 480, kPrimarySurfaceFormatSelector);
+    SDL::Surface* tmp = CreateSurface(640, 480);
     if (!tmp) {
         back = 0;
         return 0;
     }
-    back = CreateSurface(640, 480, kPrimarySurfaceFormatSelector);
+    back = CreateSurface(640, 480);
     if (!back) {
         tmp->Release();
         return 0;
@@ -105,10 +95,9 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     int depth;
 
 #if defined(__PSP__)
-    // On PSP, a zero selector retains 32-bit format for compatibility, while
-    // a nonzero selector selects RGB565. CreatePrimary() now uses the latter
-    // for both frame buffers so the software surfaces and streaming textures
-    // can use 16-bit pixels end to end. Host builds remain 32-bit below.
+    // Keep the primary/back buffers in 32-bit format for SDL_Renderer
+    // presentation. Decoded/off-screen surfaces can use RGB565 to save RAM.
+    // The primary/back buffers are the surfaces created with flags == 0.
     if (flags == 0) {
         depth = 32;
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN

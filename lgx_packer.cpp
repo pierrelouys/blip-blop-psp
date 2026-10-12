@@ -552,8 +552,8 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 		unsigned char *dst = dstPixels + (index / (size_t)xs) * dstPitch +
 		                     (index % (size_t)xs) * (size_t)bytesPerPixel;
 		if (bytesPerPixel == 2) {
-			// Lookup tables use the primary surface pixel format. Convert via RGB
-			// when storing to 16-bit output so source and destination formats match.
+			// Lookup tables use the primary surface pixel format. PSP primary
+			// buffers remain 32-bit, while compressed LGX assets can be RGB565.
 			Uint8 r = 0, g = 0, b = 0;
 			SDL_GetRGB((Uint32)colour, tableFormat, &r, &g, &b);
 			const Uint16 pixel = (Uint16)SDL_MapRGB(surf->Get()->format, r, g, b);
