@@ -215,18 +215,8 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
                   file ? file : "(null)");
     BB_DiagMemorySnapshot(memoryContext);
     std::string resolvedPath = file ? file : "";
-#if defined(__PSP__)
-    // Converted indexed banks live beside the original data as data_psp/*.gfx.
-    // Fall back to the original asset if a converted counterpart is absent.
-    if (resolvedPath.compare(0, 5, "data/") == 0) {
-        const std::string candidate = std::string("data_psp/") + resolvedPath.substr(5);
-        std::ifstream converted(candidate.c_str(), std::ios::binary);
-        if (converted.good()) {
-            resolvedPath = candidate;
-            converted.close();
-        }
-    }
-#endif
+// PSP asset paths are explicit: callers must name data/*.gfx.
+    // Never fall back to the original data/ tree on PSP.
     GfxDiag("load begin path='%s' resolved='%s'", file ? file : "(null)", resolvedPath.c_str());
     std::ifstream fic(resolvedPath.c_str(), std::ios::binary);
     if (!fic.good()) {
