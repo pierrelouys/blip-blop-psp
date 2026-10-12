@@ -100,26 +100,6 @@ static void BB_DiagPauseForInput(const char* reason) {
 
 static std::string g_assetLevelPath;
 
-// On PSP-1000, do not keep unused streaming decoders resident from InitApp.
-// inter.mbk is only needed for briefing/end-level/game-over cues; interl.mbk
-// is needed for the intro/menu theme. Retry on demand if a bank could not open.
-static bool g_interMusicReady = false;
-static bool g_interlMusicReady = false;
-
-static void EnsureInterMusicReady() {
-    if (!music_on || g_interMusicReady) return;
-    g_interMusicReady = mbk_inter.open("data/inter.mbk", false);
-    BB_DiagPrintf("[BB-DIAG] music.lazy inter.mbk ready=%d\n", g_interMusicReady ? 1 : 0);
-    fflush(stderr);
-}
-
-static void EnsureInterlMusicReady() {
-    if (!music_on || g_interlMusicReady) return;
-    g_interlMusicReady = mbk_interl.open("data/interl.mbk", true);
-    BB_DiagPrintf("[BB-DIAG] music.lazy interl.mbk ready=%d\n", g_interlMusicReady ? 1 : 0);
-    fflush(stderr);
-}
-
 //-----------------------------------------------------------------------------
 
 #define TXT_TIME 828
@@ -519,7 +499,6 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
         fnt_rpg.printC(backSurface, 320, 460, "Press a key to start.");
         DDFlip();
 
-        EnsureInterMusicReady();
         mbk_inter.play(2);
         in.waitClean();
         in.waitKey();
@@ -1983,7 +1962,6 @@ void Game::showPE(bool bonus, bool fuckOff) {
 
     LGXpaker.halfTone(systemSurface, &r);
 
-    EnsureInterMusicReady();
     mbk_inter.play(0);
 
     if (list_joueurs.size() == 2) {
@@ -2697,7 +2675,6 @@ void Game::getName(Joueur* joueur, int ijoueur) {
 void Game::showGameOver() {
     int x = 400;
 
-    EnsureInterMusicReady();
     mbk_inter.play(1);
 
     while (!app_killed && x > 20 && !in.anyKeyPressed()) {
@@ -2807,27 +2784,15 @@ void Game::go() {
     {
         DDBLTFX ddfx;
 
-        BB_DiagMemorySnapshot("before title loading screen draw");
         memset(&ddfx, 0, sizeof(ddfx));
         ddfx.dwSize = sizeof(ddfx);
         ddfx.dwFillColor = 0;
 
         backSurface->Blt(NULL, NULL, NULL, DDBLT_COLORFILL | DDBLT_WAIT, &ddfx);
-        BB_DiagPrintf("[BB-DIAG] Game::go: loading screen fill complete\n");
-        fflush(stderr);
-        BB_DiagPrintf("[BB-DIAG] Game::go: loading text draw begin\n");
-        fflush(stderr);
         fnt_cool.printC(backSurface, 320, 240, "PLEASE WAIT");
-        BB_DiagPrintf("[BB-DIAG] Game::go: loading text draw end\n");
-        fflush(stderr);
-        BB_DiagMemorySnapshot("after title loading screen draw");
     }
     BB_DiagPrintf( "[BB-DIAG] Game::go: clear/loading screen end\n");
     fflush(stderr);
-
-    // Only the intro/menu theme is needed before gameplay. Keep the three
-    // end-level/game-over/tambour streams closed while loading the intro bank.
-    EnsureInterlMusicReady();
 
     CINEPlayer cine;
     BB_DiagPrintf( "[BB-DIAG] Game::go: intro player constructed\n");
@@ -2842,7 +2807,6 @@ void Game::go() {
     if (introGfxLoaded) {
         BB_DiagPrintf( "[BB-DIAG] Game::go: intro music play begin\n");
         fflush(stderr);
-        EnsureInterlMusicReady();
         mbk_interl.play(0);
         BB_DiagPrintf( "[BB-DIAG] Game::go: intro music play end\n");
         fflush(stderr);
@@ -2965,7 +2929,6 @@ void Game::go() {
 
             menu.stop();
             menu.start();
-            EnsureInterlMusicReady();
             mbk_interl.play(0);
             diff_start.Reset();
         }

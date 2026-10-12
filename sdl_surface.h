@@ -1,7 +1,6 @@
 #pragma once
 
 #include "graphics.h"
-#include "bb_diag.h"
 #include <SDL2/SDL.h>
 #include <algorithm>
 
@@ -98,21 +97,8 @@ namespace SDL
 				position.w = logicalRect.w;
 				position.h = logicalRect.h;
 				if (SDL_BlitScaled(source, &storedRect, surface, &position) != 0) {
-                    // A failed scaled blit must not silently terminate the PSP
-                    // process via exit(0). Log a bounded number of detailed
-                    // failures and skip only this image while startup continues.
-                    static unsigned int scaledBlitFailures = 0;
-                    if (scaledBlitFailures < 8) {
-                        BB_DiagPrintf(
-                            "[BB-DIAG] surface.scaled-blit failed #%u src=%dx%d logical=%dx%d rect=%d,%d %dx%d dst=%dx%d pos=%d,%d %dx%d error='%s'\n",
-                            scaledBlitFailures + 1, source->w, source->h,
-                            surf->LogicalWidth(), surf->LogicalHeight(),
-                            storedRect.x, storedRect.y, storedRect.w, storedRect.h,
-                            surface->w, surface->h, position.x, position.y,
-                            position.w, position.h, SDL_GetError());
-                        fflush(stderr);
-                    }
-                    ++scaledBlitFailures;
+					debug << "Errore SDL_BlitScaled in sdl_surface.h - " << SDL_GetError() << "\n";
+					exit(0);
 				}
 			} else if (r == 0) {
 				SDL_BlitSurface(source, 0, surface, &position);

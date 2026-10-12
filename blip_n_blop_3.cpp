@@ -438,9 +438,15 @@ static bool InitApp(int nCmdShow) {
         debug << "Successfully loaded interface.\n";
     }
 
-    // Music streams are opened lazily from Game::go / gameplay. Opening all
-    // four tracks here consumes scarce PSP-1000 heap before the first frame is
-    // rendered, even though most tracks are not used until later.
+    if (!mbk_inter.open("data/inter.mbk", false)) {
+        debug << "Cannot load interface musics.\n";
+        return false;
+    }
+
+    if (!mbk_interl.open("data/interl.mbk", true)) {
+        debug << "Cannot load interface musics (p2).\n";
+        return false;
+    }
 
     //------------------------------------------------------------------
     //                      Mémoire video restante
