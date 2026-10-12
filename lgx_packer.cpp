@@ -1,4 +1,5 @@
 #include "bb_diag.h"
+#include "psp_image_format.h"
 /******************************************************************
 *
 *
@@ -617,24 +618,30 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 }
 
 
-// Decode the PSP indexed format produced by tools/convert_data_psp.py.
-// Payload: 10-byte LGX-shaped header with id P8I, 768-byte RGB palette,
-// followed by PackBits-style byte RLE. The source image dimensions are unchanged.
+// Decode the PSP indexed format produced by tools/convert_psp.pyw.
+// Payload: 10-byte P8I header, optionally a 5-byte v2 logical-size/source-
+// format extension, then a 768-byte RGB palette and PackBits-style byte RLE.
 SDL::Surface * LGXpacker::loadP8I(void * ptr, size_t size, int flags, int * version)
 {
     (void)flags;
     if (!ptr || size < sizeof(LGX_HEADER) + 768) return NULL;
     const LGX_HEADER *h = static_cast<const LGX_HEADER *>(ptr);
     if (h->id[0] != 'P' || h->id[1] != '8' || h->id[2] != 'I' ||
-        (h->version != 0 && h->version != 1) || h->depth != 8 ||
+        (h->version != 0 && h->version != 1 && h->version != 2) || h->depth != 8 ||
         h->xsize == 0 || h->ysize == 0) return NULL;
+    const size_t extensionBytes = h->version == 2 ? 5U : 0U;
+    if (h->version == 2) {
+        int logicalWidth = 0, logicalHeight = 0, sourceVersion = 0;
+        if (!PSPReadP8ILogicalSize(ptr, size, &logicalWidth, &logicalHeight, &sourceVersion)) return NULL;
+    }
+    const size_t paletteOffset = sizeof(LGX_HEADER) + extensionBytes;
     const size_t pixels = (size_t)h->xsize * (size_t)h->ysize;
     if (pixels > 16U * 1024U * 1024U ||
-        size < sizeof(LGX_HEADER) + 768U) return NULL;
+        size < paletteOffset + 768U) return NULL;
     const unsigned char *bytes = static_cast<const unsigned char *>(ptr);
-    const unsigned char *paletteBytes = bytes + sizeof(LGX_HEADER);
+    const unsigned char *paletteBytes = bytes + paletteOffset;
     const unsigned char *encoded = paletteBytes + 768;
-    const size_t encodedSize = size - sizeof(LGX_HEADER) - 768;
+    const size_t encodedSize = size - paletteOffset - 768;
 
     SDL_Surface *raw = SDL_CreateRGBSurface(0, h->xsize, h->ysize, 8, 0, 0, 0, 0);
     if (!raw) {
@@ -691,7 +698,11 @@ SDL::Surface * LGXpacker::loadP8I(void * ptr, size_t size, int flags, int * vers
     SDL::Surface *wrapper = NULL;
     try { wrapper = new SDL::Surface(raw); }
     catch (...) { SDL_FreeSurface(raw); return NULL; }
-    if (version) *version = h->version;
+    if (version) {
+        int logicalWidth = 0, logicalHeight = 0, sourceVersion = 0;
+        *version = PSPReadP8ILogicalSize(ptr, size, &logicalWidth, &logicalHeight, &sourceVersion)
+                       ? sourceVersion : h->version;
+    }
     return wrapper;
 }
 

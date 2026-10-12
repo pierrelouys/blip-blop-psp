@@ -29,7 +29,7 @@ class PictureBank {
    private:
     std::vector<std::unique_ptr<Picture>> tab_;
     std::string filename_;
-    std::string assetPath_; // actual source path, may be data_psp/ while restore path remains original
+    std::string assetPath_; // actual source path, resolved runtime path; logical request remains original
     int flag_fic;
     bool trans_fic;
 

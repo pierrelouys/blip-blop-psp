@@ -1,4 +1,6 @@
 #include "bb_diag.h"
+#include "psp_asset_paths.h"
+#include "psp_image_format.h"
 /******************************************************************
  *
  *
@@ -93,12 +95,19 @@ static bool ValidateP8IBlob(const void* blob, size_t size,
     if (!blob || size < sizeof(LGX_HEADER) + 768U) return false;
     const LGX_HEADER* h = static_cast<const LGX_HEADER*>(blob);
     if (h->id[0] != 'P' || h->id[1] != '8' || h->id[2] != 'I' ||
-        (h->version != 0 && h->version != 1) || h->depth != 8 ||
+        (h->version != 0 && h->version != 1 && h->version != 2) || h->depth != 8 ||
         h->xsize == 0 || h->ysize == 0) return false;
     const uint64_t pixels = (uint64_t)h->xsize * (uint64_t)h->ysize;
     if (pixels > 16ULL * 1024ULL * 1024ULL) return false;
-    const unsigned char* encoded = static_cast<const unsigned char*>(blob) + sizeof(LGX_HEADER) + 768U;
-    const size_t encodedSize = size - sizeof(LGX_HEADER) - 768U;
+    const size_t extensionBytes = h->version == 2 ? 5U : 0U;
+    if (h->version == 2) {
+        int logicalWidth = 0, logicalHeight = 0, sourceVersion = 0;
+        if (!PSPReadP8ILogicalSize(blob, size, &logicalWidth, &logicalHeight, &sourceVersion) ||
+            size < sizeof(LGX_HEADER) + extensionBytes + 768U) return false;
+    }
+    const size_t paletteOffset = sizeof(LGX_HEADER) + extensionBytes;
+    const unsigned char* encoded = static_cast<const unsigned char*>(blob) + paletteOffset + 768U;
+    const size_t encodedSize = size - paletteOffset - 768U;
     size_t cursor = 0;
     uint64_t produced = 0;
     while (produced < pixels) {
@@ -214,9 +223,8 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     std::snprintf(memoryContext, sizeof(memoryContext), "graphics load begin %.100s",
                   file ? file : "(null)");
     BB_DiagMemorySnapshot(memoryContext);
-    std::string resolvedPath = file ? file : "";
-// PSP asset paths are explicit: callers must name data/*.gfx.
-    // Never fall back to the original data/ tree on PSP.
+    std::string resolvedPath = PSPResolveAssetPath(file);
+// PSP art banks must come from the converted data directory.
     GfxDiag("load begin path='%s' resolved='%s'", file ? file : "(null)", resolvedPath.c_str());
     std::ifstream fic(resolvedPath.c_str(), std::ios::binary);
     if (!fic.good()) {
@@ -252,7 +260,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     assetPath_ = resolvedPath;
     BB_AssetEvent("LOAD", "graphics-bank", assetPath_.c_str(), 0,
                   BB_AssetFileSize(resolvedPath.c_str()),
-                  resolvedPath != (file ? file : "") ? "using converted data_psp asset" : "original graphics bank");
+                  resolvedPath != (file ? file : "") ? "using converted data asset" : "original graphics bank");
     tab_.resize((size_t)nb_pic);
 
     unsigned long long decodedBytesTotal = 0;
@@ -293,7 +301,12 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         }
 
         unsigned long long imageDecodedBytes = 0;
+        int logicalWidth = 0, logicalHeight = 0;
         const LGX_HEADER* h = static_cast<const LGX_HEADER*>(ptr);
+        const bool isP8IAsset = h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I';
+        const unsigned char sourceHeaderVersion = (unsigned char)h->version;
+        const bool hasLogicalSize = PSPReadP8ILogicalSize(ptr, (size_t)size,
+                                                          &logicalWidth, &logicalHeight);
         GfxDiag("image[%d] record=%lld payload=%lld size=%d spot=(%d,%d) header='%.3s' ver=%u dims=%ux%u depth=%u",
                 i, (long long)recordOffset, (long long)dataOffset, size,
                 xspot, yspot, h->id,
@@ -307,14 +320,14 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         }
         GfxDiag("image[%d] decode begin estimatedSurfaceBytes=%llu bankBytesBefore=%llu",
                 i, imageDecodedBytes, decodedBytesTotal);
-        if (h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I')
+        if (isP8IAsset)
             surf = LGXpaker.loadP8I(ptr, (size_t)size, flag, &version);
         else
             surf = LGXpaker.loadLGX(ptr, flag, &version);
         free(ptr);
 
-        GfxDiag("image[%d] decode end surface=%p version=%d", i,
-                (void*)surf, surf ? version : -1);
+        GfxDiag("image[%d] decode end surface=%p version=%d headerVersion=%u", i,
+                (void*)surf, surf ? version : -1, (unsigned int)sourceHeaderVersion);
         if (surf != NULL && surf->Get() != NULL &&
             surf->Get()->pitch > 0 && surf->Get()->h > 0) {
             imageDecodedBytes = static_cast<unsigned long long>(surf->Get()->pitch) *
@@ -350,6 +363,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         tab_[i] = std::make_unique<Picture>();
         tab_[i]->SetSpot(xspot, yspot);
         tab_[i]->SetSurface(surf);
+        if (hasLogicalSize) tab_[i]->SetLogicalSize(logicalWidth, logicalHeight);
 
         if (trans) {
             GfxDiag("image[%d] color key begin", i);
@@ -365,7 +379,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         std::snprintf(assetName, sizeof(assetName), "%.180s#image[%d]", assetPath_.c_str(), i);
         BB_AssetEvent("LOAD", "graphics-image", assetName,
                       static_cast<long long>(imageDecodedBytes), (long long)size,
-                      h->id[0] == 'P' && h->id[1] == '8' && h->id[2] == 'I'
+                      isP8IAsset
                           ? "indexed 8-bit surface; pitch*height, palette and SDL metadata excluded"
                           : "decoded surface; pitch*height, SDL metadata excluded");
         GfxDiag("image[%d] complete actualSurfaceBytes=%llu totalDecodedSurfaceBytes=%llu",
@@ -375,7 +389,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         BB_DiagMemorySnapshot(memoryContext);
     }
 
-    filename_ = file ? file : "";
+    filename_ = resolvedPath;
     flag_fic = flag;
     trans_fic = trans;
     GfxDiag("load complete path='%s' images=%d actualDecodedPixelBytes=%llu (%llu KiB)",
@@ -429,7 +443,13 @@ bool PictureBank::restoreAll() {
         }
 
         fic.read(reinterpret_cast<char*>(ptr), taille);
-        surf = LGXpaker.loadLGX(ptr, flag_fic, &version);
+        int logicalWidth = 0, logicalHeight = 0;
+        const bool hasLogicalSize = PSPReadP8ILogicalSize(ptr, (size_t)taille,
+                                                          &logicalWidth, &logicalHeight);
+        const unsigned char* rawBytes = static_cast<const unsigned char*>(ptr);
+        const bool isP8I = taille >= 3 && rawBytes[0] == 'P' && rawBytes[1] == '8' && rawBytes[2] == 'I';
+        surf = isP8I ? LGXpaker.loadP8I(ptr, (size_t)taille, flag_fic, &version)
+                     : LGXpaker.loadLGX(ptr, flag_fic, &version);
 
         free(ptr);
 
@@ -440,12 +460,13 @@ bool PictureBank::restoreAll() {
 
         tab_[i]->SetSpot(xspot, yspot);
         tab_[i]->SetSurface(surf);
+        if (hasLogicalSize) tab_[i]->SetLogicalSize(logicalWidth, logicalHeight);
 
         if (trans_fic) {
             if (version == 1)
-                tab_[i]->SetColorKey(RGB(250, 206, 152));
+                tab_[i]->SetColorKey(RGB(246, 205, 148));
             else
-                tab_[i]->SetColorKey(RGB(250, 214, 152));
+                tab_[i]->SetColorKey(RGB(246, 210, 148));
         }
     }
 

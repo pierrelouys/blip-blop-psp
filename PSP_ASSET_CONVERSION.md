@@ -1,37 +1,13 @@
-# PSP-1000 indexed graphics assets
+# PSP-1000 asset conversion
 
-The game can optionally load converted `.gfx` banks from `data_psp/` on PSP.
-The original `data/` directory remains untouched and continues to supply audio,
-fonts, scripts, and any graphics bank that has no converted counterpart.
+Use the single combined converter `tools\convert_psp.pyw`. Install the dependencies:
 
-## Convert on Windows
+```bat
+py -m pip install Pillow tkinterdnd2
+```
 
-1. Install Python 3 if needed.
-2. For drag-and-drop support, open Command Prompt and run:
+Install `ffmpeg` and add it to `PATH`. Launch the converter, then drag the source assets folder onto the drop area (or use Browse). The input folder must not itself be named `data`: the converter always writes a clean sibling output folder named `data`, replacing an existing output folder after confirmation. It never writes converted content into the input folder.
 
-   ```bat
-   py -m pip install tkinterdnd2
-   ```
+The converter downscales `.gfx` images and `.lft` font glyphs to 9/16 size with Pillow's alpha-aware Lanczos resampling, then stores them as indexed P8I assets. Original logical dimensions, hotspots, and font metrics are retained in metadata for runtime layout. `.zik` and `.mp3` files are re-encoded to 22,050 Hz MP3 while retaining their original filenames/extensions. `.sfx` banks are copied byte-for-byte and are never converted. Other files are mirrored unchanged.
 
-3. Run `tools\convert_data_psp.py` (or pass the original data folder as an argument).
-4. Browse to or drop the original `data` folder. The tool creates/replaces the
-   sibling `data_psp` folder. It never changes the source folder.
-5. Copy `data_psp` beside the game's `data` folder on the PSP memory stick.
-
-The converter preserves every image's width, height, and hotspot coordinates.
-It quantizes each image to a maximum of 256 palette colors and uses RLE for the
-indexed pixels. The game decodes these banks to SDL 8-bit indexed surfaces, so
-pixel-buffer memory is approximately half that of the existing PSP RGB565
-surfaces (1 byte/pixel instead of 2). Color quantization is lossy; inspect the
-result in-game, especially gradients and full-screen backgrounds.
-
-The runtime recognizes the `P8I` payload inside the existing `.gfx` bank
-container. On PSP only, `PictureBank::loadGFX()` prefers `data_psp/<relative
-path>` when it exists; otherwise it falls back to the original `data/` asset.
-Non-PSP builds continue using the original assets.
-
-The converter supports the repository's LGX v0 RGB565 and LGX v1 RGB555/RLE
-image encodings. It aborts on malformed/unknown `.gfx` records instead of
-silently copying a partially converted bank. The project archive does not
-include the proprietary/original `data` assets, so run the converter against
-your local asset folder.
+The repository archive does not include the proprietary game assets. Test the generated `data` folder with the target PSP build before distributing it.

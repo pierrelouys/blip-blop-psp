@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""Convert Blip & Blop .gfx banks to indexed 8-bit P8I assets for PSP-1000.
+"""Convert graphics, fonts and audio into a separate sibling folder named data.
 
-Usage: py convert_data_psp.py [path-to-data-folder]
-The output is a sibling folder named data_psp. Image dimensions and hot spots
-are preserved. Each image is quantized to at most 256 colors (including the
-source format's transparency-key color), so color quality may change slightly.
-No images are resized. Other files are copied unchanged for a complete mirror.
-
-Optional drag/drop GUI dependency: py -m pip install tkinterdnd2
+Usage: py convert_psp.pyw [path-to-input-folder]
+Requires Pillow and ffmpeg. Install tkinterdnd2 for drag-and-drop support.
+The selected input is never modified. .sfx banks are copied unchanged.
 """
 from __future__ import annotations
 import collections
@@ -18,12 +14,20 @@ import struct
 import sys
 import threading
 import traceback
+import subprocess
+import tempfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
 
 MAGIC_LGX = b"LGX"
 MAGIC_P8I = b"P8I"
 HEADER = struct.Struct("<3sBHHH")
+P8I_METADATA = struct.Struct("<HHB")  # logical width, height, source LGX version
 I32 = struct.Struct("<i")
 
 
@@ -147,15 +151,33 @@ def packbits(data: bytes) -> bytes:
 
 
 def convert_image(blob: bytes) -> bytes:
+    """Lanczos-downscale one LGX image and store it as indexed P8I v2."""
+    if Image is None:
+        raise RuntimeError("Pillow is required for Lanczos resizing. Install it with: py -m pip install Pillow")
     width, height, version, colors, key = decode_lgx(blob)
-    palette, mapping = median_cut_palette(colors, key)
-    indices = bytes(mapping[c] for c in colors)
+    target_width = max(1, (width * 9 + 8) // 16)
+    target_height = max(1, (height * 9 + 8) // 16)
+
+    # Premultiplied-alpha filtering avoids key-color fringes; the old runtime
+    # only supports a color key, so restore binary transparency after filtering.
+    rgba = Image.new("RGBA", (width, height))
+    rgba.putdata([(r, g, b, 0 if rgb == key else 255) for rgb in colors
+                  for r, g, b in [rgb]])
+    resampling = getattr(Image, "Resampling", Image).LANCZOS
+    filtered = rgba.convert("RGBa").resize((target_width, target_height), resample=resampling).convert("RGBA")
+    scaled_colors = []
+    for r, g, b, alpha in filtered.getdata():
+        scaled_colors.append(key if alpha < 128 else (r, g, b))
+
+    palette, mapping = median_cut_palette(scaled_colors, key)
+    indices = bytes(mapping[c] for c in scaled_colors)
     palette_bytes = bytearray()
     for i in range(256):
         r, g, b = palette[i] if i < len(palette) else (0, 0, 0)
         palette_bytes.extend((r, g, b))
-    header = HEADER.pack(MAGIC_P8I, version, width, height, 8)
-    return header + bytes(palette_bytes) + packbits(indices)
+    header = HEADER.pack(MAGIC_P8I, 2, target_width, target_height, 8)
+    metadata = P8I_METADATA.pack(width, height, version)
+    return header + metadata + bytes(palette_bytes) + packbits(indices)
 
 
 def convert_gfx(path: Path) -> tuple[int, int, int]:
@@ -191,45 +213,106 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
     return count, total_in, total_out
 
 
-def convert_folder(data_dir: Path, log=print):
+
+def convert_font(path: Path) -> tuple[int, int, int]:
+    """Convert the 255 optional LGX glyph payloads in a binary .lft font bank."""
+    raw = path.read_bytes()
+    if len(raw) < 8:
+        raise ValueError("font bank is shorter than its height/spacing header")
+    out = bytearray(raw[:8])  # h and spc remain in logical units.
+    pos = 8
+    total_in = len(raw)
+    converted = 0
+    for glyph in range(1, 256):
+        if pos + 4 > len(raw):
+            raise ValueError(f"glyph {glyph}: missing payload length")
+        size = I32.unpack_from(raw, pos)[0]
+        pos += 4
+        if size < 0 or pos + size > len(raw):
+            raise ValueError(f"glyph {glyph}: invalid payload size {size}")
+        payload = raw[pos:pos + size]
+        pos += size
+        if size and payload[:3] == MAGIC_LGX:
+            payload = convert_image(payload)
+            converted += 1
+        elif size and payload[:3] != MAGIC_P8I:
+            raise ValueError(f"glyph {glyph}: unsupported image payload {payload[:3]!r}")
+        out.extend(I32.pack(len(payload)))
+        out.extend(payload)
+    if pos != len(raw):
+        raise ValueError(f"unexpected {len(raw) - pos} trailing bytes in font bank")
+    path.write_bytes(out)
+    return converted, total_in, len(out)
+
+def convert_audio(source: Path, destination: Path, ffmpeg: str) -> None:
+    """Re-encode .zik/.mp3 as 22.05 kHz MP3 while retaining the game filename."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="bb_audio_") as td:
+        temp = Path(td) / "converted.mp3"
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
+               "-vn", "-ar", "22050", "-codec:a", "libmp3lame", "-b:a", "64k", str(temp)]
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if result.returncode or not temp.is_file() or temp.stat().st_size == 0:
+            raise RuntimeError(result.stderr.strip() or f"ffmpeg failed for {source.name}")
+        shutil.copy2(temp, destination)
+
+
+def convert_folder(data_dir: Path, log=print, ffmpeg="ffmpeg"):
+    """Convert into a sibling `data` directory without modifying the input."""
     data_dir = data_dir.resolve()
     if not data_dir.is_dir():
         raise ValueError(f"Not a folder: {data_dir}")
-    if data_dir.name.lower() == "data_psp":
-        raise ValueError("Select the original data folder, not data_psp")
-    output = data_dir.parent / "data_psp"
+    output = data_dir.parent / "data"
     if output == data_dir:
-        raise ValueError("Input and output folders must differ")
+        raise ValueError("The input folder is already named 'data'. Select/copy the source assets to a differently named folder so output can safely be written to the sibling 'data' folder.")
+    if shutil.which(ffmpeg) is None and not Path(ffmpeg).is_file():
+        raise RuntimeError("ffmpeg was not found. Install ffmpeg and add it to PATH.")
     if output.exists():
         shutil.rmtree(output)
     shutil.copytree(data_dir, output)
-    files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
-    if not files:
-        raise ValueError(f"No .gfx files found in {data_dir}")
-    total_saved = 0; total_images = 0
+    files = sorted(p for p in output.rglob("*") if p.is_file())
+    image_banks = 0; total_images = 0; converted_audio = 0; skipped_sfx = 0
     for index, path in enumerate(files, 1):
-        count, old_size, new_size = convert_gfx(path)
-        total_images += count
-        total_saved += old_size - new_size
-        log(f"[{index}/{len(files)}] {path.relative_to(output)}: {count} images, {old_size:,} -> {new_size:,} bytes")
-    log(f"Finished: {len(files)} banks, {total_images} images. File-size change: {-total_saved:+,} bytes.")
+        relative = path.relative_to(output)
+        suffix = path.suffix.lower()
+        try:
+            if suffix == ".gfx":
+                count, old_size, new_size = convert_gfx(path)
+                image_banks += 1; total_images += count
+                log(f"{relative}: {count} downscaled images ({old_size:,} -> {new_size:,} bytes)")
+            elif suffix == ".lft":
+                count, old_size, new_size = convert_font(path)
+                image_banks += 1; total_images += count
+                log(f"{relative}: {count} downscaled glyphs ({old_size:,} -> {new_size:,} bytes)")
+            elif suffix in (".zik", ".mp3"):
+                convert_audio(data_dir / relative, path, ffmpeg)
+                converted_audio += 1
+                log(f"{relative}: converted to 22050 Hz MP3")
+            elif suffix == ".sfx":
+                # Preserve original bank bytes; no embedded sample conversion.
+                shutil.copy2(data_dir / relative, path)
+                skipped_sfx += 1
+                log(f"{relative}: copied unchanged (.sfx conversion disabled)")
+        except Exception as exc:
+            log(f"ERROR {relative}: {exc}")
+            raise
+    log(f"Finished: {image_banks} image/font banks, {total_images} images/glyphs, {converted_audio} audio files converted, {skipped_sfx} SFX banks unchanged.")
     log(f"Output: {output}")
-    log("Image dimensions and hotspots are unchanged. Pixel colors are quantized to <=256 colors per image.")
     return output
 
 
 class ConverterApp:
     def __init__(self, root):
         self.root = root
-        root.title("Blip & Blop — PSP data converter")
+        root.title("Blip & Blop — PSP asset converter")
         root.geometry("700x470")
         root.minsize(580, 380)
         self.path = tk.StringVar()
-        ttk.Label(root, text="Original data folder", font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=12, pady=(12, 4))
+        ttk.Label(root, text="Input assets folder (must not be named data)", font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=12, pady=(12, 4))
         row = ttk.Frame(root); row.pack(fill="x", padx=12)
         self.entry = ttk.Entry(row, textvariable=self.path); self.entry.pack(side="left", fill="x", expand=True)
         ttk.Button(row, text="Browse…", command=self.browse).pack(side="left", padx=(8, 0))
-        self.drop_label = ttk.Label(root, text="Drop the original data folder here", relief="groove", anchor="center")
+        self.drop_label = ttk.Label(root, text="Drop the input assets folder here", relief="groove", anchor="center")
         self.drop_label.pack(fill="x", padx=12, pady=10, ipady=16)
         try:
             from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -239,9 +322,9 @@ class ConverterApp:
             self.entry.dnd_bind("<<Drop>>", self.drop)
         except Exception:
             self.drop_label.configure(text="Drag-and-drop needs tkinterdnd2; Browse works without it.\nInstall: py -m pip install tkinterdnd2")
-        ttk.Label(root, text="Creates a sibling data_psp folder. Original files are not modified.").pack(anchor="w", padx=12)
+        ttk.Label(root, text="Writes all converted files to a sibling folder named data. .gfx/.lft use Lanczos; .zik/.mp3 are re-encoded; .sfx is copied unchanged. Input is never modified. Requires Pillow and ffmpeg.").pack(anchor="w", padx=12)
         buttons = ttk.Frame(root); buttons.pack(fill="x", padx=12, pady=8)
-        self.run_button = ttk.Button(buttons, text="Convert to data_psp", command=self.start); self.run_button.pack(side="left")
+        self.run_button = ttk.Button(buttons, text="Convert to data", command=self.start); self.run_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=root.destroy).pack(side="right")
         self.logbox = tk.Text(root, height=14, wrap="word", state="disabled")
         self.logbox.pack(fill="both", expand=True, padx=12, pady=(0, 12))
@@ -271,7 +354,7 @@ class ConverterApp:
         if not source.is_dir():
             messagebox.showerror("Select data folder", "Choose or drop the original data folder first.")
             return
-        output = source.resolve().parent / "data_psp"
+        output = source.resolve().parent / "data"
         if output.exists() and not messagebox.askyesno("Replace output?", f"This will replace the existing folder:\n{output}\n\nContinue?"):
             return
         self.run_button.configure(state="disabled")

@@ -5,6 +5,7 @@
 
 #include "sdl_pixelformat.h"
 #include "sdl_surfaceinfo.h"
+#include "psp_render_scale.h"
 
 #ifndef DDLOCK_WAIT // not used by SDL
 #define DDLOCK_SURFACEMEMORYPTR 0x1
@@ -52,18 +53,18 @@ namespace SDL
 			test_i++;*/
 
 			SDL_Rect rect,position;
-			position.x = x;
-			position.y = y;
+			position.x = PSPScaleCoord(x);
+			position.y = PSPScaleCoord(y);
 			if (r == 0)
 			{
 				SDL_BlitSurface(surf->Get(), 0, surface, &position);
 			}
 			else
 			{
-				rect.x = r->left;
-				rect.y = r->top;
-				rect.w = r->right - r->left;
-				rect.h = r->bottom - r->top;
+				rect.x = PSPScaleCoord(r->left);
+				rect.y = PSPScaleCoord(r->top);
+				rect.w = PSPScaleCoord(r->right) - rect.x;
+				rect.h = PSPScaleCoord(r->bottom) - rect.y;
 				/*SDL_BlitSurface(SDL_Surface*    src,
 				const SDL_Rect* srcrect,
 				SDL_Surface*    dst,
@@ -94,18 +95,18 @@ namespace SDL
 			if (src)
 			{
 				rect = new SDL_Rect;
-				rect->x = src->left;
-				rect->y = src->top;
-				rect->w = src->right - src->left;
-				rect->h = src->bottom - src->top;
+				rect->x = PSPScaleCoord(src->left);
+				rect->y = PSPScaleCoord(src->top);
+				rect->w = PSPScaleCoord(src->right) - rect->x;
+				rect->h = PSPScaleCoord(src->bottom) - rect->y;
 			}
 			if (dest)
 			{
 				position = new SDL_Rect;
-				position->x = dest->left;
-				position->y = dest->top;
-				position->w = dest->right - dest->left;
-				position->h = dest->bottom - dest->top;
+				position->x = PSPScaleCoord(dest->left);
+				position->y = PSPScaleCoord(dest->top);
+				position->w = PSPScaleCoord(dest->right) - position->x;
+				position->h = PSPScaleCoord(dest->bottom) - position->y;
 			}
 			if (surf)
 			{
@@ -191,10 +192,10 @@ namespace SDL
 			else
 			{
 				SDL_Rect rect;
-				rect.x = r->left;
-				rect.y = r->top;
-				rect.w = r->right - r->left;
-				rect.h = r->bottom - r->top;
+				rect.x = PSPScaleCoord(r->left);
+				rect.y = PSPScaleCoord(r->top);
+				rect.w = PSPScaleCoord(r->right) - rect.x;
+				rect.h = PSPScaleCoord(r->bottom) - rect.y;
 				SDL_FillRect(surface, &rect, color);
 			}
 
