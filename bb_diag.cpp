@@ -21,7 +21,7 @@ void EnsureAssetOpen() {
     if (g_assetInitTried) return;
     g_assetInitTried = true;
     g_assetFile = std::fopen("bb-assets.log", "w");
-    if (!g_assetFile) g_assetFile = std::fopen("data/bb-assets.log", "w");
+    if (!g_assetFile) g_assetFile = std::fopen("data_psp/bb-assets.log", "w");
 }
 
 void EnsureOpen() {
@@ -30,7 +30,7 @@ void EnsureOpen() {
     // Relative to the same working directory used for data/*. If that fails,
     // try inside data/ so the writable game directory can still be diagnosed.
     g_diagFile = std::fopen("bb-diagnostics.log", "w");
-    if (!g_diagFile) g_diagFile = std::fopen("data/bb-diagnostics.log", "w");
+    if (!g_diagFile) g_diagFile = std::fopen("data_psp/bb-diagnostics.log", "w");
 }
 
 bool EchoToPpsspp(const char* line) {
@@ -74,9 +74,9 @@ void BB_DiagInit() {
     }
     g_diagInitTried = true;
     g_diagFile = std::fopen("bb-diagnostics.log", "w");
-    if (!g_diagFile) g_diagFile = std::fopen("data/bb-diagnostics.log", "w");
+    if (!g_diagFile) g_diagFile = std::fopen("data_psp/bb-diagnostics.log", "w");
     if (!g_diagFile) {
-        std::fprintf(stderr, "[BB-DIAG] FATAL: could not open bb-diagnostics.log or data/bb-diagnostics.log for writing\n");
+        std::fprintf(stderr, "[BB-DIAG] FATAL: could not open bb-diagnostics.log or data_psp/bb-diagnostics.log for writing\n");
         std::fflush(stderr);
     }
     BB_DiagPrintf("[BB-DIAG] log: initialized file=bb-diagnostics.log file_open=%d\n", g_diagFile ? 1 : 0);
@@ -168,13 +168,13 @@ void BB_AssetLogInit() {
     g_assetSequence = 0;
     g_assetKnownLiveBytes = 0;
     g_assetFile = std::fopen("bb-assets.log", "w");
-    if (!g_assetFile) g_assetFile = std::fopen("data/bb-assets.log", "w");
+    if (!g_assetFile) g_assetFile = std::fopen("data_psp/bb-assets.log", "w");
     if (g_assetFile) {
         std::fprintf(g_assetFile, "# Asset lifetime ledger; resident_bytes=-1 means unknown, not zero.\n");
         std::fprintf(g_assetFile, "# seq action type path resident_bytes source_bytes known_live_resident_bytes note\n");
         std::fflush(g_assetFile);
     } else {
-        std::fprintf(stderr, "[BB-DIAG] FATAL: could not open bb-assets.log or data/bb-assets.log for writing\n");
+        std::fprintf(stderr, "[BB-DIAG] FATAL: could not open bb-assets.log or data_psp/bb-assets.log for writing\n");
         std::fflush(stderr);
     }
 }
