@@ -213,7 +213,7 @@ public:
 	bool	open(int flags = BINPUT_KEYB | BINPUT_JOY);
 	void	setAlias(int a, unsigned int val);
 
-	unsigned int		waitKey();
+	unsigned int		waitKey(unsigned int cancelKey = 0);
 
 	void	waitClean();
 	void	update();

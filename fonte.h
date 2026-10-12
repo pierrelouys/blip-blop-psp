@@ -82,7 +82,10 @@ public:
 	//
 	void printMW(SDL::Surface * surf, int x, int y, const char * txt, int ym);
 	// Print wrapped dialogue inside logical bounds [x,right) x [y,bottom).
-	void printMWBounded(SDL::Surface *surf, int x, int y, const char *txt, int right, int bottom);
+	// maxLineWidth is a preferred line width; it may be widened to keep long
+	// dialogue fully visible inside the vertical bounds.
+	bool printMWBounded(SDL::Surface *surf, int x, int y, const char *txt,
+	                    int right, int bottom, int maxLineWidth = 0);
 
 
 	// Renvoie la longueur en pixels d'un texte donné
