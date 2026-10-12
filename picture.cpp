@@ -60,8 +60,8 @@ void Picture::FindSize()
 		return;
 	}*/
 
-	xsize = surf->LogicalWidth();
-	ysize = surf->LogicalHeight();
+	xsize = surf->Get()->w;
+	ysize = surf->Get()->h;
 }
 
 void Picture::LogLoadedBMP(const char* file)

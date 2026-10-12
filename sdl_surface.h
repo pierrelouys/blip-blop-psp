@@ -2,7 +2,6 @@
 
 #include "graphics.h"
 #include <SDL2/SDL.h>
-#include <algorithm>
 
 #include "sdl_pixelformat.h"
 #include "sdl_surfaceinfo.h"
@@ -21,48 +20,19 @@ namespace SDL
 		private:
 		SDL_Surface *surface;
 		Surface *backBuffer;
-		int logicalWidth;
-		int logicalHeight;
-
-		bool HasScaledStorage() const {
-			return surface && (logicalWidth != surface->w || logicalHeight != surface->h);
-		}
-
-		void MapLogicalRectToStorage(const SDL_Rect& logical, SDL_Rect& stored) const {
-			const int left = std::max(0, std::min(logicalWidth, logical.x));
-			const int top = std::max(0, std::min(logicalHeight, logical.y));
-			const int right = std::max(left, std::min(logicalWidth, logical.x + logical.w));
-			const int bottom = std::max(top, std::min(logicalHeight, logical.y + logical.h));
-			stored.x = (int)(((long long)left * surface->w) / logicalWidth);
-			stored.y = (int)(((long long)top * surface->h) / logicalHeight);
-			int storedRight = (int)(((long long)right * surface->w) / logicalWidth);
-			int storedBottom = (int)(((long long)bottom * surface->h) / logicalHeight);
-			// Use half-open floor-mapped intervals so adjacent narrow source
-			// strips (notably the two-pixel scrolling-background strips) tile
-			// without overlapping source pixels. Keep a sample for any nonempty
-			// logical interval that rounds to zero stored pixels.
-			if (right > left && storedRight <= stored.x) storedRight = stored.x + 1;
-			if (bottom > top && storedBottom <= stored.y) storedBottom = stored.y + 1;
-			stored.w = std::max(0, std::min(surface->w, storedRight) - stored.x);
-			stored.h = std::max(0, std::min(surface->h, storedBottom) - stored.y);
-		}
 
 		public:
 		//Surface();
 
-		Surface(SDL_Surface* surf, int logicalW = 0, int logicalH = 0) {
+		Surface(SDL_Surface* surf) {
 			surface = surf;
 			backBuffer = 0;
-			logicalWidth = (surf && logicalW > 0) ? logicalW : (surf ? surf->w : 0);
-			logicalHeight = (surf && logicalH > 0) ? logicalH : (surf ? surf->h : 0);
 			if (surface) SDL_SetSurfaceAlphaMod(surface, 0xff);
 		}
 
 		Surface(SDL_Surface* surf, Surface* bb) {
 			surface = surf;
 			backBuffer = bb;
-			logicalWidth = surf ? surf->w : 0;
-			logicalHeight = surf ? surf->h : 0;
 			if (surface) SDL_SetSurfaceAlphaMod(surface, 0xff);
 		}
 
@@ -72,90 +42,127 @@ namespace SDL
 		}
 
 		inline SDL_Surface *Get(){ return surface; };
-		inline int LogicalWidth() const { return logicalWidth; }
-		inline int LogicalHeight() const { return logicalHeight; }
-
-		inline void BltFast(int x, int y, SDL::Surface *surf /*source*/, Rect *r, int flags=0)
+		inline void BltFast(int x, int y, SDL::Surface *surf /*This is the Source Surface! Damn, DD!*/, Rect *r, int flags=0)
 		{
                         (void)flags;
-			if (!surface || !surf || !surf->Get()) return;
-			SDL_Surface *source = surf->Get();
-			SDL_Rect logicalRect;
-			logicalRect.x = r ? r->left : 0;
-			logicalRect.y = r ? r->top : 0;
-			logicalRect.w = r ? r->right - r->left : surf->LogicalWidth();
-			logicalRect.h = r ? r->bottom - r->top : surf->LogicalHeight();
-			if (logicalRect.w <= 0 || logicalRect.h <= 0) return;
+			/*static int test_i = 1;
+			char buf[128];
+			sprintf(buf, "test/%d.bmp", test_i);
+			SDL_SaveBMP(surf->Get(), buf);
+			test_i++;*/
 
-			SDL_Rect position;
+			SDL_Rect rect,position;
 			position.x = x;
 			position.y = y;
-			if (surf->HasScaledStorage()) {
-				SDL_Rect storedRect;
-				surf->MapLogicalRectToStorage(logicalRect, storedRect);
-				if (storedRect.w <= 0 || storedRect.h <= 0) return;
-				position.w = logicalRect.w;
-				position.h = logicalRect.h;
-				if (SDL_BlitScaled(source, &storedRect, surface, &position) != 0) {
-					debug << "Errore SDL_BlitScaled in sdl_surface.h - " << SDL_GetError() << "\n";
-					exit(0);
-				}
-			} else if (r == 0) {
-				SDL_BlitSurface(source, 0, surface, &position);
-			} else {
-				SDL_Rect rect = {r->left, r->top, r->right - r->left, r->bottom - r->top};
-				int ret = SDL_BlitSurface(source, &rect, surface, &position);
-				if (ret != 0) {
-					debug << "Errore SDL_BlitSurface in sdl_surface.h - " << SDL_GetError() << "\n";
-					exit(0);
-				}
+			if (r == 0)
+			{
+				SDL_BlitSurface(surf->Get(), 0, surface, &position);
 			}
+			else
+			{
+				rect.x = r->left;
+				rect.y = r->top;
+				rect.w = r->right - r->left;
+				rect.h = r->bottom - r->top;
+				/*SDL_BlitSurface(SDL_Surface*    src,
+				const SDL_Rect* srcrect,
+				SDL_Surface*    dst,
+				SDL_Rect*       dstrect)*/
+				int ret=SDL_BlitSurface(surf->Get(), &rect, surface, &position);
+				if (ret != 0)
+				{
+					debug <<"Errore SDL_BlitSurface in sdl_surface.h - "<< SDL_GetError() << "\n";
+					exit(0);
+				}
+
+				/*static int test_i = 1;
+				char buf[128];
+				sprintf(buf, "test/%d.bmp", test_i);
+				SDL_SaveBMP(surf->Get(), buf);
+				test_i++;*/
+			}
+
 		}
 
 		inline void Blt(Rect *src, SDL::Surface *surf, Rect *dest, int flags = 0, DDBLTFX *pad = 0)
 		{
                         (void)flags;
-			if (!surf) {
-				SDL_Rect fillRect;
-				SDL_Rect *fill = 0;
-				if (src) {
-					fillRect.x = src->left; fillRect.y = src->top;
-					fillRect.w = src->right - src->left; fillRect.h = src->bottom - src->top;
-					fill = &fillRect;
-				}
-				SDL_FillRect(surface, fill, pad ? pad->dwFillColor : 0x000000);
-				return;
+			/*
+			TODO: IF flags contains DDBLT_COLORFILL then i must fill the surface with the color of
+			*/
+			SDL_Rect *rect=0, *position=0;
+			if (src)
+			{
+				rect = new SDL_Rect;
+				rect->x = src->left;
+				rect->y = src->top;
+				rect->w = src->right - src->left;
+				rect->h = src->bottom - src->top;
 			}
-			if (!surface || !surf->Get()) return;
-			SDL_Surface *source = surf->Get();
-			SDL_Rect sourceLogical;
-			sourceLogical.x = src ? src->left : 0;
-			sourceLogical.y = src ? src->top : 0;
-			sourceLogical.w = src ? src->right - src->left : surf->LogicalWidth();
-			sourceLogical.h = src ? src->bottom - src->top : surf->LogicalHeight();
-			SDL_Rect sourceStored;
-			SDL_Rect *sourcePtr = 0;
-			SDL_Rect position;
-			SDL_Rect *positionPtr = 0;
-			if (src) { sourceStored = {src->left, src->top, sourceLogical.w, sourceLogical.h}; sourcePtr = &sourceStored; }
-			if (dest) {
-				position.x = dest->left; position.y = dest->top;
-				position.w = dest->right - dest->left; position.h = dest->bottom - dest->top;
-				positionPtr = &position;
+			if (dest)
+			{
+				position = new SDL_Rect;
+				position->x = dest->left;
+				position->y = dest->top;
+				position->w = dest->right - dest->left;
+				position->h = dest->bottom - dest->top;
 			}
-			if (surf->HasScaledStorage()) {
-				if (!src) { sourceLogical.x = 0; sourceLogical.y = 0; }
-				surf->MapLogicalRectToStorage(sourceLogical, sourceStored);
-				sourcePtr = &sourceStored;
-				if (!positionPtr) {
-					position.x = 0; position.y = 0;
-					position.w = sourceLogical.w; position.h = sourceLogical.h;
-					positionPtr = &position;
-				}
-				SDL_BlitScaled(source, sourcePtr, surface, positionPtr);
-			} else {
-				SDL_BlitSurface(source, sourcePtr, surface, positionPtr);
+			if (surf)
+			{
+				SDL_BlitSurface(surf->Get(), rect, surface, position);
 			}
+			else
+			{
+				if (pad)
+					SDL_FillRect(surface, rect, pad->dwFillColor);
+				else
+					SDL_FillRect(surface, rect, 0x000000);
+			}
+			if (rect)
+				delete rect;
+			if (position)
+				delete position;
+
+			/*else
+			{
+				SDL_BlitSurface(0, rect, surface, position);
+			}*/
+
+			/*if (src!=0&&dest!=0)
+			{
+				SDL_Rect rect, position;
+				rect.x = src->left;
+				rect.y = src->top;
+				rect.w = src->right - src->left;
+				rect.h = src->bottom - src->top;
+				position.x = dest->left;
+				position.y = dest->top;
+				position.w = dest->right - dest->left;
+				position.h = dest->bottom - dest->top;
+				SDL_BlitSurface(surface, &rect, surf->Get(), &position);
+			}
+			else if (src!=0)
+			{
+				SDL_Rect rect, position;
+				position.x = dest->left;
+				position.y = dest->top;
+				position.w = dest->right - dest->left;
+				position.h = dest->bottom - dest->top;
+				SDL_BlitSurface(surface, 0, surf->Get(), &position);
+			}
+			else if (dest != 0)
+			{
+				SDL_Rect rect, position;
+				rect.x = src->left;
+				rect.y = src->top;
+				rect.w = src->right - src->left;
+				rect.h = src->bottom - src->top;
+				SDL_BlitSurface(surf->Get(), &rect, surface, 0);
+			}
+			else
+			{
+				SDL_BlitSurface(surf->Get(), 0, surface, 0);
+			}*/
 		}
 
 		/*inline void Blt(RECT *src, SDL::Surface *surf, RECT *dest, DDBLTFX *pad = 0, int flags = 0)
