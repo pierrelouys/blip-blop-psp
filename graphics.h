@@ -72,6 +72,8 @@ class Graphics {
     SDL::Surface* CreatePrimary(SDL::Surface*& back);
     SDL::Surface* CreateSurface(int x, int y);
     SDL::Surface* CreateSurface(int x, int y, int flags);
+    // Allocate the scaled PSP backing surface while retaining logical dimensions.
+    SDL::Surface* CreateLogicalSurface(int logicalX, int logicalY, int flags);
     SDL_Surface* CreateSDLSurface(int x, int y);
     SDL::Surface* LoadBMP(char* file);
     SDL::Surface* LoadBMP(char* file, int flags);

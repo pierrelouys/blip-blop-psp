@@ -252,7 +252,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     assetPath_ = resolvedPath;
     BB_AssetEvent("LOAD", "graphics-bank", assetPath_.c_str(), 0,
                   BB_AssetFileSize(resolvedPath.c_str()),
-                  resolvedPath != (file ? file : "") ? "using converted data_psp asset" : "original graphics bank");
+                  "runtime asset path under data/");
     tab_.resize((size_t)nb_pic);
 
     unsigned long long decodedBytesTotal = 0;
@@ -312,6 +312,11 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
         else
             surf = LGXpaker.loadLGX(ptr, flag, &version);
         free(ptr);
+        if (surf && !surf->DownscaleForPSP()) {
+            GfxDiag("image[%d] downscale failed; releasing surface", i);
+            surf->Release();
+            surf = NULL;
+        }
 
         GfxDiag("image[%d] decode end surface=%p version=%d", i,
                 (void*)surf, surf ? version : -1);
@@ -432,6 +437,10 @@ bool PictureBank::restoreAll() {
         surf = LGXpaker.loadLGX(ptr, flag_fic, &version);
 
         free(ptr);
+        if (surf && !surf->DownscaleForPSP()) {
+            surf->Release();
+            surf = NULL;
+        }
 
         if (surf == NULL) {
             debug << "PictureBank::restoreAll() - surface à NULL\n";

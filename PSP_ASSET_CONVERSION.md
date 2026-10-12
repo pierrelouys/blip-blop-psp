@@ -1,37 +1,44 @@
-# PSP-1000 indexed graphics assets
+# PSP-1000 asset and audio preparation
 
-The game can optionally load converted `.gfx` banks from `data_psp/` on PSP.
-The original `data/` directory remains untouched and continues to supply audio,
-fonts, scripts, and any graphics bank that has no converted counterpart.
+The PSP build reads game assets from `data/`. Keep the original game files in a
+separate source folder and place runtime-ready files in the repository's `data/`
+folder. The game does not search `data_psp/` at runtime.
 
-## Convert on Windows
+## 272p proportional rendering
 
-1. Install Python 3 if needed.
-2. For drag-and-drop support, open Command Prompt and run:
+On PSP, the game retains its original 640x480 logical coordinate system for
+level geometry, collisions, sprite hotspots, clipping, and font layout. All
+loaded image/font surfaces and screen/scroll buffers are proportionally reduced
+to the 272p backing resolution (363x272). The same 17/30 scale is applied to
+both axes at the drawing boundary, and the final 4:3 image is centered on the
+480x272 display. This keeps game logic and the original assets unchanged while
+reducing the pixel storage used by decoded images and frame buffers.
 
-   ```bat
-   py -m pip install tkinterdnd2
-   ```
+No graphics pre-conversion is required for this scaling. `tools/convert_data_psp.pyw`
+remains an optional legacy experiment that writes a sibling `data_psp/` folder;
+those files are not used by the current runtime path.
 
-3. Run `tools\convert_data_psp.py` (or pass the original data folder as an argument).
-4. Browse to or drop the original `data` folder. The tool creates/replaces the
-   sibling `data_psp` folder. It never changes the source folder.
-5. Copy `data_psp` beside the game's `data` folder on the PSP memory stick.
+## Convert audio for the 22,050 Hz PSP mixer
 
-The converter preserves every image's width, height, and hotspot coordinates.
-It quantizes each image to a maximum of 256 palette colors and uses RLE for the
-indexed pixels. The game decodes these banks to SDL 8-bit indexed surfaces, so
-pixel-buffer memory is approximately half that of the existing PSP RGB565
-surfaces (1 byte/pixel instead of 2). Color quantization is lossy; inspect the
-result in-game, especially gradients and full-screen backgrounds.
+`tools/convert_audio_psp.pyw` converts standalone MP3 audio and embedded WAV
+samples inside `.sfx` banks to 22,050 Hz. Tracker-module `.zik` files are copied
+unchanged because their playback is synthesized at the mixer output rate. The
+tool reads from a selected source folder and writes only to the project's
+`data/` output folder (or the folder supplied with `--output`). It never edits
+or creates backups beside source files. The source and output directories must
+be different.
 
-The runtime recognizes the `P8I` payload inside the existing `.gfx` bank
-container. On PSP only, `PictureBank::loadGFX()` prefers `data_psp/<relative
-path>` when it exists; otherwise it falls back to the original `data/` asset.
-Non-PSP builds continue using the original assets.
+Install FFmpeg and add `ffmpeg.exe` to `PATH`, then run:
 
-The converter supports the repository's LGX v0 RGB565 and LGX v1 RGB555/RLE
-image encodings. It aborts on malformed/unknown `.gfx` records instead of
-silently copying a partially converted bank. The project archive does not
-include the proprietary/original `data` assets, so run the converter against
-your local asset folder.
+```bat
+py tools\convert_audio_psp.pyw "C:\path\to\original-audio"
+```
+
+Optional output override:
+
+```bat
+py tools\convert_audio_psp.pyw "C:\path\to\original-audio" --output data
+```
+
+Converted/copy-ready audio keeps the source filenames and is written into
+`data/`; check the tool log for any files it could not parse.

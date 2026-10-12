@@ -52,6 +52,7 @@ SDL::Surface* DDCreatePrimary();
 SDL::Surface* DDCreatePrimary(SDL::Surface*& back);
 SDL::Surface* DDCreateSurface(int x, int y);
 SDL::Surface* DDCreateSurface(int x, int y, int flags);
+SDL::Surface* DDCreateLogicalSurface(int x, int y, int flags);
 SDL::Surface* DDLoadBMP(char* file);
 SDL::Surface* DDLoadBMP(char* file, int flags);
 void* DDLoadPalette(char* file);

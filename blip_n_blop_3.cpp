@@ -334,7 +334,7 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
     debug << "Creating systemSurface\n";
     systemSurface =
-        DDCreateSurface(win_size.width, win_size.height, DDSURF_SYSTEM);
+        DDCreateLogicalSurface(win_size.width, win_size.height, DDSURF_SYSTEM);
 
     if (systemSurface == NULL) {
         Bug("Not enough memory. Blip'n Blop needs 32 Mo of free memory. Try to "
@@ -362,7 +362,7 @@ static bool InitApp(int nCmdShow) {
         debug << "Creating video buffer of size "
               << (WANTED_VBUFFER_WIDE - width_off) << "...";
         videoA =
-            DDCreateSurface(WANTED_VBUFFER_WIDE - width_off, 480, DDSURF_VIDEO);
+            DDCreateLogicalSurface(WANTED_VBUFFER_WIDE - width_off, 480, DDSURF_VIDEO);
 
         if (videoA) {
             debug << "Ok\n";
@@ -374,7 +374,7 @@ static bool InitApp(int nCmdShow) {
     }
 
     if (videoA == NULL) {
-        videoA = DDCreateSurface(WANTED_VBUFFER_WIDE, 480, DDSURF_SYSTEM);
+        videoA = DDCreateLogicalSurface(WANTED_VBUFFER_WIDE, 480, DDSURF_SYSTEM);
 
         if (videoA == NULL) {
             // Laughing in 2019
