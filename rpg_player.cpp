@@ -16,6 +16,8 @@
 #include <fstream>
 #include <cstdio>
 #include <cstring>
+#include <set>
+#include <utility>
 #include "lgx_packer.h"
 #include "rpg_player.h"
 #include "bb_diag.h"
@@ -133,25 +135,24 @@ bool RPGPlayer::drawScene(SDL::Surface * surf)
 		not_finished = updateScene();
         }
 
-	// Assombrissement
-	//
-	Rect	r;
+	// Taller dialogue bands give long speeches room without clipping. The
+	// halfTone hot path is optimized separately so these larger bands do not
+	// multiply the per-frame cost of SDL color conversion.
+	Rect r;
 
 	if (nimage[0] >= 0) {
-		r.left	= 100;
-		r.top	= 120;
+		r.left = 100;
+		r.top = 100;
 		r.right = 640;
-		r.bottom = 220;
-
+		r.bottom = 267;
 		LGXpaker.halfTone(surf, &r);
 	}
 
 	if (nimage[1] >= 0) {
-		r.left	= 0;
-		r.top	= 300;
-		r.right	= 540;
-		r.bottom = 400;
-
+		r.left = 0;
+		r.top = 273;
+		r.right = 540;
+		r.bottom = 455;
 		LGXpaker.halfTone(surf, &r);
 	}
 
@@ -169,13 +170,27 @@ bool RPGPlayer::drawScene(SDL::Surface * surf)
 			(*pic_tab[1])[nimage[1]]->PasteTo(surf, 538, 300);
 	}
 
-	// Ecrit le texte
-	//
-	if (ntxt[0] != -1 && txt_data[ntxt[0]].c_str() != NULL)
-		fnt_rpg.printMWBounded(surf, 120, 135, txt_data[ntxt[0]].c_str(), 640, 220);
+	// Route every RPG string through the same cached, glyph-aware layout. A
+	// 450px preferred line is 50% wider than the previous 300px column; a long
+	// speech may use the full box width if that is needed to fit vertically.
+	static std::set<std::pair<int, int> > warnedDialogueLayouts;
+	if (ntxt[0] >= 0 && static_cast<std::size_t>(ntxt[0]) < txt_data.size() &&
+	    !txt_data[ntxt[0]].empty()) {
+		if (!fnt_rpg.printMWBounded(surf, 120, 108, txt_data[ntxt[0]].c_str(), 640, 267, 450) &&
+		    warnedDialogueLayouts.insert(std::make_pair(0, ntxt[0])).second) {
+			BB_DiagPrintf("[BB-DIAG] dialogue layout: top text id=%d (%lu bytes) still exceeds its box\n",
+			              ntxt[0], static_cast<unsigned long>(txt_data[ntxt[0]].size()));
+		}
+	}
 
-	if (ntxt[1] != -1 && txt_data[ntxt[1]].c_str() != NULL)
-		fnt_rpg.printMWBounded(surf, 20, 315, txt_data[ntxt[1]].c_str(), 535, 400);
+	if (ntxt[1] >= 0 && static_cast<std::size_t>(ntxt[1]) < txt_data.size() &&
+	    !txt_data[ntxt[1]].empty()) {
+		if (!fnt_rpg.printMWBounded(surf, 20, 281, txt_data[ntxt[1]].c_str(), 535, 455, 450) &&
+		    warnedDialogueLayouts.insert(std::make_pair(1, ntxt[1])).second) {
+			BB_DiagPrintf("[BB-DIAG] dialogue layout: bottom text id=%d (%lu bytes) still exceeds its box\n",
+			              ntxt[1], static_cast<unsigned long>(txt_data[ntxt[1]].size()));
+		}
+	}
 
 	return not_finished;
 }

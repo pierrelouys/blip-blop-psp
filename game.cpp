@@ -497,17 +497,24 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
         pbk_briefing[0]->PasteTo(backSurface, 0, 0);
 #if defined(__PSP__)
-        fnt_rpg.printC(backSurface, 320, 460, "Press START.");
+        fnt_rpg.printC(backSurface, 320, 438, "Press START.");
 #else
-        fnt_rpg.printC(backSurface, 320, 460, "Press a key to start.");
+        fnt_rpg.printC(backSurface, 320, 438, "Press a key to start.");
 #endif
         DDFlip();
 
         mbk_inter.play(2);
         in.waitClean();
-        in.waitKey();
+        const unsigned int briefingKey = in.waitKey();
+        in.waitKeyRelease(briefingKey);
         briefing = false;
     }
+
+    // Do this after all synchronous level/asset loading, not just after the
+    // loading image is drawn: a START press made while assets load must not be
+    // consumed as a pause request on the first live gameplay frame. Only wait
+    // for START here; held movement/fire controls are not swallowed.
+    in.waitKeyRelease(DIK_PAUSE);
 
     // Update quelques trucs
     //
@@ -2938,6 +2945,9 @@ void Game::go() {
                           int(selected), app_killed ? 1 : 0);
             drawLoading();
             DDFlipV();
+            // Discard keys held during synchronous level loading. START remains
+            // available to pause and resume after gameplay has actually begun.
+            in.waitClean();
 
             BB_DiagPrintf("[BB-DIAG] gameplay: Game::go dispatching jouePartie r=%d selected=%d app_killed=%d\n",
                           r, int(selected), app_killed ? 1 : 0);
@@ -2985,7 +2995,7 @@ void Game::showBriefing(char* fn) {
     backSurface->Blt(&r, NULL, NULL, DDBLT_WAIT | DDBLT_COLORFILL, &ddfx);
 
     pbk_briefing[0]->PasteTo(backSurface, 0, 0);
-    fnt_rpg.printC(backSurface, 320, 460, "Loading...");
+    fnt_rpg.printC(backSurface, 320, 438, "Loading...");
     DDFlip();
 }
 

@@ -26,6 +26,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <utility>
 #include <SDL2/SDL.h>
 
 #include "graphics.h"
@@ -161,6 +162,7 @@ Fonte::~Fonte()
 
 bool Fonte::load(const char * fic, int flags)
 {
+        dialogueLayoutCache_.clear();
         if (!filename_.empty())
             BB_AssetEvent("UNLOAD", "font-bank", filename_.c_str(), 0, -1,
                           "font bank replaced by reload; glyph buffers logged individually");
@@ -508,119 +510,184 @@ void Fonte::printMW(SDL::Surface * surf, int x, int y, const char * srctxt, int 
         }
 }
 
-// Render RPG dialogue without allowing enlarged text to leak into portraits,
-// adjacent dialogue boxes, or beyond the screen. Bounds are in the game's
-// original 640x480 logical coordinate system; the surface clip is physical.
-void Fonte::printMWBounded(SDL::Surface *surf, int x, int y, const char *srcText,
-                           int right, int bottom)
+// Render wrapped RPG dialogue. Wrapping is cached because this method is called
+// once or twice every frame while an RPG scene is active; all repeated work after
+// the first frame should be glyph blits only.
+bool Fonte::printMWBounded(SDL::Surface *surf, int x, int y, const char *srcText,
+                           int right, int bottom, int maxLineWidth)
 {
-        if (!surf || !surf->Get() || !srcText || right <= x || bottom <= y)
-                return;
+        if (!surf || !surf->Get() || !srcText || !*srcText || right <= x || bottom <= y)
+                return false;
 
-        bool useLargeDialogueFont = pspEnlarge_ && dialoguePictab_.size() == pictab_.size();
-        if (useLargeDialogueFont) {
-                useLargeDialogueFont = false;
-                for (std::size_t i = 0; i < dialoguePictab_.size(); ++i) {
-                        if (dialoguePictab_[i]) { useLargeDialogueFont = true; break; }
+        DialogueLayoutCacheEntry *layout = NULL;
+        for (std::size_t i = 0; i < dialogueLayoutCache_.size(); ++i) {
+                DialogueLayoutCacheEntry& candidate = dialogueLayoutCache_[i];
+                if (candidate.text == srcText && candidate.x == x && candidate.y == y &&
+                    candidate.right == right && candidate.bottom == bottom &&
+                    candidate.maxLineWidth == maxLineWidth) {
+                        layout = &candidate;
+                        break;
                 }
         }
+
+        if (!layout) {
+                DialogueLayoutCacheEntry fresh;
+                fresh.text = srcText;
+                fresh.x = x;
+                fresh.y = y;
+                fresh.right = right;
+                fresh.bottom = bottom;
+                fresh.maxLineWidth = maxLineWidth;
+                fresh.useLargeDialogueFont =
+                    pspEnlarge_ && dialoguePictab_.size() == pictab_.size();
+                if (fresh.useLargeDialogueFont) {
+                        fresh.useLargeDialogueFont = false;
+                        for (std::size_t i = 0; i < dialoguePictab_.size(); ++i) {
+                                if (dialoguePictab_[i]) {
+                                        fresh.useLargeDialogueFont = true;
+                                        break;
+                                }
+                        }
+                }
+
+                const auto glyphFor = [&](unsigned char c) -> const Picture* {
+                        if (fresh.useLargeDialogueFont && c < dialoguePictab_.size() && dialoguePictab_[c])
+                                return dialoguePictab_[c].get();
+                        return c < pictab_.size() ? pictab_[c].get() : NULL;
+                };
+                const auto metricFor = [&](int value) -> int {
+                        return fresh.useLargeDialogueFont ? dialogueMetric(value) : value;
+                };
+                const auto charWidth = [&](unsigned char c) -> int {
+                        if (c == ' ' || c == '\t') return metricFor(spc);
+                        const Picture* glyph = glyphFor(c);
+                        return glyph ? glyph->xSize() : 0;
+                };
+                const auto measure = [&](const std::string& value) -> int {
+                        int result = 0;
+                        for (std::size_t i = 0; i < value.size(); ++i)
+                                result += charWidth(static_cast<unsigned char>(value[i]));
+                        return result;
+                };
+
+                for (std::size_t i = 0; i < 256; ++i) {
+                        if (const Picture* glyph = glyphFor(static_cast<unsigned char>(i)))
+                                fresh.glyphHeight = std::max(fresh.glyphHeight, glyph->ySize());
+                }
+                if (fresh.glyphHeight <= 0) fresh.glyphHeight = metricFor(h);
+                // Add readable leading to dialogue only; ordinary UI line spacing
+                // remains unchanged.
+                fresh.lineHeight = std::max(fresh.glyphHeight, metricFor(h)) +
+                                   (fresh.glyphHeight > 0 ? 6 : 0);
+
+                const int availableWidth = right - x;
+                const int preferredWidth = maxLineWidth > 0
+                        ? std::min(availableWidth, maxLineWidth) : availableWidth;
+                const std::string text(srcText);
+                const auto wrapAtWidth = [&](int wrapWidth) -> std::vector<std::string> {
+                        std::vector<std::string> lines;
+                        std::string line;
+                        int lineWidth = 0;
+                        std::size_t pos = 0;
+                        const auto pushLine = [&]() {
+                                lines.push_back(line);
+                                line.clear();
+                                lineWidth = 0;
+                        };
+                        const auto appendWord = [&](const std::string& word) {
+                                const int wordWidth = measure(word);
+                                const int spaceWidth = line.empty() ? 0 : metricFor(spc);
+                                if (wordWidth <= wrapWidth) {
+                                        if (!line.empty() && lineWidth + spaceWidth + wordWidth > wrapWidth)
+                                                pushLine();
+                                        if (!line.empty()) {
+                                                line.push_back(' ');
+                                                lineWidth += metricFor(spc);
+                                        }
+                                        line += word;
+                                        lineWidth += wordWidth;
+                                        return;
+                                }
+                                if (!line.empty()) pushLine();
+                                for (std::size_t i = 0; i < word.size(); ++i) {
+                                        const int width = charWidth(static_cast<unsigned char>(word[i]));
+                                        if (width > 0 && !line.empty() && lineWidth + width > wrapWidth)
+                                                pushLine();
+                                        line.push_back(word[i]);
+                                        lineWidth += width;
+                                }
+                        };
+
+                        while (pos < text.size()) {
+                                if (text[pos] == '\r' || text[pos] == '\n') {
+                                        pushLine();
+                                        if (text[pos] == '\r' && pos + 1 < text.size() && text[pos + 1] == '\n')
+                                                pos += 2;
+                                        else
+                                                ++pos;
+                                        continue;
+                                }
+                                while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t')) ++pos;
+                                if (pos >= text.size()) break;
+                                std::size_t end = pos;
+                                while (end < text.size() && text[end] != ' ' && text[end] != '\t' &&
+                                       text[end] != '\r' && text[end] != '\n') ++end;
+                                appendWord(text.substr(pos, end - pos));
+                                pos = end;
+                        }
+                        if (!line.empty() || lines.empty()) lines.push_back(line);
+                        return lines;
+                };
+
+                const int maxLines = fresh.lineHeight > 0 && fresh.glyphHeight > 0
+                        ? std::max(0, (bottom - y - fresh.glyphHeight) / fresh.lineHeight + 1) : 0;
+                int wrapWidth = preferredWidth;
+                fresh.lines = wrapAtWidth(wrapWidth);
+                // Prefer readable line width, but use more of the box for a long
+                // speech instead of truncating it just to preserve a narrow column.
+                while (fresh.lines.size() > static_cast<std::size_t>(maxLines) &&
+                       wrapWidth < availableWidth) {
+                        const int nextWidth = std::min(availableWidth, wrapWidth + 16);
+                        if (nextWidth == wrapWidth) break;
+                        wrapWidth = nextWidth;
+                        fresh.lines = wrapAtWidth(wrapWidth);
+                }
+                fresh.complete = fresh.lines.size() <= static_cast<std::size_t>(maxLines);
+
+                // Two dialogue slots are drawn each frame. Keep a few more entries
+                // for scene transitions without allowing this per-font cache to grow
+                // with every line in the game.
+                if (dialogueLayoutCache_.size() >= 8)
+                        dialogueLayoutCache_.erase(dialogueLayoutCache_.begin());
+                dialogueLayoutCache_.push_back(std::move(fresh));
+                layout = &dialogueLayoutCache_.back();
+        }
+
         const auto glyphFor = [&](unsigned char c) -> const Picture* {
-                if (useLargeDialogueFont && c < dialoguePictab_.size() && dialoguePictab_[c])
+                if (layout->useLargeDialogueFont && c < dialoguePictab_.size() && dialoguePictab_[c])
                         return dialoguePictab_[c].get();
                 return c < pictab_.size() ? pictab_[c].get() : NULL;
         };
-        const auto metricFor = [&](int value) -> int {
-                return useLargeDialogueFont ? dialogueMetric(value) : value;
-        };
-        const auto measure = [&](const std::string& value) -> int {
-                int result = 0;
-                for (std::size_t i = 0; i < value.size(); ++i) {
-                        const unsigned char ch = static_cast<unsigned char>(value[i]);
-                        if (ch == ' ' || ch == '\t') result += metricFor(spc);
-                        else if (const Picture* glyph = glyphFor(ch)) result += glyph->xSize();
-                }
-                return result;
-        };
-
-        int glyphHeight = 0;
-        for (std::size_t i = 0; i < 256; ++i) {
-                if (const Picture* glyph = glyphFor(static_cast<unsigned char>(i)))
-                        glyphHeight = std::max(glyphHeight, glyph->ySize());
-        }
-        if (glyphHeight <= 0) glyphHeight = metricFor(h);
-        const int lineHeight = std::max(glyphHeight, metricFor(h)) + (glyphHeight > 0 ? 2 : 0);
-        const int availableWidth = right - x;
-        int curx = x;
-        int cury = y;
-        bool lineHasText = false;
-        bool exhausted = false;
-        const std::string text(srcText);
-        std::size_t pos = 0;
-
-        while (pos < text.size() && !exhausted) {
-                if (text[pos] == '\n' || text[pos] == '\r') {
-                        while (pos < text.size() &&
-                               (text[pos] == '\n' || text[pos] == '\r')) ++pos;
-                        cury += lineHeight;
-                        curx = x;
-                        lineHasText = false;
-                        if (cury + glyphHeight > bottom) break;
-                        continue;
-                }
-                while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t')) ++pos;
-                if (pos >= text.size()) break;
-                std::size_t end = pos;
-                while (end < text.size() && text[end] != ' ' && text[end] != '\t' &&
-                       text[end] != '\r' && text[end] != '\n') ++end;
-                const std::string word = text.substr(pos, end - pos);
-                const int wordWidth = measure(word);
-                const int spaceWidth = lineHasText ? metricFor(spc) : 0;
-
-                if (wordWidth <= availableWidth) {
-                        if (lineHasText && curx + spaceWidth + wordWidth > right) {
-                                cury += lineHeight;
-                                curx = x;
-                                lineHasText = false;
-                        } else {
+        const int maxLines = layout->lineHeight > 0 && layout->glyphHeight > 0
+                ? std::max(0, (bottom - y - layout->glyphHeight) / layout->lineHeight + 1) : 0;
+        const std::size_t linesToDraw = std::min(layout->lines.size(), static_cast<std::size_t>(maxLines));
+        const int spaceWidth = layout->useLargeDialogueFont ? dialogueMetric(spc) : spc;
+        for (std::size_t row = 0; row < linesToDraw; ++row) {
+                int curx = x;
+                const int cury = y + static_cast<int>(row) * layout->lineHeight;
+                const std::string& line = layout->lines[row];
+                for (std::size_t i = 0; i < line.size(); ++i) {
+                        const unsigned char c = static_cast<unsigned char>(line[i]);
+                        if (c == ' ' || c == '\t') {
                                 curx += spaceWidth;
-                        }
-                        if (cury + glyphHeight > bottom) break;
-                        for (std::size_t i = 0; i < word.size(); ++i) {
-                                const unsigned char ch = static_cast<unsigned char>(word[i]);
-                                if (const Picture* glyph = glyphFor(ch)) {
-                                        drawGlyph(surf, glyph, curx, cury);
-                                        curx += glyph->xSize();
-                                }
-                        }
-                        lineHasText = true;
-                } else {
-                        // Split long words to keep every enlarged glyph inside
-                        // the requested dialogue rectangle.
-                        if (lineHasText) {
-                                cury += lineHeight;
-                                curx = x;
-                                lineHasText = false;
-                        }
-                        for (std::size_t i = 0; i < word.size(); ++i) {
-                                const unsigned char ch = static_cast<unsigned char>(word[i]);
-                                const Picture* glyph = glyphFor(ch);
-                                const int charWidth = glyph ? glyph->xSize() : 0;
-                                if (charWidth <= 0) continue;
-                                if (curx + charWidth > right && curx > x) {
-                                        cury += lineHeight;
-                                        curx = x;
-                                }
-                                if (curx + charWidth > right || cury + glyphHeight > bottom) {
-                                        exhausted = true;
-                                        break;
-                                }
+                        } else if (const Picture* glyph = glyphFor(c)) {
+                                if (curx + glyph->xSize() > right) break;
                                 drawGlyph(surf, glyph, curx, cury);
-                                curx += charWidth;
-                                lineHasText = true;
+                                curx += glyph->xSize();
                         }
                 }
-                pos = end;
         }
+        return layout->complete;
 }
 //-----------------------------------------------------------------------------
 
