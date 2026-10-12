@@ -26,8 +26,6 @@
 #include "sprite.h"
 #include "globals.h"
 #include "scroll.h"
-#include "psp_render_scale.h"
-#include <algorithm>
 #include "ben_debug.h"
 #include <SDL2/SDL.h>
 
@@ -73,34 +71,7 @@ void drawScrolling()
 		r.left	= xTex;
 		r.right = xTex + 2;
 
-#if defined(__PSP__)
-        // The source strip and cache destination have different coordinate
-        // origins. After 9/16 scaling, a two-logical-pixel source strip can
-        // be 1 or 2 physical pixels wide independently of the destination
-        // step. A plain blit then leaves gaps or overwrites adjacent columns,
-        // producing vertical bands in the level background. Scale each tiny
-        // source strip to the exact destination interval instead.
-        SDL_Surface* source = pbk_decor[num_decor[n_img]]->Surf()->Get();
-        SDL_Surface* target = videoA->Get();
-        if (source && target) {
-            const int sourceLeft = PSPScaleCoord(xTex);
-            const int sourceRight = PSPScaleCoord(xTex + 2);
-            const int destLeft = PSPScaleCoord(next_x);
-            const int destRight = PSPScaleCoord(next_x + 2);
-            const int sourceHeight = std::min(PSPScaleExtent(480), source->h);
-            SDL_Rect sourceRect = {sourceLeft, 0, sourceRight - sourceLeft,
-                                   sourceHeight};
-            SDL_Rect destRect = {destLeft, 0, destRight - destLeft,
-                                 sourceHeight};
-            if (sourceRect.w > 0 && destRect.w > 0 && sourceHeight > 0 &&
-                SDL_BlitScaled(source, &sourceRect, target, &destRect) != 0) {
-                debug << "SDL_BlitScaled scrolling strip failed: " << SDL_GetError() << "\n";
-            }
-        }
-#else
-        videoA->BltFast(next_x, 0, pbk_decor[num_decor[n_img]]->Surf(), &r,
-                        DDBLTFAST_WAIT | DDBLTFAST_NOCOLORKEY);
-#endif
+		videoA->BltFast(next_x, 0, pbk_decor[num_decor[n_img]]->Surf(), &r, DDBLTFAST_WAIT | DDBLTFAST_NOCOLORKEY);
 
 		xTex += 2;
 
