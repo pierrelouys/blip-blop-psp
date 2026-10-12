@@ -9,8 +9,9 @@
 #include "../txt_data.h"
 #include "txt_defines.h"
 
-KeysMenu::KeysMenu(int nb_player) : state_(State::Browsing), player_(nb_player) {
+KeysMenu::KeysMenu(int nb_player) {
     BB_DiagPrintf( "[BB-DIAG] KeysMenu ctor: begin player=%d\n", nb_player); fflush(stderr);
+    player_ = nb_player;
     if (nb_player == 1) {
         dat_ = {std::make_tuple(0, TXT_UP, ALIAS_P1_UP),
                 std::make_tuple(1, TXT_DOWN, ALIAS_P1_DOWN),
@@ -60,20 +61,8 @@ void KeysMenu::SetKey(int key) {
 }
 
 int KeysMenu::ProcessEvent() {
-    if (in.scanKey(DIK_LMENU)) {
-        if (state_ == State::WaitingKey) {
-            state_ = State::Browsing;
-            items_.ChangeEntry(items_.focused(), KeyText(items_.focused()));
-        }
-        return MenuType::Options;
-    }
     if (state_ == State::WaitingKey) {
-        int key = in.waitKey(DIK_LMENU);
-        if (key == 0) {
-            state_ = State::Browsing;
-            items_.ChangeEntry(items_.focused(), KeyText(items_.focused()));
-            return MenuType::Options;
-        }
+        int key = in.waitKey();
         SetKey(key);
     } else {
         if (in.scanKey(DIK_UP) || in.scanAlias(ALIAS_P1_UP)) {
@@ -83,7 +72,7 @@ int KeysMenu::ProcessEvent() {
         }
         if (in.scanKey(DIK_RETURN) || in.scanAlias(ALIAS_P1_FIRE)) {
             if (items_.focused() == items_.size() - 1) {
-                return MenuType::Options;
+                return MenuType::Main;
             }
             EditKey();
         }

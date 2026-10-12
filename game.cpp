@@ -497,18 +497,15 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
         pbk_briefing[0]->PasteTo(backSurface, 0, 0);
 #if defined(__PSP__)
-        fnt_rpg.printC(backSurface, 320, 438, "Press START.");
+        fnt_rpg.printC(backSurface, 320, 460, "Press START.");
 #else
-        fnt_rpg.printC(backSurface, 320, 438, "Press a key to start.");
+        fnt_rpg.printC(backSurface, 320, 460, "Press a key to start.");
 #endif
         DDFlip();
 
         mbk_inter.play(2);
         in.waitClean();
         in.waitKey();
-        // The key that dismisses the briefing must not also open the pause menu
-        // on the first gameplay frame (START is mapped to pause on PSP).
-        in.waitClean();
         briefing = false;
     }
 
@@ -2941,9 +2938,6 @@ void Game::go() {
                           int(selected), app_killed ? 1 : 0);
             drawLoading();
             DDFlipV();
-            // Consume the character-selection/start button before gameplay can
-            // observe it as a pause request.
-            in.waitClean();
 
             BB_DiagPrintf("[BB-DIAG] gameplay: Game::go dispatching jouePartie r=%d selected=%d app_killed=%d\n",
                           r, int(selected), app_killed ? 1 : 0);
@@ -2991,7 +2985,7 @@ void Game::showBriefing(char* fn) {
     backSurface->Blt(&r, NULL, NULL, DDBLT_WAIT | DDBLT_COLORFILL, &ddfx);
 
     pbk_briefing[0]->PasteTo(backSurface, 0, 0);
-    fnt_rpg.printC(backSurface, 320, 438, "Loading...");
+    fnt_rpg.printC(backSurface, 320, 460, "Loading...");
     DDFlip();
 }
 

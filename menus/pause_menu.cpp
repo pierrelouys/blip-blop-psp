@@ -11,8 +11,6 @@ PauseMenu::PauseMenu() {
     items_.AddEntry(txt_data[TXT_EXIT]);
 }
 int PauseMenu::ProcessEvent() {
-    // Triangle backs out of pause and resumes play without changing selection.
-    if (in.scanKey(DIK_LMENU)) return MenuType::Game_1;
     if (in.scanKey(DIK_UP) || in.scanAlias(ALIAS_P1_UP)) {
         items_.MoveUp();
     } else if (in.scanKey(DIK_DOWN) || in.scanAlias(ALIAS_P1_DOWN)) {
