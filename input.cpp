@@ -417,16 +417,13 @@ void Input::update()
 // Desc: Attends que l'utilisateur tape une touche et renvoie sa valeur
 //-----------------------------------------------------------------------------
 
-unsigned int Input::waitKey(unsigned int cancelKey)
+unsigned int Input::waitKey()
 {
 	unsigned int	key = 0;
 
 	while (1)
 	{
 		update();
-		// Menus can cancel a blocking key capture without binding the cancel key.
-		if (cancelKey != 0 && scanKey(cancelKey))
-			return 0;
 		for (int i = 0; i < 255; i++)
 		{
 			if (buffer[i] != 0)
@@ -501,22 +498,6 @@ unsigned int Input::waitKey(unsigned int cancelKey)
 	}*/
 
 	return key;
-}
-
-//-----------------------------------------------------------------------------
-// Wait until one specific key/button has been released.
-//-----------------------------------------------------------------------------
-
-void Input::waitKeyRelease(unsigned int key)
-{
-	if (key == 0)
-		return;
-	while (1)
-	{
-		update();
-		if (!scanKey(key))
-			return;
-	}
 }
 
 //-----------------------------------------------------------------------------

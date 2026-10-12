@@ -11,10 +11,6 @@ PauseMenu::PauseMenu() {
     items_.AddEntry(txt_data[TXT_EXIT]);
 }
 int PauseMenu::ProcessEvent() {
-    // START pauses during gameplay and resumes from this menu. Keep that
-    // control working alongside Triangle's back/cancel action.
-    if (in.scanKey(DIK_PAUSE) || in.scanKey(DIK_ESCAPE) || in.scanKey(DIK_LMENU))
-        return MenuType::Game_1;
     if (in.scanKey(DIK_UP) || in.scanAlias(ALIAS_P1_UP)) {
         items_.MoveUp();
     } else if (in.scanKey(DIK_DOWN) || in.scanAlias(ALIAS_P1_DOWN)) {
@@ -31,6 +27,6 @@ int PauseMenu::ProcessEvent() {
         }
         return MenuType::Main;
     }
-    // Stay paused until the user resumes, opens Options, or exits.
+    // Keep the pause menu active until the user chooses Resume, Options, or Exit.
     return MenuType::Main;
 }

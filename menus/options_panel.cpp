@@ -29,7 +29,6 @@ void OptionsPanel::RefreshVsync() {
 }
 
 int OptionsPanel::ProcessEvent() {
-    if (in.scanKey(DIK_LMENU)) return MenuType::Main;
     if (in.scanKey(DIK_UP) || in.scanAlias(ALIAS_P1_UP)) {
         items_.MoveUp();
     } else if (in.scanKey(DIK_DOWN) || in.scanAlias(ALIAS_P1_DOWN)) {

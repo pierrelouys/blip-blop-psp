@@ -810,25 +810,15 @@ void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
 
     unsigned char* base = static_cast<unsigned char*>(ddsd.lpSurface);
     SDL_PixelFormat* fmt = raw->format;
-    // Dialogue bands are shaded every frame. SDL_GetRGBA/SDL_MapRGBA in this
-    // inner loop was particularly expensive on PSP; halve packed channel fields
-    // directly and preserve alpha. This supports RGB565 and 32-bit true-color
-    // surfaces using their format masks/shifts.
-    const auto halfChannel = [](Uint32 pixel, Uint32 mask, Uint8 shift) -> Uint32 {
-        if (mask == 0) return 0;
-        const Uint32 channel = (pixel & mask) >> shift;
-        return ((channel >> 1) << shift) & mask;
-    };
     for (int y = top; y < bottom; ++y) {
         unsigned char* row = base + y * ddsd.lPitch;
         for (int x = left; x < right; ++x) {
             Uint32 pixel = 0;
             memcpy(&pixel, row + x * bpp, (size_t)bpp);
-            const Uint32 shaded =
-                halfChannel(pixel, fmt->Rmask, fmt->Rshift) |
-                halfChannel(pixel, fmt->Gmask, fmt->Gshift) |
-                halfChannel(pixel, fmt->Bmask, fmt->Bshift) |
-                (pixel & fmt->Amask);
+            Uint8 red = 0, green = 0, blue = 0, alpha = 255;
+            SDL_GetRGBA(pixel, fmt, &red, &green, &blue, &alpha);
+            const Uint32 shaded = SDL_MapRGBA(fmt, red / 2, green / 2,
+                                              blue / 2, alpha);
             memcpy(row + x * bpp, &shaded, (size_t)bpp);
         }
     }
