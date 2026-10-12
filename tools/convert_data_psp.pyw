@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """Convert Blip & Blop .gfx banks to indexed 8-bit P8I assets for PSP-1000.
 
-Usage: py convert_data_psp.py [path-to-data-folder]
-The output is a sibling folder named data_psp. Image dimensions and hot spots
-are preserved. Each image is quantized to at most 256 colors (including the
-source format's transparency-key color), so color quality may change slightly.
-No images are resized. Other files are copied unchanged for a complete mirror.
+Usage: py convert_data_psp.pyw [path-to-source-folder]
+The output is a sibling folder named data. Every .gfx image is resized to
+9/16 of its original width and height (640x480 artwork becomes 360x270),
+quantized to indexed color, and RLE encoded. The original logical image size and
+hotspot are retained as metadata so the renderer can scale source rectangles
+back to their original logical dimensions. Other files are copied to make a
+complete runtime data/ tree. Original files are never modified.
 
 Optional drag/drop GUI dependency: py -m pip install tkinterdnd2
 """
 from __future__ import annotations
 import collections
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -25,6 +28,11 @@ MAGIC_LGX = b"LGX"
 MAGIC_P8I = b"P8I"
 HEADER = struct.Struct("<3sBHHH")
 I32 = struct.Struct("<i")
+SCALE_NUM = 9
+SCALE_DEN = 16
+# P8I depth 9 marks a scaled surface; four bytes after its palette store the
+# original logical width and height. Depth 8 remains compatible with old P8I.
+P8I_SCALED_DEPTH = 9
 
 
 def decode_lgx(blob: bytes):
@@ -146,16 +154,114 @@ def packbits(data: bytes) -> bytes:
     return bytes(out)
 
 
+def decode_p8i(blob: bytes):
+    """Decode legacy P8I to RGB pixels. Scaled P8I is already converted."""
+    if len(blob) < HEADER.size + 768:
+        raise ValueError("P8I image is truncated")
+    magic, version, width, height, depth = HEADER.unpack_from(blob)
+    if magic != MAGIC_P8I or version not in (0, 1) or depth != 8 or not width or not height:
+        raise ValueError("unsupported P8I image header")
+    pixels = width * height
+    palette_start = HEADER.size
+    palette = [tuple(blob[palette_start + i * 3:palette_start + i * 3 + 3]) for i in range(256)]
+    encoded = blob[palette_start + 768:]
+    indices = bytearray()
+    pos = 0
+    while pos < len(encoded) and len(indices) < pixels:
+        token = encoded[pos]
+        pos += 1
+        count = (token & 0x7f) + 1 if token & 0x80 else token + 1
+        if count > pixels - len(indices):
+            raise ValueError("P8I RLE stream exceeds image bounds")
+        if token & 0x80:
+            if pos >= len(encoded):
+                raise ValueError("P8I RLE run is truncated")
+            indices.extend([encoded[pos]] * count)
+            pos += 1
+        else:
+            if pos + count > len(encoded):
+                raise ValueError("P8I literal run is truncated")
+            indices.extend(encoded[pos:pos + count])
+            pos += count
+    if len(indices) != pixels or pos != len(encoded):
+        raise ValueError("P8I RLE stream has the wrong decoded length")
+    colors = [palette[i] for i in indices]
+    return width, height, version, colors, palette[0]
+
+
+def resize_nearest(colors, width: int, height: int):
+    """Resize RGB pixels without third-party dependencies, retaining aspect ratio."""
+    new_width = max(1, (width * SCALE_NUM + SCALE_DEN // 2) // SCALE_DEN)
+    new_height = max(1, (height * SCALE_NUM + SCALE_DEN // 2) // SCALE_DEN)
+    resized = []
+    for y in range(new_height):
+        source_y = min(height - 1, (y * height) // new_height)
+        row = source_y * width
+        for x in range(new_width):
+            source_x = min(width - 1, (x * width) // new_width)
+            resized.append(colors[row + source_x])
+    return new_width, new_height, resized
+
+
 def convert_image(blob: bytes) -> bytes:
-    width, height, version, colors, key = decode_lgx(blob)
+    if len(blob) < HEADER.size:
+        raise ValueError("image header is truncated")
+    magic, version, width, height, depth = HEADER.unpack_from(blob)
+    if magic == MAGIC_P8I and depth == P8I_SCALED_DEPTH:
+        # An already scaled image is kept intact, making repeat conversions safe.
+        return blob
+    if magic == MAGIC_LGX:
+        width, height, version, colors, key = decode_lgx(blob)
+    elif magic == MAGIC_P8I:
+        width, height, version, colors, key = decode_p8i(blob)
+    else:
+        raise ValueError(f"unsupported image magic {magic!r}")
+
+    logical_width, logical_height = width, height
+    width, height, colors = resize_nearest(colors, width, height)
     palette, mapping = median_cut_palette(colors, key)
     indices = bytes(mapping[c] for c in colors)
     palette_bytes = bytearray()
     for i in range(256):
         r, g, b = palette[i] if i < len(palette) else (0, 0, 0)
         palette_bytes.extend((r, g, b))
-    header = HEADER.pack(MAGIC_P8I, version, width, height, 8)
-    return header + bytes(palette_bytes) + packbits(indices)
+    header = HEADER.pack(MAGIC_P8I, version, width, height, P8I_SCALED_DEPTH)
+    logical_size = struct.pack("<HH", logical_width, logical_height)
+    return header + bytes(palette_bytes) + logical_size + packbits(indices)
+
+
+def convert_lft(path: Path) -> tuple[int, int, int]:
+    """Resize every embedded glyph LGX/P8I record in the font bank."""
+    raw = path.read_bytes()
+    if len(raw) < 8:
+        raise ValueError("LFT file is shorter than its font metrics")
+    # Legacy font header: int line-height, int space-width, then 255 size/blob records.
+    out = bytearray(raw[:8])
+    pos = 8
+    total_in = len(raw)
+    changed = 0
+    for glyph in range(1, 256):
+        if pos + 4 > len(raw):
+            raise ValueError(f"glyph {glyph}: missing image size")
+        size = I32.unpack_from(raw, pos)[0]
+        pos += 4
+        if size < 0 or pos + size > len(raw):
+            raise ValueError(f"glyph {glyph}: invalid payload size {size}")
+        blob = raw[pos:pos + size]
+        pos += size
+        if size:
+            if blob[:3] not in (MAGIC_LGX, MAGIC_P8I):
+                raise ValueError(f"glyph {glyph}: unsupported image magic {blob[:3]!r}")
+            converted = convert_image(blob)
+            if converted != blob:
+                changed += 1
+            blob = converted
+        out.extend(I32.pack(len(blob)))
+        out.extend(blob)
+    if pos != len(raw):
+        raise ValueError(f"unexpected {len(raw) - pos} trailing bytes in LFT bank")
+    path.write_bytes(out)
+    return changed, total_in, len(out)
 
 
 def convert_gfx(path: Path) -> tuple[int, int, int]:
@@ -175,11 +281,10 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
         if size < HEADER.size or pos + size > len(raw):
             raise ValueError(f"image {image_no}: invalid payload size {size}")
         blob = raw[pos:pos + size]; pos += size
-        if blob[:3] == MAGIC_LGX:
+        if blob[:3] in (MAGIC_LGX, MAGIC_P8I):
             new_blob = convert_image(blob)
-            converted += 1
-        elif blob[:3] == MAGIC_P8I:
-            new_blob = blob  # safe to rerun on an already converted tree
+            if new_blob != blob:
+                converted += 1
         else:
             raise ValueError(f"image {image_no}: unknown payload magic {blob[:3]!r}")
         out.extend(struct.pack("<iii", xspot, yspot, len(new_blob)))
@@ -191,18 +296,40 @@ def convert_gfx(path: Path) -> tuple[int, int, int]:
     return count, total_in, total_out
 
 
+def normalize_runtime_manifests(output: Path, log=print) -> int:
+    """Use the same forward-slash data/ prefix in Windows-created manifests."""
+    psp_prefix = re.compile(rb"(?i)(?<![A-Za-z0-9_])data_psp[\\/]+")
+    prefix = re.compile(rb"(?i)(?<![A-Za-z0-9_])data[\\/]+")
+    changed = 0
+    for path in sorted(output.rglob("*")):
+        if path.is_file() and path.suffix.lower() in (".lst", ".mbk"):
+            original = path.read_bytes()
+            normalized = psp_prefix.sub(b"data/", original)
+            normalized = prefix.sub(b"data/", normalized)
+            if normalized != original:
+                path.write_bytes(normalized)
+                changed += 1
+                log(f"Normalized runtime paths: {path.relative_to(output)}")
+    return changed
+
+
 def convert_folder(data_dir: Path, log=print):
     data_dir = data_dir.resolve()
     if not data_dir.is_dir():
         raise ValueError(f"Not a folder: {data_dir}")
-    if data_dir.name.lower() == "data_psp":
-        raise ValueError("Select the original data folder, not data_psp")
-    output = data_dir.parent / "data_psp"
-    if output == data_dir:
+    if data_dir.name.lower() == "data":
+        raise ValueError(
+            "Select a separate source assets folder (for example data_psp or data_original); "
+            "the converter writes its output to a sibling data/ folder."
+        )
+    output = data_dir.parent / "data"
+    if output.resolve() == data_dir:
         raise ValueError("Input and output folders must differ")
     if output.exists():
         shutil.rmtree(output)
     shutil.copytree(data_dir, output)
+    normalized = normalize_runtime_manifests(output, log=log)
+    log(f"Runtime paths: normalized {normalized} manifest(s) to use data/.")
     files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".gfx")
     if not files:
         raise ValueError(f"No .gfx files found in {data_dir}")
@@ -212,9 +339,17 @@ def convert_folder(data_dir: Path, log=print):
         total_images += count
         total_saved += old_size - new_size
         log(f"[{index}/{len(files)}] {path.relative_to(output)}: {count} images, {old_size:,} -> {new_size:,} bytes")
-    log(f"Finished: {len(files)} banks, {total_images} images. File-size change: {-total_saved:+,} bytes.")
+    lft_files = sorted(p for p in output.rglob("*") if p.is_file() and p.suffix.lower() == ".lft")
+    converted_glyphs = 0
+    for index, path in enumerate(lft_files, 1):
+        count, old_size, new_size = convert_lft(path)
+        converted_glyphs += count
+        total_saved += old_size - new_size
+        log(f"[font {index}/{len(lft_files)}] {path.relative_to(output)}: {count} glyphs resized, {old_size:,} -> {new_size:,} bytes")
+    log(f"Finished: {len(files)} GFX banks, {total_images} images, {len(lft_files)} font banks, {converted_glyphs} glyphs resized. File-size change: {-total_saved:+,} bytes.")
     log(f"Output: {output}")
-    log("Image dimensions and hotspots are unchanged. Pixel colors are quantized to <=256 colors per image.")
+    log("GFX images and embedded LFT glyphs resized to 9/16 dimensions; original logical dimensions/hotspots are preserved and pixels use <=256 indexed colors.")
+    log("Runtime SDL blits scale the smaller source surfaces to the original logical dimensions, reducing decoded image RAM by about 68.4%.")
     return output
 
 
@@ -225,11 +360,11 @@ class ConverterApp:
         root.geometry("700x470")
         root.minsize(580, 380)
         self.path = tk.StringVar()
-        ttk.Label(root, text="Original data folder", font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=12, pady=(12, 4))
+        ttk.Label(root, text="Source asset folder (separate from data/ output)", font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=12, pady=(12, 4))
         row = ttk.Frame(root); row.pack(fill="x", padx=12)
         self.entry = ttk.Entry(row, textvariable=self.path); self.entry.pack(side="left", fill="x", expand=True)
         ttk.Button(row, text="Browse…", command=self.browse).pack(side="left", padx=(8, 0))
-        self.drop_label = ttk.Label(root, text="Drop the original data folder here", relief="groove", anchor="center")
+        self.drop_label = ttk.Label(root, text="Drop the source asset folder here", relief="groove", anchor="center")
         self.drop_label.pack(fill="x", padx=12, pady=10, ipady=16)
         try:
             from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -239,15 +374,15 @@ class ConverterApp:
             self.entry.dnd_bind("<<Drop>>", self.drop)
         except Exception:
             self.drop_label.configure(text="Drag-and-drop needs tkinterdnd2; Browse works without it.\nInstall: py -m pip install tkinterdnd2")
-        ttk.Label(root, text="Creates a sibling data_psp folder. Original files are not modified.").pack(anchor="w", padx=12)
+        ttk.Label(root, text="Creates/replaces sibling data/. GFX images are resized to 9/16; original files are not modified.").pack(anchor="w", padx=12)
         buttons = ttk.Frame(root); buttons.pack(fill="x", padx=12, pady=8)
-        self.run_button = ttk.Button(buttons, text="Convert to data_psp", command=self.start); self.run_button.pack(side="left")
+        self.run_button = ttk.Button(buttons, text="Convert to data", command=self.start); self.run_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=root.destroy).pack(side="right")
         self.logbox = tk.Text(root, height=14, wrap="word", state="disabled")
         self.logbox.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
     def browse(self):
-        selected = filedialog.askdirectory(title="Select the original data folder")
+        selected = filedialog.askdirectory(title="Select the source asset folder (not data/)")
         if selected: self.path.set(selected)
 
     def drop(self, event):
@@ -269,9 +404,9 @@ class ConverterApp:
     def start(self):
         source = Path(self.path.get().strip().strip('"'))
         if not source.is_dir():
-            messagebox.showerror("Select data folder", "Choose or drop the original data folder first.")
+            messagebox.showerror("Select source folder", "Choose or drop a source folder separate from the data/ output.")
             return
-        output = source.resolve().parent / "data_psp"
+        output = source.resolve().parent / "data"
         if output.exists() and not messagebox.askyesno("Replace output?", f"This will replace the existing folder:\n{output}\n\nContinue?"):
             return
         self.run_button.configure(state="disabled")
