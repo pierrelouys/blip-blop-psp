@@ -80,9 +80,6 @@ public:
 
 	void SetSpot(int x, int y);
 	void SetColorKey(Pixel rgb);
-	// Apply the source LGX transparency key in the decoded surface format.
-	// P8I assets reserve palette index 0 for transparency.
-	void SetLGXColorKey(int version);
 	void SetSurface(SDL::Surface * s);
 
 	void LoadBMP(char * file);

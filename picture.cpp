@@ -95,36 +95,6 @@ void Picture::SetColorKey(Pixel rgb)
 	DDSetColorKey(surf, rgb);
 }
 
-// LGX v0 stores RGB565 and v1 stores RGB555. On the PSP, v1's green
-// channel is expanded with integer truncation when decoded to RGB565, so a
-// generic SDL_MapRGB(246,205,148) can select the wrong pixel. P8I assets use
-// palette index 0 by definition; mapping the RGB value back to a palette index
-// is not reliable and was the source of colored transparency fringes.
-void Picture::SetLGXColorKey(int version)
-{
-    if (!surf || !surf->Get()) return;
-
-    SDL_Surface* surface = surf->Get();
-    if (surface->format && surface->format->BytesPerPixel == 1 &&
-        surface->format->palette) {
-        SDL_SetColorKey(surface, SDL_TRUE, 0);
-        return;
-    }
-
-    if (surface->format && surface->format->BytesPerPixel == 2 &&
-        surface->format->Rmask == 0xF800 &&
-        surface->format->Gmask == 0x07E0 &&
-        surface->format->Bmask == 0x001F) {
-        const Uint32 green = (version == 1) ? 50U : 52U;
-        const Uint32 pixel = (30U << 11) | (green << 5) | 18U;
-        SDL_SetColorKey(surface, SDL_TRUE, pixel);
-        return;
-    }
-
-    if (version == 1) SetColorKey(RGB(246, 205, 148));
-    else SetColorKey(RGB(246, 210, 148));
-}
-
 
 //-----------------------------------------------------------------------------
 // Nom: Picture::SetSpot()

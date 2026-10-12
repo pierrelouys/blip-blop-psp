@@ -97,15 +97,15 @@ bool Fonte::load(const char * fic, int flags)
 
             fh.read(reinterpret_cast<char*>(ptr), taille);
 
-            int version = 0;
-            SDL::Surface* surf = LGXpaker.loadLGX(ptr, flags, &version);
+            SDL::Surface* surf = LGXpaker.loadLGX(ptr, flags);
 
             free(ptr);
 
             pictab_[i] = std::make_unique<Picture>();
             pictab_[i]->SetSurface(surf);
             pictab_[i]->SetSpot(0, 0);
-            pictab_[i]->SetLGXColorKey(version);
+            //		pictab[i]->SetColorKey( RGB( 250, 212, 152));
+            pictab_[i]->SetColorKey(RGB( 246, 205, 148));
             if (surf && surf->Get()) {
                 SDL_Surface* surface = surf->Get();
                 const long long bytes = surface->pitch > 0 && surface->h > 0
@@ -331,44 +331,22 @@ bool Fonte::restoreAll()
 	for (int i = 1; i < 256; i++) {
 
                 fh.read(reinterpret_cast<char*>(&taille), sizeof(taille));
-        if (!fh || taille < 0) {
-            debug << "Fonte::restoreAll()->Taille de glyphe invalide " << i << "\n";
-            return false;
-        }
 
 		if (taille == 0) {
 			continue;
 		}
 
-		ptr = malloc(static_cast<size_t>(taille));
-        if (!ptr) {
-            debug << "Fonte::restoreAll()->Mémoire insuffisante pour le glyphe " << i << "\n";
-            return false;
-        }
+		ptr = malloc(taille);
 
                 fh.read(reinterpret_cast<char*>(ptr), taille);
-        if (!fh) {
-            free(ptr);
-            debug << "Fonte::restoreAll()->Lecture impossible du glyphe " << i << "\n";
-            return false;
-        }
 
-        // Release the old glyph before decoding its replacement to keep the
-        // PSP-1000 peak restore memory as low as possible.
-        if (pictab_[i]) pictab_[i]->Close();
-        int version = 0;
-		surf = LGXpaker.loadLGX(ptr, flag_fic, &version);
+		surf = LGXpaker.loadLGX(ptr, flag_fic);
 
 		free(ptr);
-        if (!surf || !surf->Get()) {
-            if (surf) surf->Release();
-            debug << "Fonte::restoreAll()->Impossible de décoder le glyphe " << i << "\n";
-            return false;
-        }
-        if (!pictab_[i]) pictab_[i] = std::make_unique<Picture>();
+
 		pictab_[i]->SetSurface(surf);
 		pictab_[i]->SetSpot(0, 0);
-		pictab_[i]->SetLGXColorKey(version);
+		pictab_[i]->SetColorKey(RGB(250, 206, 152));
 	}
 
 	return true;
