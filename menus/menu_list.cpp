@@ -25,7 +25,7 @@ int MenuList::ComputeWidth() const {
 }
 
 void MenuList::ShadeTextBox(SDL::Surface* surf) const {
-    int ys = items_.size() * 15;
+    int ys = items_.size() * lineSpacing_ / 2;
     // Compute the size of the "schnuff" (= thing) to darken
     //
     int width = ComputeWidth();
@@ -42,13 +42,24 @@ void MenuList::ShadeTextBox(SDL::Surface* surf) const {
 void MenuList::Draw(SDL::Surface* surf) const {
     ShadeTextBox(surf);
 
-    int y = 240 - items_.size() * 15;
-    for (int i = 0; i < items_.size(); ++i) {
-        if (focused_ == i)
+    int y = 240 - static_cast<int>(items_.size()) * lineSpacing_ / 2;
+    for (int i = 0; i < static_cast<int>(items_.size()); ++i) {
+        if (focused_ == i && enabled_[i])
             fnt_menus.printC(surf, 320, y, items_[i].c_str());
         else
             fnt_menu.printC(surf, 320, y, items_[i].c_str());
 
-        y += 30;
+        if (!enabled_[i]) {
+            // Shade just the disabled row after drawing its text, making it
+            // visibly unavailable without introducing font-color dependencies.
+            const int textWidth = fnt_menu.width(items_[i].c_str());
+            Rect disabled;
+            disabled.left = 320 - textWidth / 2 - 5;
+            disabled.right = 320 + textWidth / 2 + 5;
+            disabled.top = y - 2;
+            disabled.bottom = y + 19;
+            LGXpaker.halfTone(surf, &disabled);
+        }
+        y += lineSpacing_;
     }
 }

@@ -5,6 +5,9 @@
 // Duplicates diagnostics to stderr (selected useful lines only) and to
 // bb-diagnostics.log in the application's current working directory.
 void BB_DiagInit();
+// File logging is opt-in; stderr diagnostics remain available when disabled.
+void BB_SetFileLogging(bool enabled);
+bool BB_FileLoggingEnabled();
 void BB_DiagPrintf(const char* format, ...);
 void BB_DiagVPrintf(const char* format, va_list args);
 void BB_DiagFlush();

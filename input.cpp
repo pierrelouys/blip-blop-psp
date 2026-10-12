@@ -37,6 +37,7 @@
 
 #include "graphics.h"
 #include "input.h"
+#include "config.h"
 #include "ben_debug.h"
 #include "control_alias.h"
 
@@ -373,7 +374,7 @@ void Input::update()
 		setVirtualKey(SDLK_MENU, triangle);
 		setVirtualKey(SDLK_SPACE, square); // Cow bomb: Square, distinct from Jump (Triangle).
 		setVirtualKey(SDLK_ESCAPE, circle);
-		setVirtualKey(SDLK_F12, select); // Select toggles PSP test god mode.
+		setVirtualKey(SDLK_F12, select && logging_to_file); // Debug god mode is opt-in with file logging.
 		setVirtualKey(SDLK_TAB, square);
 		setVirtualKey(SDLK_LALT, circle);
 

@@ -86,6 +86,9 @@ Personnage dummyPlayer;
 // Deliberate diagnostic stop. The file is flushed before waiting; a fresh
 // button press resumes, then the normal code path continues.
 static void BB_DiagPauseForInput(const char* reason) {
+    // Diagnostic waits are opt-in with file logging; normal play never blocks
+    // on a debugging prompt when the setting is off.
+    if (!BB_FileLoggingEnabled()) return;
     BB_DiagPrintf("[BB-DIAG] gameplay: PAUSE reason='%s'; press any PSP button to continue\n", reason);
     BB_DiagFlush();
     if (backSurface != NULL) {
@@ -1156,7 +1159,8 @@ void Game::updateAll() {
     // held Select button does not repeatedly flip god mode every frame.
     {
         static bool selectWasDown = false;
-        const bool selectDown = in.scanKey(DIK_F12) != 0;
+        const bool selectDown = logging_to_file && in.scanKey(DIK_F12) != 0;
+        if (!logging_to_file) pspGodMode = false;
         if (selectDown && !selectWasDown) {
             pspGodMode = !pspGodMode;
             debug << "PSP god mode " << (pspGodMode ? "ON" : "OFF") << "\n";

@@ -22,6 +22,7 @@
 
 extern bool		vSyncOn;
 extern bool		fullscreen;
+extern bool		logging_to_file;
 
 extern int		mem_flag;
 extern bool		video_buffer_on;

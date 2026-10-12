@@ -14,8 +14,12 @@ class OptionsPanel : public AbstractMenu {
 
    private:
     void RefreshVsync();
+    void RefreshFileLogging();
+    void ToggleFileLogging();
 
     MenuList items_;
     std::string vsync_on_txt_;
     std::string vsync_off_txt_;
+    std::string logging_on_txt_;
+    std::string logging_off_txt_;
 };

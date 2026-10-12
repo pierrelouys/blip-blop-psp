@@ -9,6 +9,7 @@
 
 MainMenu::MainMenu() {
     BB_DiagPrintf( "[BB-DIAG] MainMenu ctor: begin\n"); fflush(stderr);
+    items_.SetLineSpacing(40);
     items_.AddEntry(txt_data[TXT_START_GAME]);
     items_.AddEntry("OPTIONS");
     items_.AddEntry(txt_data[TXT_EXIT]);
@@ -16,8 +17,8 @@ MainMenu::MainMenu() {
 }
 
 int MainMenu::ProcessEvent() {
-    // The title has no parent menu; Triangle exits it.
-    if (in.scanKey(DIK_LMENU)) return MenuType::Exit;
+    // Triangle has no back action at the root title menu; EXIT is selected
+    // explicitly from the menu instead.
     if (in.scanKey(DIK_UP) || in.scanAlias(ALIAS_P1_UP)) {
         items_.MoveUp();
     } else if (in.scanKey(DIK_DOWN) || in.scanAlias(ALIAS_P1_DOWN)) {

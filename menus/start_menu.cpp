@@ -10,7 +10,11 @@
 StartMenu::StartMenu() {
     BB_DiagPrintf( "[BB-DIAG] StartMenu ctor: begin\n"); fflush(stderr);
     items_.AddEntry(txt_data[TXT_START_GAME1]);
+#if defined(__PSP__)
+    items_.AddEntry(txt_data[TXT_START_GAME2], false);
+#else
     items_.AddEntry(txt_data[TXT_START_GAME2]);
+#endif
     items_.AddEntry(txt_data[TXT_RETURN]);
     BB_DiagPrintf( "[BB-DIAG] StartMenu ctor: end items=%d\n", items_.size()); fflush(stderr);
 }
@@ -27,7 +31,11 @@ int StartMenu::ProcessEvent() {
             case 0:
                 return MenuType::Game_1;
             case 1:
+#if !defined(__PSP__)
                 return MenuType::Game_2;
+#else
+                break;
+#endif
             case 2:
                 return MenuType::Main;
         }

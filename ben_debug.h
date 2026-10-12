@@ -8,3 +8,5 @@
 #ifndef DEBUG_CPP_FILE
 extern std::ofstream debug;
 #endif
+
+void SetDebugFileLogging(bool enabled);

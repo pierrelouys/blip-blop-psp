@@ -19,6 +19,7 @@
 #include "dd_gfx.h"
 #include "ben_debug.h"
 #include "config.h"
+#include "bb_diag.h"
 #include "input.h"
 #include "control_alias.h"
 #include "fmod.h"
@@ -40,7 +41,8 @@ bool	cheat_on = false;
 HiScores	hi_scores;
 
 bool	winSet;
-bool fullscreen = false; // THIS IS UGLY AS FUCK. WAY TOO MANY GLOBALS
+bool	fullscreen = false; // Retained for legacy config compatibility.
+bool	logging_to_file = false;
 
 
 void load_BB3_config(const char * cfg_file)
@@ -103,10 +105,17 @@ void load_BB3_config(const char * cfg_file)
 		fread(&a, sizeof(a), 1, fic);
 		in.setAlias(ALIAS_P2_SUPER, a);
 
+        // Newer config files append this flag. Older files have no trailing
+        // byte, and therefore keep logging disabled by default.
+        logging_to_file = false;
+        if (fread(&logging_to_file, sizeof(logging_to_file), 1, fic) != 1)
+            logging_to_file = false;
+
 		fclose(fic);
 	}
 
 	lang_type = LANG_UK;
+    BB_SetFileLogging(logging_to_file);
 }
 
 void save_BB3_config(const char * cfg_file)
@@ -169,12 +178,17 @@ void save_BB3_config(const char * cfg_file)
 		a = in.getAlias(ALIAS_P2_SUPER);
 		fwrite(&a, sizeof(a), 1, fic);
 
+        // Append rather than reusing the old fullscreen field so legacy configs
+        // do not accidentally turn file logging on.
+        fwrite(&logging_to_file, sizeof(logging_to_file), 1, fic);
+
 		fclose(fic);
 	}
 }
 
 void set_default_config(bool reset_lang)
 {
+    logging_to_file = false;
 	if (reset_lang)
 		lang_type = LANG_UK;
 
