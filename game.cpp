@@ -135,20 +135,20 @@ void Game::jouePartie(int nbj, int idj) {
 
     // Charge Tout
     //
-    BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie begin (global player assets + data_psp/bb.lst)\n");
+    BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie begin (global player assets + data/bb.lst)\n");
     const bool partieLoaded = chargePartie();
     BB_DiagPrintf("[BB-DIAG] gameplay: chargePartie end success=%d\n", partieLoaded ? 1 : 0);
     if (partieLoaded) BB_DiagPrintf("[BB-DIAG] gameplay: loaded part count=%d\n", nb_part);
     if (!partieLoaded) {
-        BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: global asset or data_psp/bb.lst loading returned false\n");
+        BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: global asset or data/bb.lst loading returned false\n");
         BB_DiagPauseForInput("chargePartie failed before any level could start; see bb-diagnostics.log");
         releasePartie();
         BB_DiagPrintf("[BB-DIAG] gameplay: jouePartie returning after chargePartie failure\n");
         return;
     }
     if (nb_part <= 0) {
-        BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: data_psp/bb.lst has zero parts\n");
-        BB_DiagPauseForInput("data_psp/bb.lst has no parts; see bb-diagnostics.log");
+        BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: data/bb.lst has zero parts\n");
+        BB_DiagPauseForInput("data/bb.lst has no parts; see bb-diagnostics.log");
         releasePartie();
         return;
     }
@@ -224,12 +224,12 @@ void Game::jouePartie(int nbj, int idj) {
         MusicBank mbk2;
         PictureBank pbk;
 
-        pbk.loadGFX("data_psp/theend.gfx", DDSURF_BEST, false);
-        mbk.open("data_psp/credits.mbk");
-        mbk2.open("data_psp/end.mbk", false);
-        cine.loadPBK("data_psp/end.gfx");
+        pbk.loadGFX("data/theend.gfx", DDSURF_BEST, false);
+        mbk.open("data/credits.mbk");
+        mbk2.open("data/end.mbk", false);
+        cine.loadPBK("data/end.gfx");
         mbk.play(1);
-        cine.playScene("data_psp/end.cin", primSurface, backSurface);
+        cine.playScene("data/end.cin", primSurface, backSurface);
         cine.releaseGraphics("end cinematic complete");
         mbk.stop();
 
@@ -266,7 +266,7 @@ void Game::jouePartie(int nbj, int idj) {
     //
     releasePartie();
 
-    pbk_inter.loadGFX("data_psp/inter.gfx", DDSURF_BEST);
+    pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST);
 
     if (!skipped && !app_killed) {
         if (!letsgo) {
@@ -333,8 +333,8 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
     }
     BB_DiagPrintf("[BB-DIAG] gameplay: joueNiveau chargeNiveau OK path='%s'; entering level setup\n", nom_niveau);
 
-    if (strcmp(nom_niveau, "data_psp/snorkniv.lvl") == 0 ||
-        strcmp(nom_niveau, "data_psp/snorkniv2.lvl") == 0) {
+    if (strcmp(nom_niveau, "data/snorkniv.lvl") == 0 ||
+        strcmp(nom_niveau, "data/snorkniv2.lvl") == 0) {
         okLanceFlame = false;
     } else {
         okLanceFlame = true;
@@ -637,7 +637,7 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     // GFX decors
     //
     fic.read(buffer, 20);
-    strcpy(buffer2, "data_psp/");
+    strcpy(buffer2, "data/");
     strcat(buffer2, buffer);
 
     BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background load begin file='%s'\n", buffer2);
@@ -655,7 +655,7 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     //
     fic.read(buffer, 20);
     if (strlen(buffer) != 0) {
-        strcpy(buffer2, "data_psp/");
+        strcpy(buffer2, "data/");
         strcat(buffer2, buffer);
 
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau level graphics load begin file='%s'\n", buffer2);
@@ -674,7 +674,7 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     //
     fic.read(buffer, 20);
     if (strlen(buffer) != 0) {
-        strcpy(buffer2, "data_psp/");
+        strcpy(buffer2, "data/");
         strcat(buffer2, buffer);
 
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau enemy graphics load begin file='%s'\n", buffer2);
@@ -694,7 +694,7 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     fic.read(buffer, 20);
 
     if (strlen(buffer) != 0) {
-        strcpy(buffer2, "data_psp/");
+        strcpy(buffer2, "data/");
         strcat(buffer2, buffer);
 
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau sound effects load begin file='%s'\n", buffer2);
@@ -713,7 +713,7 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     //
     fic.read(buffer, 20);
     if (strlen(buffer) != 0) {
-        strcpy(buffer2, "data_psp/");
+        strcpy(buffer2, "data/");
         strcat(buffer2, buffer);
         strcpy(current_mbk, buffer2);
 
@@ -735,7 +735,7 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     //
     fic.read(buffer, 20);
     if (strlen(buffer) != 0) {
-        strcpy(buffer2, "data_psp/");
+        strcpy(buffer2, "data/");
         strcat(buffer2, buffer);
         rpg.attachFile(buffer2);
 
@@ -750,7 +750,7 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     //
     fic.read(buffer, 20);
     if (strlen(buffer) != 0) {
-        strcpy(buffer2, "data_psp/");
+        strcpy(buffer2, "data/");
         strcat(buffer2, buffer);
 
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau RPG graphics load begin file='%s'\n", buffer2);
@@ -1332,71 +1332,71 @@ bool Game::chargePartie() {
     debug
         << "---------------------------------------------------------------\n";
 
-    BB_LOAD_GAME_RESOURCE("data_psp/blip.gfx", pbk_blip.loadGFX("data_psp/blip.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/blip.gfx", pbk_blip.loadGFX("data/blip.gfx", mem_flag));
 
     debug << "Successfully loaded <blip.gfx>\n";
 
-    BB_LOAD_GAME_RESOURCE("data_psp/blop.gfx", pbk_blop.loadGFX("data_psp/blop.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/blop.gfx", pbk_blop.loadGFX("data/blop.gfx", mem_flag));
 
     debug << "Successfully loaded <blop.gfx>\n";
 
     // Charge BB
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/bb.gfx", pbk_bb.loadGFX("data_psp/bb.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/bb.gfx", pbk_bb.loadGFX("data/bb.gfx", mem_flag));
 
     debug << "Successfully loaded <bb.gfx>\n";
 
     // Charge Divers
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/misc.gfx", pbk_misc.loadGFX("data_psp/misc.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/misc.gfx", pbk_misc.loadGFX("data/misc.gfx", mem_flag));
 
     debug << "Successfully loaded <misc.gfx>\n";
 
     // Charge gueules BB
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/rpg_bb.gfx", pbk_rpg_bb.loadGFX("data_psp/rpg_bb.gfx", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/rpg_bb.gfx", pbk_rpg_bb.loadGFX("data/rpg_bb.gfx", mem_flag));
 
     debug << "Successfully loaded <rpg_bb.gfx>\n";
 
     // Fonte score blip
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/scorei.lft", fnt_score_blip.load("data_psp/scorei.lft", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/scorei.lft", fnt_score_blip.load("data/scorei.lft", mem_flag));
 
     debug << "Successfully loaded <scorei.lft>\n";
 
     // Fonte score blop
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/scoreo.lft", fnt_score_blop.load("data_psp/scoreo.lft", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/scoreo.lft", fnt_score_blop.load("data/scoreo.lft", mem_flag));
 
     debug << "Successfully loaded <scoreo.lft>\n";
 
     // Fonte munitions
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/ammo1.lft", fnt_ammo.load("data_psp/ammo1.lft", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/ammo1.lft", fnt_ammo.load("data/ammo1.lft", mem_flag));
 
     debug << "Successfully loaded <ammo1.lft>\n";
 
     // Fonte munitions utilisées
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/ammo2.lft", fnt_ammo_used.load("data_psp/ammo2.lft", mem_flag));
+    BB_LOAD_GAME_RESOURCE("data/ammo2.lft", fnt_ammo_used.load("data/ammo2.lft", mem_flag));
 
     debug << "Successfully loaded <ammo2.lft>\n";
 
     // Sons globaux
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/misc.sfx", sbk_misc.loadSFX("data_psp/misc.sfx"));
+    BB_LOAD_GAME_RESOURCE("data/misc.sfx", sbk_misc.loadSFX("data/misc.sfx"));
 
     debug << "Successfully loaded <misc.sfx>\n";
 
     // Sons BB
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/bb.sfx", sbk_bb.loadSFX("data_psp/bb.sfx"));
+    BB_LOAD_GAME_RESOURCE("data/bb.sfx", sbk_bb.loadSFX("data/bb.sfx"));
 
     debug << "Successfully loaded <bb.sfx>\n";
 
     // La liste des niveaux
     //
-    BB_LOAD_GAME_RESOURCE("data_psp/bb.lst", loadList("data_psp/bb.lst"));
+    BB_LOAD_GAME_RESOURCE("data/bb.lst", loadList("data/bb.lst"));
 
     debug << "Successfully loaded <bb.lst>\n";
     debug << "Successfully loaded all needed global game files\n";
@@ -2800,7 +2800,7 @@ void Game::go() {
 
     BB_DiagPrintf( "[BB-DIAG] Game::go: intro gfx load begin\n");
     fflush(stderr);
-    const bool introGfxLoaded = cine.loadPBK("data_psp/intro.gfx");
+    const bool introGfxLoaded = cine.loadPBK("data/intro.gfx");
     BB_DiagPrintf( "[BB-DIAG] Game::go: intro gfx load end success=%d\n",
             introGfxLoaded ? 1 : 0);
     fflush(stderr);
@@ -2812,7 +2812,7 @@ void Game::go() {
         fflush(stderr);
         BB_DiagPrintf( "[BB-DIAG] Game::go: intro cinematic begin\n");
         fflush(stderr);
-        cine.playScene("data_psp/intro.cin", primSurface, backSurface);
+        cine.playScene("data/intro.cin", primSurface, backSurface);
         BB_DiagPrintf( "[BB-DIAG] Game::go: intro cinematic end\n");
         fflush(stderr);
         // intro.gfx contains 7+ MiB of decoded surfaces on PSP. Game::go keeps
@@ -2865,9 +2865,9 @@ void Game::go() {
 
                     case 3:
                     case 7:
-                        if (cine.loadPBK("data_psp/intro.gfx")) {
+                        if (cine.loadPBK("data/intro.gfx")) {
                             cine.playScene(
-                                "data_psp/intro.cin", primSurface, backSurface);
+                                "data/intro.cin", primSurface, backSurface);
                             cine.releaseGraphics("idle intro complete");
                         } else {
                             BB_DiagPrintf( "[BB-DIAG] Game::go: returning intro skipped; gfx load failed\n");
@@ -3002,7 +3002,7 @@ void Game::showCredits(bool theEnd) {
 
     if (theEnd) {
         xcred = 510;
-        pbk_cred.loadGFX("data_psp/credits.gfx", DDSURF_BEST, false);
+        pbk_cred.loadGFX("data/credits.gfx", DDSURF_BEST, false);
     }
 
     update_regulator_.Skip();

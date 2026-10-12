@@ -1,7 +1,7 @@
 #include "bb_diag.h"
 #define NAME "Blip'n Blop"
-#define CONFIG_FILE "data_psp/bb.cfg"
-#define HISCORES_FILE "data_psp/bb.scr"
+#define CONFIG_FILE "data/bb.cfg"
+#define HISCORES_FILE "data/bb.scr"
 
 #define WIN32_LEAN_AND_MEAN
 
@@ -159,7 +159,7 @@ static bool InitApp(int nCmdShow) {
     //                      FMOD / Sons
     //------------------------------------------------------------------
 
-    if (!FSOUND_Init(22050, CHANNEL_NUMBER, 0)) {
+    if (!FSOUND_Init(44100, CHANNEL_NUMBER, 0)) {
         Warning("Cannot initialise FMOD. Sound will be turned off");
         sound_on = false;
         music_on = false;
@@ -193,13 +193,13 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     if (lang_type == LANG_UK) {
-        if (!loadTxtData("data_psp/uk.dat")) {
-            Bug("Cannot open the file 'data_psp/uk.dat'");
+        if (!loadTxtData("data/uk.dat")) {
+            Bug("Cannot open the file 'data/uk.dat'");
             return false;
         }
     } else {
-        if (!loadTxtData("data_psp/fr.dat")) {
-            Bug("Cannot open the file 'data_psp/fr.dat'");
+        if (!loadTxtData("data/fr.dat")) {
+            Bug("Cannot open the file 'data/fr.dat'");
             return false;
         }
     }
@@ -395,35 +395,35 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement des fontes
     //------------------------------------------------------------------
 
-    if (!fnt_menu.load("data_psp/menu.lft", mem_flag)) {
-        Bug("Cannot open the file data_psp/menu.lft");
+    if (!fnt_menu.load("data/menu.lft", mem_flag)) {
+        Bug("Cannot open the file data/menu.lft");
         return false;
     }
 
-    if (!fnt_menus.load("data_psp/menus.lft", mem_flag)) {
-        Bug("Cannot open the file data_psp/menus.lft");
+    if (!fnt_menus.load("data/menus.lft", mem_flag)) {
+        Bug("Cannot open the file data/menus.lft");
         return false;
     }
 
-    if (!fnt_cool.load("data_psp/cool.lft", mem_flag)) {
-        Bug("Cannot open the file data_psp/cool.lft");
+    if (!fnt_cool.load("data/cool.lft", mem_flag)) {
+        Bug("Cannot open the file data/cool.lft");
         return false;
     }
 
-    if (!fnt_rpg.load("data_psp/rpg.lft", mem_flag)) {
-        Bug("Cannot open the file data_psp/rpg.lft");
+    if (!fnt_rpg.load("data/rpg.lft", mem_flag)) {
+        Bug("Cannot open the file data/rpg.lft");
         return false;
     }
     /*
-            if ( !fnt_score_blip.load( "data_psp/scorei.lft", mem_flag))
+            if ( !fnt_score_blip.load( "data/scorei.lft", mem_flag))
             {
-                    Bug("Cannot open the file data_psp/scorei.lft");
+                    Bug("Cannot open the file data/scorei.lft");
                     return false;
             }
 
-            if ( !fnt_score_blop.load( "data_psp/scoreo.lft", mem_flag))
+            if ( !fnt_score_blop.load( "data/scoreo.lft", mem_flag))
             {
-                    Bug("Cannot open the file data_psp/scoreo.lft");
+                    Bug("Cannot open the file data/scoreo.lft");
                     return false;
             }
     */
@@ -431,19 +431,19 @@ static bool InitApp(int nCmdShow) {
     //                      Chargement de l'interface
     //------------------------------------------------------------------
 
-    if (!pbk_inter.loadGFX("data_psp/inter.gfx", DDSURF_BEST)) {
+    if (!pbk_inter.loadGFX("data/inter.gfx", DDSURF_BEST)) {
         debug << "Cannot load interface.\n";
         return false;
     } else {
         debug << "Successfully loaded interface.\n";
     }
 
-    if (!mbk_inter.open("data_psp/inter.mbk", false)) {
+    if (!mbk_inter.open("data/inter.mbk", false)) {
         debug << "Cannot load interface musics.\n";
         return false;
     }
 
-    if (!mbk_interl.open("data_psp/interl.mbk", true)) {
+    if (!mbk_interl.open("data/interl.mbk", true)) {
         debug << "Cannot load interface musics (p2).\n";
         return false;
     }
