@@ -9,6 +9,7 @@ int OptionsMenu::ProcessEvent() {
     in.waitClean();
     switch (next) {
         case MenuType::Main:
+            active_menu_ = &options_menu_;
             return MenuType::Main;
         case MenuType::Options:
             active_menu_ = &options_menu_;

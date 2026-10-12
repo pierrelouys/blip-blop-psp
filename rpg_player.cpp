@@ -14,8 +14,11 @@
 ******************************************************************/
 
 #include <fstream>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <set>
+#include <utility>
 #include "lgx_packer.h"
 #include "rpg_player.h"
 #include "bb_diag.h"
@@ -133,49 +136,75 @@ bool RPGPlayer::drawScene(SDL::Surface * surf)
 		not_finished = updateScene();
         }
 
-	// Assombrissement
-	//
-	Rect	r;
+	// Prepare wrapped layouts first. The same cached layouts are used below to
+	// draw the glyphs, so this step does not allocate or re-wrap text per frame.
+	const bool hasTopText = ntxt[0] >= 0 &&
+	        static_cast<std::size_t>(ntxt[0]) < txt_data.size() && !txt_data[ntxt[0]].empty();
+	const bool hasBottomText = ntxt[1] >= 0 &&
+	        static_cast<std::size_t>(ntxt[1]) < txt_data.size() && !txt_data[ntxt[1]].empty();
+	// When both dialogue slots are active, keep their regions separate. If only
+	// one slot has text, allow it to use the otherwise empty vertical space.
+	const int topTextX = 120, topTextY = 128, topTextRight = 640;
+	const int topTextLimit = hasBottomText ? 292 : 458;
+	const int bottomTextX = 20, bottomTextY = 308, bottomTextRight = 535;
+	const int bottomTextLimit = 458;
+	const int preferredLineWidth = 480; // 60% wider than the previous 300px column.
+	int topTextHeight = 0;
+	int bottomTextHeight = 0;
+	if (hasTopText)
+		topTextHeight = fnt_rpg.measureMWBounded(surf, topTextX, topTextY,
+		        txt_data[ntxt[0]].c_str(), topTextRight, topTextLimit, preferredLineWidth);
+	if (hasBottomText)
+		bottomTextHeight = fnt_rpg.measureMWBounded(surf, bottomTextX, bottomTextY,
+		        txt_data[ntxt[1]].c_str(), bottomTextRight, bottomTextLimit, preferredLineWidth);
 
-	if (nimage[0] >= 0) {
-		r.left	= 100;
-		r.top	= 120;
-		r.right = 640;
-		r.bottom = 220;
-
+	// Shade only the actual text extent plus small padding. Large fixed-height
+	// bands were both visually wrong and the source of the dialogue framerate hit.
+	Rect r;
+	if (nimage[0] >= 0 && hasTopText && topTextHeight > 0) {
+		r.left = 100;
+		r.top = topTextY - 4;
+		r.right = topTextRight;
+		r.bottom = std::min(hasBottomText ? 296 : 466, topTextY + topTextHeight + 4);
 		LGXpaker.halfTone(surf, &r);
 	}
-
-	if (nimage[1] >= 0) {
-		r.left	= 0;
-		r.top	= 300;
-		r.right	= 540;
-		r.bottom = 400;
-
+	if (nimage[1] >= 0 && hasBottomText && bottomTextHeight > 0) {
+		r.left = 0;
+		r.top = bottomTextY - 4;
+		r.right = 540;
+		r.bottom = std::min(466, bottomTextY + bottomTextHeight + 4);
 		LGXpaker.halfTone(surf, &r);
 	}
 
 	// Affiche les têtes de con
 	//
-	if (pic_tab[0] != NULL &&  nimage[0] >= 0 && nimage[0] < (*pic_tab[0]).getSize())
+	if (pic_tab[0] != NULL && nimage[0] >= 0 && nimage[0] < (*pic_tab[0]).getSize())
 		(*pic_tab[0])[nimage[0]]->PasteTo(surf, 0, 120);
 
-
 	if (vbuffer_wide > 640) {
-		if (pic_tab[1] != NULL &&  nimage[1] >= 0 && nimage[1] < (*pic_tab[1]).getSize())
+		if (pic_tab[1] != NULL && nimage[1] >= 0 && nimage[1] < (*pic_tab[1]).getSize())
 			(*pic_tab[1])[nimage[1]]->PasteTo(surf, 540, 300);
 	} else {
-		if (pic_tab[1] != NULL &&  nimage[1] >= 0 && nimage[1] < (*pic_tab[1]).getSize())
+		if (pic_tab[1] != NULL && nimage[1] >= 0 && nimage[1] < (*pic_tab[1]).getSize())
 			(*pic_tab[1])[nimage[1]]->PasteTo(surf, 538, 300);
 	}
 
-	// Ecrit le texte
-	//
-	if (ntxt[0] != -1 && txt_data[ntxt[0]].c_str() != NULL)
-		fnt_rpg.printMWBounded(surf, 120, 135, txt_data[ntxt[0]].c_str(), 640, 220);
-
-	if (ntxt[1] != -1 && txt_data[ntxt[1]].c_str() != NULL)
-		fnt_rpg.printMWBounded(surf, 20, 315, txt_data[ntxt[1]].c_str(), 535, 400);
+	// Render every RPG text through the same cached layout, including explicit
+	// newlines and unusually long words. Overflow is reported by text ID rather
+	// than being silently clipped after a guessed, fixed-height panel.
+	static std::set<std::pair<int, int> > warnedDialogueLayouts;
+	if (hasTopText && !fnt_rpg.printMWBounded(surf, topTextX, topTextY,
+	        txt_data[ntxt[0]].c_str(), topTextRight, topTextLimit, preferredLineWidth)) {
+		if (warnedDialogueLayouts.insert(std::make_pair(0, ntxt[0])).second)
+			BB_DiagPrintf("[BB-DIAG] dialogue layout: top text id=%d (%lu bytes) exceeds the available region\n",
+			              ntxt[0], static_cast<unsigned long>(txt_data[ntxt[0]].size()));
+	}
+	if (hasBottomText && !fnt_rpg.printMWBounded(surf, bottomTextX, bottomTextY,
+	        txt_data[ntxt[1]].c_str(), bottomTextRight, bottomTextLimit, preferredLineWidth)) {
+		if (warnedDialogueLayouts.insert(std::make_pair(1, ntxt[1])).second)
+			BB_DiagPrintf("[BB-DIAG] dialogue layout: bottom text id=%d (%lu bytes) exceeds the available region\n",
+			              ntxt[1], static_cast<unsigned long>(txt_data[ntxt[1]].size()));
+	}
 
 	return not_finished;
 }

@@ -44,6 +44,25 @@ private:
 	int			flag_fic;
         bool pspEnlarge_ = false;
 
+        struct DialogueLayoutCacheEntry {
+                std::string text;
+                int x = 0, y = 0, right = 0, bottom = 0, maxLineWidth = 0;
+                int glyphHeight = 0, lineHeight = 0, textHeight = 0;
+                bool useLargeDialogueFont = false;
+                bool complete = true;
+                std::vector<std::string> lines;
+        };
+        // RPG scenes redraw every frame. Cache wrapping by text + geometry so
+        // rendering only blits glyphs, rather than allocating and rewrapping each frame.
+        std::vector<DialogueLayoutCacheEntry> dialogueLayoutCache_;
+
+        struct CenteredCaptionCacheEntry {
+                std::string text;
+                int maxLineWidth = 0;
+                std::vector<std::string> lines;
+        };
+        std::vector<CenteredCaptionCacheEntry> centeredCaptionCache_;
+
         // PSP dialogue glyphs are 160% size; ordinary text keeps original metrics.
         int layoutMetric(int value) const;
         const Picture* regularGlyph(unsigned char c) const;
@@ -71,6 +90,9 @@ public:
 	// Affiche texte centré
 	//
 	void printC(SDL::Surface * surf, int xtaille, int y, const char * txt);
+	// Center each wrapped line; used for cinematic title-card text.
+	void printCWrapped(SDL::Surface *surf, int centerX, int y, const char *txt,
+	                   int maxLineWidth);
 
 
 	// Affiche texte multiligne
@@ -82,7 +104,13 @@ public:
 	//
 	void printMW(SDL::Surface * surf, int x, int y, const char * txt, int ym);
 	// Print wrapped dialogue inside logical bounds [x,right) x [y,bottom).
-	void printMWBounded(SDL::Surface *surf, int x, int y, const char *txt, int right, int bottom);
+	bool printMWBounded(SDL::Surface *surf, int x, int y, const char *txt,
+	                    int right, int bottom, int maxLineWidth = 0,
+	                    bool render = true, int *usedHeight = NULL);
+	// Build or retrieve the cached layout without drawing; used to size the
+	// translucent dialogue panel to the actual number of rendered text rows.
+	int measureMWBounded(SDL::Surface *surf, int x, int y, const char *txt,
+	                     int right, int bottom, int maxLineWidth = 0);
 
 
 	// Renvoie la longueur en pixels d'un texte donné

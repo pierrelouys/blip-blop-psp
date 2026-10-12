@@ -787,10 +787,7 @@ void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
     if (!surf || !surf->Get() || !r) return;
 
     SDL_Surface* raw = surf->Get();
-    // Rects throughout the game are in the original 640x480 coordinate
-    // system. PSP surfaces are physically 9/16 size, so convert both edges
-    // before indexing pixels and clamp to the actual surface to avoid writes
-    // into adjacent rows or beyond the allocation.
+    // Rects use the original 640x480 logical coordinate system on PSP.
     int left = PSPScaleCoord(r->left);
     int top = PSPScaleCoord(r->top);
     int right = PSPScaleCoord(r->right);
@@ -799,29 +796,52 @@ void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
     top = std::max(0, std::min(raw->h, top));
     right = std::max(0, std::min(raw->w, right));
     bottom = std::max(0, std::min(raw->h, bottom));
-    if (left >= right || top >= bottom) return;
+    if (left >= right || top >= bottom || !raw->pixels || !raw->format) return;
 
-    const int bpp = raw->format ? raw->format->BytesPerPixel : 0;
-    if ((bpp != 2 && bpp != 4) || !raw->pixels) return;
-
+    const int bpp = raw->format->BytesPerPixel;
+    if (bpp <= 0 || bpp > 4) return;
     SDL::SurfaceInfo ddsd;
     if (surf->Lock(&ddsd, DDLOCK_SURFACEMEMORYPTR, NULL) == false)
         return;
 
     unsigned char* base = static_cast<unsigned char*>(ddsd.lpSurface);
     SDL_PixelFormat* fmt = raw->format;
-    for (int y = top; y < bottom; ++y) {
-        unsigned char* row = base + y * ddsd.lPitch;
-        for (int x = left; x < right; ++x) {
-            Uint32 pixel = 0;
-            memcpy(&pixel, row + x * bpp, (size_t)bpp);
-            Uint8 red = 0, green = 0, blue = 0, alpha = 255;
-            SDL_GetRGBA(pixel, fmt, &red, &green, &blue, &alpha);
-            const Uint32 shaded = SDL_MapRGBA(fmt, red / 2, green / 2,
-                                              blue / 2, alpha);
-            memcpy(row + x * bpp, &shaded, (size_t)bpp);
+    if (bpp == 2 || bpp == 4) {
+        // Fast path for PSP RGB565 and desktop 32-bit surfaces. Shading is
+        // applied only to the actual text-height region by RPGPlayer, not a
+        // tall fixed rectangle every frame.
+        const auto halfChannel = [](Uint32 pixel, Uint32 mask, Uint8 shift) -> Uint32 {
+            if (mask == 0) return 0;
+            const Uint32 channel = (pixel & mask) >> shift;
+            return ((channel >> 1) << shift) & mask;
+        };
+        for (int y = top; y < bottom; ++y) {
+            unsigned char* row = base + y * ddsd.lPitch;
+            for (int x = left; x < right; ++x) {
+                Uint32 pixel = 0;
+                memcpy(&pixel, row + x * bpp, static_cast<size_t>(bpp));
+                const Uint32 shaded =
+                    halfChannel(pixel, fmt->Rmask, fmt->Rshift) |
+                    halfChannel(pixel, fmt->Gmask, fmt->Gshift) |
+                    halfChannel(pixel, fmt->Bmask, fmt->Bshift) |
+                    (pixel & fmt->Amask);
+                memcpy(row + x * bpp, &shaded, static_cast<size_t>(bpp));
+            }
+        }
+    } else {
+        // Preserve the old format-generic behavior for 8/24-bit surfaces.
+        for (int y = top; y < bottom; ++y) {
+            unsigned char* row = base + y * ddsd.lPitch;
+            for (int x = left; x < right; ++x) {
+                Uint32 pixel = 0;
+                memcpy(&pixel, row + x * bpp, static_cast<size_t>(bpp));
+                Uint8 red = 0, green = 0, blue = 0, alpha = 255;
+                SDL_GetRGBA(pixel, fmt, &red, &green, &blue, &alpha);
+                const Uint32 shaded = SDL_MapRGBA(fmt, red / 2, green / 2,
+                                                  blue / 2, alpha);
+                memcpy(row + x * bpp, &shaded, static_cast<size_t>(bpp));
+            }
         }
     }
-
     surf->Unlock();
 }

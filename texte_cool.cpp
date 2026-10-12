@@ -55,7 +55,7 @@ void TexteCool::update()
 
 void TexteCool::affiche()
 {
-	fnt_cool.printC(backSurface, x, y, txt_data[ntxt].c_str());
+	fnt_cool.printCWrapped(backSurface, x, y, txt_data[ntxt].c_str(), 560);
 }
 
 void clearTexteCool()

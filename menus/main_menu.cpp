@@ -16,6 +16,8 @@ MainMenu::MainMenu() {
 }
 
 int MainMenu::ProcessEvent() {
+    // The title has no parent menu; Triangle exits it.
+    if (in.scanKey(DIK_LMENU)) return MenuType::Exit;
     if (in.scanKey(DIK_UP) || in.scanAlias(ALIAS_P1_UP)) {
         items_.MoveUp();
     } else if (in.scanKey(DIK_DOWN) || in.scanAlias(ALIAS_P1_DOWN)) {
