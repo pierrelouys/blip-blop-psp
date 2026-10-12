@@ -641,7 +641,8 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     strcat(buffer2, buffer);
 
     BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background load begin file='%s'\n", buffer2);
-    if (!pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM)) {
+    // Level backdrop strips are copied opaquely; do not color-key palette index 0.
+    if (!pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM, false)) {
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading background file='%s'\n", buffer2);
         debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as background\n";
         BB_DiagPauseForInput("level background failed to load; see bb-diagnostics.log");

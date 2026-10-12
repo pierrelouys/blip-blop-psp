@@ -1,5 +1,6 @@
 #include "bb_diag.h"
 #include "psp_image_format.h"
+#include "psp_render_scale.h"
 /******************************************************************
 *
 *
@@ -34,6 +35,7 @@
 //-----------------------------------------------------------------------------
 
 #include <fstream>
+#include <algorithm>
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -782,40 +784,44 @@ int LGXpacker::findColor(Pixel rgb)
 
 void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
 {
-	SDL::SurfaceInfo ddsd;
+    if (!surf || !surf->Get() || !r) return;
 
-	if (surf->Lock(&ddsd, DDLOCK_SURFACEMEMORYPTR, NULL) == false)
-		return;
+    SDL_Surface* raw = surf->Get();
+    // Rects throughout the game are in the original 640x480 coordinate
+    // system. PSP surfaces are physically 9/16 size, so convert both edges
+    // before indexing pixels and clamp to the actual surface to avoid writes
+    // into adjacent rows or beyond the allocation.
+    int left = PSPScaleCoord(r->left);
+    int top = PSPScaleCoord(r->top);
+    int right = PSPScaleCoord(r->right);
+    int bottom = PSPScaleCoord(r->bottom);
+    left = std::max(0, std::min(raw->w, left));
+    top = std::max(0, std::min(raw->h, top));
+    right = std::max(0, std::min(raw->w, right));
+    bottom = std::max(0, std::min(raw->h, bottom));
+    if (left >= right || top >= bottom) return;
 
-	const int bpp = surf->Get()->format->BytesPerPixel;
-        unsigned char* base = (unsigned char*)ddsd.lpSurface;
-        if (bpp == 2) {
-            SDL_PixelFormat *fmt = surf->Get()->format;
-            for (int y = r->top; y < r->bottom; ++y) {
-                unsigned short* row = (unsigned short*)(base + y * ddsd.lPitch);
-                for (int x = r->left; x < r->right; ++x) {
-                    Uint8 red = 0, green = 0, blue = 0;
-                    SDL_GetRGB(row[x], fmt, &red, &green, &blue);
-                    row[x] = (Uint16)SDL_MapRGB(fmt, red / 2, green / 2, blue / 2);
-                }
-            }
-        } else if (bpp == 4) {
-            for (int y = r->top; y < r->bottom; ++y) {
-                unsigned int* row = (unsigned int*)(base + y * ddsd.lPitch);
-                for (int x = r->left; x < r->right; ++x) {
-                    unsigned int v = row[x];
-                    row[x] = 0xFF000000 | ((v & 0xFF) >> 1) |
-                             ((((v & 0xFF00) >> 1)) & 0xFF00) |
-                             ((((v & 0xFF0000) >> 1)) & 0xFF0000);
-                }
-            }
+    const int bpp = raw->format ? raw->format->BytesPerPixel : 0;
+    if ((bpp != 2 && bpp != 4) || !raw->pixels) return;
+
+    SDL::SurfaceInfo ddsd;
+    if (surf->Lock(&ddsd, DDLOCK_SURFACEMEMORYPTR, NULL) == false)
+        return;
+
+    unsigned char* base = static_cast<unsigned char*>(ddsd.lpSurface);
+    SDL_PixelFormat* fmt = raw->format;
+    for (int y = top; y < bottom; ++y) {
+        unsigned char* row = base + y * ddsd.lPitch;
+        for (int x = left; x < right; ++x) {
+            Uint32 pixel = 0;
+            memcpy(&pixel, row + x * bpp, (size_t)bpp);
+            Uint8 red = 0, green = 0, blue = 0, alpha = 255;
+            SDL_GetRGBA(pixel, fmt, &red, &green, &blue, &alpha);
+            const Uint32 shaded = SDL_MapRGBA(fmt, red / 2, green / 2,
+                                              blue / 2, alpha);
+            memcpy(row + x * bpp, &shaded, (size_t)bpp);
         }
+    }
 
-        surf->Unlock();
-	/*
-	Improvement not working (but should)
-	In the menu and pause menu the screen gets darker (OK)
-	In the dialogs, the screen goes black (NOT OK)
-	*/
-	//surf->FillRect(0, 0x88000000);
+    surf->Unlock();
 }
