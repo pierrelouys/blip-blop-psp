@@ -23,6 +23,7 @@
 #include <fstream>
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <string>
 #include <vector>
 #include <SDL2/SDL.h>
@@ -41,6 +42,83 @@
 #include "psp_render_scale.h"
 #include "fonte.h"
 
+#if defined(__PSP__)
+namespace {
+// Enlarge a converted font glyph once at load time. The regular Picture/SDL
+// blitter then draws it using the same source-rectangle and coordinate rules as
+// every other game image. Avoid SDL_BlitScaled here: it is not supported by all
+// SDL builds used for the PSP port.
+static SDL::Surface* ScaleFontGlyphNearest(SDL::Surface* wrapped, int newWidth, int newHeight)
+{
+    if (!wrapped || !wrapped->Get() || newWidth <= 0 || newHeight <= 0)
+        return NULL;
+
+    SDL_Surface* source = wrapped->Get();
+    if (source->w == newWidth && source->h == newHeight)
+        return NULL;
+
+    SDL_Surface* scaled = SDL_CreateRGBSurface(
+        0, newWidth, newHeight, source->format->BitsPerPixel,
+        source->format->Rmask, source->format->Gmask,
+        source->format->Bmask, source->format->Amask);
+    if (!scaled)
+        return NULL;
+
+    if (source->format->palette && scaled->format->palette) {
+        const int colors = std::min(source->format->palette->ncolors,
+                                    scaled->format->palette->ncolors);
+        if (colors > 0 && SDL_SetPaletteColors(scaled->format->palette,
+                source->format->palette->colors, 0, colors) != 0) {
+            SDL_FreeSurface(scaled);
+            return NULL;
+        }
+    }
+
+    if (SDL_LockSurface(source) != 0) {
+        SDL_FreeSurface(scaled);
+        return NULL;
+    }
+    if (SDL_LockSurface(scaled) != 0) {
+        SDL_UnlockSurface(source);
+        SDL_FreeSurface(scaled);
+        return NULL;
+    }
+
+    const int bytesPerPixel = source->format->BytesPerPixel;
+    if (bytesPerPixel < 1 || bytesPerPixel > 4) {
+        SDL_UnlockSurface(scaled);
+        SDL_UnlockSurface(source);
+        SDL_FreeSurface(scaled);
+        return NULL;
+    }
+
+    const unsigned char* srcPixels = static_cast<const unsigned char*>(source->pixels);
+    unsigned char* dstPixels = static_cast<unsigned char*>(scaled->pixels);
+    for (int y = 0; y < newHeight; ++y) {
+        const int sourceY = (y * source->h) / newHeight;
+        const unsigned char* srcRow = srcPixels + sourceY * source->pitch;
+        unsigned char* dstRow = dstPixels + y * scaled->pitch;
+        for (int x = 0; x < newWidth; ++x) {
+            const int sourceX = (x * source->w) / newWidth;
+            std::memcpy(dstRow + x * bytesPerPixel,
+                        srcRow + sourceX * bytesPerPixel,
+                        static_cast<std::size_t>(bytesPerPixel));
+        }
+    }
+
+    SDL_UnlockSurface(scaled);
+    SDL_UnlockSurface(source);
+    SDL_SetSurfaceBlendMode(scaled, SDL_BLENDMODE_NONE);
+
+    try {
+        return new SDL::Surface(scaled);
+    } catch (...) {
+        SDL_FreeSurface(scaled);
+        return NULL;
+    }
+}
+} // namespace
+#endif // defined(__PSP__)
 
 //-----------------------------------------------------------------------------
 
@@ -126,6 +204,30 @@ bool Fonte::load(const char * fic, int flags)
 
             free(ptr);
 
+#if defined(__PSP__)
+            if (pspEnlarge_ && hasLogicalSize && surf && surf->Get()) {
+                const int enlargedWidth = layoutMetric(logicalWidth);
+                const int enlargedHeight = layoutMetric(logicalHeight);
+                const int physicalWidth = PSPScaleCoord(enlargedWidth);
+                const int physicalHeight = PSPScaleCoord(enlargedHeight);
+                if (physicalWidth > 0 && physicalHeight > 0) {
+                    if (surf->Get()->w != physicalWidth || surf->Get()->h != physicalHeight) {
+                        SDL::Surface* enlarged = ScaleFontGlyphNearest(
+                            surf, physicalWidth, physicalHeight);
+                        if (enlarged) {
+                            surf->Release();
+                            surf = enlarged;
+                            logicalWidth = enlargedWidth;
+                            logicalHeight = enlargedHeight;
+                        }
+                    } else {
+                        logicalWidth = enlargedWidth;
+                        logicalHeight = enlargedHeight;
+                    }
+                }
+            }
+#endif
+
             pictab_[i] = std::make_unique<Picture>();
             pictab_[i]->SetSurface(surf);
             if (hasLogicalSize) pictab_[i]->SetLogicalSize(logicalWidth, logicalHeight);
@@ -172,32 +274,8 @@ int Fonte::layoutMetric(int value) const
 
 void Fonte::drawGlyph(SDL::Surface *surf, const Picture *glyph, int x, int y) const
 {
-        if (!surf || !surf->Get() || !glyph || !glyph->Surf() || !glyph->Surf()->Get())
-                return;
-#if defined(__PSP__)
-        if (pspEnlarge_) {
-                SDL_Surface *source = glyph->Surf()->Get();
-                SDL_Surface *destination = surf->Get();
-                SDL_Rect sourceRect = {0, 0, source->w, source->h};
-                SDL_Rect destinationRect;
-                destinationRect.x = PSPScaleCoord(x);
-                destinationRect.y = PSPScaleCoord(y);
-                destinationRect.w = PSPScaleCoord(layoutMetric(glyph->xSize()));
-                destinationRect.h = PSPScaleCoord(layoutMetric(glyph->ySize()));
-                if (destinationRect.w < 1) destinationRect.w = 1;
-                if (destinationRect.h < 1) destinationRect.h = 1;
-                // The converted glyph is already 9/16 size. Scaling it to the
-                // physical extent of the enlarged logical metric keeps it in
-                // the same coordinate space as boxes and line wrapping.
-                if (SDL_BlitScaled(source, &sourceRect, destination,
-                                   &destinationRect) != 0) {
-                        debug << "SDL_BlitScaled failed while drawing PSP font: "
-                              << SDL_GetError() << "\n";
-                }
-                return;
-        }
-#endif
-        glyph->BlitTo(surf, x, y);
+        if (surf && glyph)
+                glyph->BlitTo(surf, x, y);
 }
 
 //-----------------------------------------------------------------------------
@@ -214,7 +292,7 @@ void Fonte::print(SDL::Surface * surf, int x, int y, const char * txt)
                         curx += layoutMetric(spc);
                 } else if (pictab_[c] != NULL) {
                         drawGlyph(surf, pictab_[c].get(), curx, y);
-                        curx += layoutMetric(pictab_[c]->xSize());
+                        curx += pictab_[c]->xSize();
                 }
         }
 }
@@ -233,7 +311,7 @@ void Fonte::printM(SDL::Surface * surf, int x, int y, const char * txt, int ym)
                 if (c == ' ') {
                         curx += layoutMetric(spc);
                 } else if (pictab_[c] != NULL) {
-                        const int glyphWidth = layoutMetric(pictab_[c]->xSize());
+                        const int glyphWidth = pictab_[c]->xSize();
                         if (curx + glyphWidth > ym) {
                                 cury += layoutMetric(h);
                                 drawGlyph(surf, pictab_[c].get(), x, cury);
@@ -262,7 +340,7 @@ void Fonte::printR(SDL::Surface * surf, int x, int y, const char * txt)
 		if (c == ' ')
 			l += layoutMetric(spc);
 		else if (pictab_[c] != NULL)
-			l += layoutMetric(pictab_[c]->xSize());
+			l += pictab_[c]->xSize();
 	}
 
 	print(surf, x - l, y, txt);
@@ -285,7 +363,7 @@ void Fonte::printC(SDL::Surface * surf, int xtaille, int y, const char * txt)
 		if (c == ' ')
 			l += layoutMetric(spc);
 		else if (pictab_[c] != NULL)
-			l += layoutMetric(pictab_[c]->xSize());
+			l += pictab_[c]->xSize();
 	}
 
 	print(surf, xtaille - (l >> 1), y, txt);
@@ -332,37 +410,14 @@ void Fonte::printMWBounded(SDL::Surface *surf, int x, int y, const char *srcText
         if (!surf || !surf->Get() || !srcText || right <= x || bottom <= y)
                 return;
 
-        SDL_Surface *destination = surf->Get();
-        SDL_Rect oldClip;
-        SDL_GetClipRect(destination, &oldClip);
-
-        SDL_Rect clip;
-        clip.x = PSPScaleCoord(x);
-        clip.y = PSPScaleCoord(y);
-        const int clipRight = PSPScaleCoord(right);
-        const int clipBottom = PSPScaleCoord(bottom);
-        clip.w = std::max(0, clipRight - clip.x);
-        clip.h = std::max(0, clipBottom - clip.y);
-        const int oldRight = oldClip.x + oldClip.w;
-        const int oldBottom = oldClip.y + oldClip.h;
-        const int left = std::max(clip.x, oldClip.x);
-        const int top = std::max(clip.y, oldClip.y);
-        const int intersectRight = std::min(clip.x + clip.w, oldRight);
-        const int intersectBottom = std::min(clip.y + clip.h, oldBottom);
-        clip.x = left;
-        clip.y = top;
-        clip.w = std::max(0, intersectRight - left);
-        clip.h = std::max(0, intersectBottom - top);
-        SDL_SetClipRect(destination, &clip);
-
         int glyphHeight = 0;
         for (std::size_t i = 0; i < pictab_.size(); ++i) {
                 if (pictab_[i])
-                        glyphHeight = std::max(glyphHeight,
-                                              layoutMetric(pictab_[i]->ySize()));
+                        glyphHeight = std::max(glyphHeight, pictab_[i]->ySize());
         }
         if (glyphHeight <= 0) glyphHeight = layoutMetric(h);
         const int lineHeight = std::max(1, layoutMetric(h));
+        const int availableWidth = right - x;
         int curx = x;
         int cury = y;
         bool lineHasText = false;
@@ -388,7 +443,6 @@ void Fonte::printMWBounded(SDL::Surface *surf, int x, int y, const char *srcText
                 const std::string word = text.substr(pos, end - pos);
                 const int wordWidth = width(word.c_str());
                 const int spaceWidth = lineHasText ? layoutMetric(spc) : 0;
-                const int availableWidth = right - x;
 
                 if (wordWidth <= availableWidth) {
                         if (lineHasText && curx + spaceWidth + wordWidth > right) {
@@ -403,8 +457,8 @@ void Fonte::printMWBounded(SDL::Surface *surf, int x, int y, const char *srcText
                         curx += wordWidth;
                         lineHasText = true;
                 } else {
-                        // A pathological long token is split character-wise;
-                        // a single unbroken word must never run out of the box.
+                        // Split unusually long tokens so neither their glyphs nor
+                        // their measured width can overrun the text-box right edge.
                         if (lineHasText) {
                                 cury += lineHeight;
                                 curx = x;
@@ -412,9 +466,7 @@ void Fonte::printMWBounded(SDL::Surface *surf, int x, int y, const char *srcText
                         }
                         for (std::size_t i = 0; i < word.size(); ++i) {
                                 const unsigned char ch = static_cast<unsigned char>(word[i]);
-                                if (ch == ' ') continue;
-                                const int charWidth = pictab_[ch]
-                                    ? layoutMetric(pictab_[ch]->xSize()) : 0;
+                                const int charWidth = pictab_[ch] ? pictab_[ch]->xSize() : 0;
                                 if (charWidth <= 0) continue;
                                 if (curx + charWidth > right && curx > x) {
                                         cury += lineHeight;
@@ -431,10 +483,7 @@ void Fonte::printMWBounded(SDL::Surface *surf, int x, int y, const char *srcText
                 }
                 pos = end;
         }
-
-        SDL_SetClipRect(destination, &oldClip);
 }
-
 //-----------------------------------------------------------------------------
 
 int Fonte::width(const char * txt)
@@ -451,7 +500,7 @@ int Fonte::width(const char * txt)
 		if (c == ' ')
 			l += layoutMetric(spc);
 		else if (pictab_[c] != NULL)
-			l += layoutMetric(pictab_[c]->xSize());
+			l += pictab_[c]->xSize();
 	}
 
 	return l;
@@ -506,6 +555,30 @@ bool Fonte::restoreAll()
 		             : LGXpaker.loadLGX(ptr, flag_fic);
 
 		free(ptr);
+
+#if defined(__PSP__)
+                if (pspEnlarge_ && hasLogicalSize && surf && surf->Get()) {
+                        const int enlargedWidth = layoutMetric(logicalWidth);
+                        const int enlargedHeight = layoutMetric(logicalHeight);
+                        const int physicalWidth = PSPScaleCoord(enlargedWidth);
+                        const int physicalHeight = PSPScaleCoord(enlargedHeight);
+                        if (physicalWidth > 0 && physicalHeight > 0) {
+                                if (surf->Get()->w != physicalWidth || surf->Get()->h != physicalHeight) {
+                                        SDL::Surface* enlarged = ScaleFontGlyphNearest(
+                                                surf, physicalWidth, physicalHeight);
+                                        if (enlarged) {
+                                                surf->Release();
+                                                surf = enlarged;
+                                                logicalWidth = enlargedWidth;
+                                                logicalHeight = enlargedHeight;
+                                        }
+                                } else {
+                                        logicalWidth = enlargedWidth;
+                                        logicalHeight = enlargedHeight;
+                                }
+                        }
+                }
+#endif
 
 		pictab_[i]->SetSurface(surf);
 		if (hasLogicalSize) pictab_[i]->SetLogicalSize(logicalWidth, logicalHeight);
