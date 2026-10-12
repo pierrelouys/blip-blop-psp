@@ -153,6 +153,10 @@ void Game::jouePartie(int nbj, int idj) {
         return;
     }
 
+    // The interface bank is only used by menu/post-game screens. Reclaim its
+    // decoded surfaces before loading level assets; it is reloaded below.
+    pbk_inter.clear();
+
     wait_for_death = 0;
     current_zik = -1;
 
