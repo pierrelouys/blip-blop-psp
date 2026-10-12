@@ -732,10 +732,6 @@ SDL::Surface * LGXpacker::loadLGX(const char * fic, int flags)
 
 	surf = loadLGX(ptr, flags);
         free(ptr);
-        if (surf && !surf->DownscaleForPSP()) {
-            surf->Release();
-            return NULL;
-        }
 	return surf;
 
 }
@@ -781,25 +777,21 @@ void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
 		return;
 
 	const int bpp = surf->Get()->format->BytesPerPixel;
-        const int left = SDL::Surface::PixelX(r->left);
-        const int right = SDL::Surface::PixelX(r->right);
-        const int top = SDL::Surface::PixelY(r->top);
-        const int bottom = SDL::Surface::PixelY(r->bottom);
         unsigned char* base = (unsigned char*)ddsd.lpSurface;
         if (bpp == 2) {
             SDL_PixelFormat *fmt = surf->Get()->format;
-            for (int y = top; y < bottom; ++y) {
+            for (int y = r->top; y < r->bottom; ++y) {
                 unsigned short* row = (unsigned short*)(base + y * ddsd.lPitch);
-                for (int x = left; x < right; ++x) {
+                for (int x = r->left; x < r->right; ++x) {
                     Uint8 red = 0, green = 0, blue = 0;
                     SDL_GetRGB(row[x], fmt, &red, &green, &blue);
                     row[x] = (Uint16)SDL_MapRGB(fmt, red / 2, green / 2, blue / 2);
                 }
             }
         } else if (bpp == 4) {
-            for (int y = top; y < bottom; ++y) {
+            for (int y = r->top; y < r->bottom; ++y) {
                 unsigned int* row = (unsigned int*)(base + y * ddsd.lPitch);
-                for (int x = left; x < right; ++x) {
+                for (int x = r->left; x < r->right; ++x) {
                     unsigned int v = row[x];
                     row[x] = 0xFF000000 | ((v & 0xFF) >> 1) |
                              ((((v & 0xFF00) >> 1)) & 0xFF00) |

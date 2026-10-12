@@ -64,10 +64,6 @@ SDL::Surface* DDCreateSurface(int x, int y, int flags) {
     return graphicInstance->CreateSurface(x, y, flags);
 }
 
-SDL::Surface* DDCreateLogicalSurface(int x, int y, int flags) {
-    return graphicInstance->CreateLogicalSurface(x, y, flags);
-}
-
 //-----------------------------------------------------------------------------
 // Nom: DDCreatePrimary
 // Desc: Crée une Primary Surface sans double buffer

@@ -100,12 +100,6 @@ bool Fonte::load(const char * fic, int flags)
             SDL::Surface* surf = LGXpaker.loadLGX(ptr, flags);
 
             free(ptr);
-            if (surf && !surf->DownscaleForPSP()) {
-                surf->Release();
-                BB_DiagPrintf("[BB-DIAG] font: glyph downscale failed bank=%s glyph=%d\n", fic, i);
-                return false;
-            }
-            if (!surf) return false;
 
             pictab_[i] = std::make_unique<Picture>();
             pictab_[i]->SetSurface(surf);
@@ -349,12 +343,6 @@ bool Fonte::restoreAll()
 		surf = LGXpaker.loadLGX(ptr, flag_fic);
 
 		free(ptr);
-        if (surf && !surf->DownscaleForPSP()) {
-            surf->Release();
-            BB_DiagPrintf("[BB-DIAG] font: restored glyph downscale failed bank=%s glyph=%d\n", filename_.c_str(), i);
-            return false;
-        }
-        if (!surf) return false;
 
 		pictab_[i]->SetSurface(surf);
 		pictab_[i]->SetSpot(0, 0);
