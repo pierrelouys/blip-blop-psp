@@ -2,7 +2,6 @@
 #include "graphics.h"
 
 #include "errors.h"
-#include "psp_render_scale.h"
 #include <stdio.h>
 
 #if defined(__PSP__)
@@ -11,9 +10,8 @@ PSP_MODULE_INFO("BlipBlop", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 #endif
 
-// PSP GE textures are power-of-two padded. The PSP render target is only
-// 360x270, so one 512x512 texture is sufficient; only the live pixel rectangle
-// is uploaded, then presented in a centered 360x270 viewport.
+// PSP GE textures are limited to 512x512. The game renders into a 640x480
+// software surface, so PSP presentation uses two horizontal texture tiles.
 static SDL_Texture* g_frameTexture = 0;
 #if defined(__PSP__)
 static SDL_Texture* g_frameTextureRight = 0;
@@ -63,33 +61,22 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
 
 SDL::Surface* Graphics::CreatePrimary() {
     /**/
-    debug << "CreatePrimary() - Creating 640x480 desktop / PSP 360x270 render surface"
+    debug << "CreatePrimary() - Creating a 640 x 480 Surface"
           << "\n";
-#if defined(__PSP__)
-    return CreateSurface(360, 270, 0);
-#else
     return CreateSurface(640, 480, 0);
-#endif
     // return 0;
 }
 
 SDL::Surface* Graphics::CreatePrimary(SDL::Surface*& back) {
-    debug << "Graphics::CreatePrimary(SDL::Surface * & back) - Creating render surface"
+    debug << "Graphics::CreatePrimary(SDL::Surface * & back) - Creating a "
+             "640x480 surface"
           << "\n";
-#if defined(__PSP__)
-    SDL::Surface* tmp = CreateSurface(360, 270);
-#else
     SDL::Surface* tmp = CreateSurface(640, 480);
-#endif
     if (!tmp) {
         back = 0;
         return 0;
     }
-#if defined(__PSP__)
-    back = CreateSurface(360, 270);
-#else
     back = CreateSurface(640, 480);
-#endif
     if (!back) {
         tmp->Release();
         return 0;
@@ -104,9 +91,6 @@ SDL::Surface* Graphics::CreateSurface(int x, int y) {
 
 SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     (void)flags;
-    // Dimensions are literal here. Only the primary/back buffers and the two
-    // world-render caches are explicitly allocated at 9/16 on PSP; image
-    // decoder surfaces must retain their own physical dimensions.
     Uint32 rmask, gmask, bmask, amask;
     int depth;
 
@@ -242,8 +226,8 @@ void Graphics::Flip() {
     }
 
 #if defined(__PSP__)
-    // The PSP frame buffer is already 360x270. Pad the streaming texture to
-    // powers of two for the GE, but always present only the live pixel region.
+    // GE cannot accept a 640-pixel-wide texture. Keep the game's original
+    // 640x480 surface and upload it as 512x480 + 128x480 texture tiles.
     const int leftWidth = (frame->w > 512) ? 512 : frame->w;
     const int rightWidth = frame->w - leftWidth;
     if (!g_frameTexture) {
@@ -255,12 +239,11 @@ void Graphics::Flip() {
         // PSP textures are most portable when their allocated dimensions are
         // powers of two. Pad the 480px frame height to 512; only upload/copy
         // the actual 480 rows below.
-        const int textureWidth = (leftWidth <= 256) ? 256 : 512;
         const int textureHeight = (frame->h <= 256) ? 256 : 512;
         g_frameTexture = SDL_CreateTexture(renderer_.get(),
                                            frame->format->format,
                                            SDL_TEXTUREACCESS_STREAMING,
-                                           textureWidth, textureHeight);
+                                           leftWidth, textureHeight);
         BB_DiagPrintf( "[BB-DIAG] render.texture left result=%p error='%s'\n",
                 (void*)g_frameTexture, SDL_GetError());
         fflush(stderr);
@@ -355,8 +338,7 @@ void Graphics::Flip() {
         }
     } else {
         SDL_Rect dst = {60, 1, 360, 270};
-        SDL_Rect source = {0, 0, frame->w, frame->h};
-        if (SDL_RenderCopy(renderer_.get(), g_frameTexture, &source, &dst) != 0) {
+        if (SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, &dst) != 0) {
             static bool warnedCopy = false;
             if (!warnedCopy) {
                 BB_DiagPrintf( "[BB-DIAG] render.copy failed: %s\n", SDL_GetError());
@@ -432,19 +414,10 @@ void Graphics::Clear(RenderRect r2) {
     int b = (r2.dwFillColor >> 0) & 0xFF;
 
     SDL_Rect rect;
-#if defined(__PSP__)
-    // Graphics::Clear(RenderRect) draws on the physical PSP window rather
-    // than a logical software surface, so include the centered viewport offset.
-    rect.x = 60 + PSPScaleCoord(r2.left);
-    rect.y = 1 + PSPScaleCoord(r2.top);
-    rect.w = PSPScaleCoord(r2.right) - PSPScaleCoord(r2.left);
-    rect.h = PSPScaleCoord(r2.bottom) - PSPScaleCoord(r2.top);
-#else
     rect.x = r2.left;
     rect.y = r2.top;
     rect.w = r2.right - r2.left;
     rect.h = r2.bottom - r2.top;
-#endif
 
     SDL_SetRenderDrawColor(renderer_.get(), r, g, b, 255);
     SDL_RenderDrawRect(renderer_.get(), &rect);

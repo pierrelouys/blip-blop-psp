@@ -79,9 +79,6 @@ public:
 	};
 
 	void SetSpot(int x, int y);
-	// Converted P8I assets retain their original logical bounds for collision,
-	// clipping and font metrics while the underlying surface is 9/16 size.
-	void SetLogicalSize(int width, int height);
 	void SetColorKey(Pixel rgb);
 	void SetSurface(SDL::Surface * s);
 

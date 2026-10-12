@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Convert supported PSP audio assets into a separate data_audio_psp/data tree.
+"""Convert PSP audio assets to 22,050 Hz while preserving game bank formats.
 
-Requires ffmpeg on PATH. Select the original data folder (or pass it as an
-argument). The source tree is never modified. .sfx banks are copied byte-for-byte
-and never parsed or converted. Standalone MP3/Ogg/WAV audio in .mp3/.zik files
-is re-encoded to 22,050 Hz; tracker modules and unrecognized files are copied
-unchanged. All other files are mirrored unchanged to preserve relative paths.
+Requires ffmpeg on PATH. Select data (or pass it as an argument).
+Standalone .mp3 and audio .zik files are re-encoded at 22.05 kHz. Embedded
+WAV samples inside .sfx banks are re-encoded as 16-bit PCM WAV and the bank
+container is rebuilt. Original files are backed up with a .bak suffix.
+Tracker-module .zik files are left untouched because ffmpeg cannot reliably
+convert them without changing their playback model.
 """
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ import tempfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+I32 = struct.Struct("<i")
+SFX_ENTRY = struct.Struct("<ii")
 
 
 def run_ffmpeg(ffmpeg: str, source: Path, destination: Path, *, codec_args: list[str]) -> None:
@@ -44,11 +47,9 @@ def audio_signature(path: Path) -> str:
     return "unknown"
 
 
-def convert_standalone(path: Path, destination: Path, ffmpeg: str) -> str:
+def convert_standalone(path: Path, ffmpeg: str) -> str:
     sig = audio_signature(path)
-    destination.parent.mkdir(parents=True, exist_ok=True)
     if sig == "module":
-        shutil.copy2(path, destination)
         return "left unchanged (tracker module; not sample-rate converted)"
     if path.suffix.lower() == ".mp3":
         fmt = "mp3"
@@ -72,49 +73,87 @@ def convert_standalone(path: Path, destination: Path, ffmpeg: str) -> str:
         run_ffmpeg(ffmpeg, path, temp, codec_args=codec_args)
         if audio_signature(temp) not in (fmt,):
             raise RuntimeError(f"converted file signature validation failed: {path.name}")
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(temp, destination)
+        backup = path.with_suffix(path.suffix + ".bak")
+        if not backup.exists():
+            shutil.copy2(path, backup)
+        shutil.copy2(temp, path)
     return f"converted to 22050 Hz {fmt}"
 
 
+def convert_sfx(path: Path, ffmpeg: str) -> str:
+    raw = path.read_bytes()
+    if len(raw) < 4:
+        raise RuntimeError("truncated SFX bank")
+    count = I32.unpack_from(raw, 0)[0]
+    if not 1 <= count <= 4096:
+        raise RuntimeError(f"invalid SFX sample count {count}")
+    pos = 4
+    output = bytearray(I32.pack(count))
+    changed = 0
+    with tempfile.TemporaryDirectory(prefix="bb_sfx_") as td:
+        tdpath = Path(td)
+        for index in range(count):
+            if pos + 8 > len(raw):
+                raise RuntimeError(f"sample {index}: truncated header")
+            n_buff, size = SFX_ENTRY.unpack_from(raw, pos)
+            pos += 8
+            if size < 0 or pos + size > len(raw):
+                raise RuntimeError(f"sample {index}: invalid payload size {size}")
+            blob = raw[pos:pos + size]
+            pos += size
+            src = tdpath / f"sample_{index:04d}.wav"
+            dst = tdpath / f"converted_{index:04d}.wav"
+            src.write_bytes(blob)
+            if audio_signature(src) == "wav":
+                run_ffmpeg(ffmpeg, src, dst, codec_args=[
+                    "-ar", "22050", "-acodec", "pcm_s16le"
+                ])
+                converted = dst.read_bytes()
+                if audio_signature(dst) != "wav":
+                    raise RuntimeError(f"sample {index}: converted output is not WAV")
+                blob = converted
+                changed += 1
+            # Preserve the original buffer-count field; runtime reads sample bytes.
+            output.extend(SFX_ENTRY.pack(n_buff, len(blob)))
+            output.extend(blob)
+        if pos != len(raw):
+            raise RuntimeError(f"unexpected {len(raw) - pos} trailing bytes in SFX bank")
+        if changed == 0:
+            return "left unchanged (no embedded WAV samples found)"
+        backup = path.with_suffix(path.suffix + ".bak")
+        if not backup.exists():
+            shutil.copy2(path, backup)
+        path.write_bytes(output)
+    return f"converted {changed}/{count} embedded WAV samples to 22050 Hz"
+
+
 def convert_folder(folder: Path, ffmpeg: str, log=print) -> tuple[int, int]:
-    """Create a clean mirrored output tree; never write under the source tree."""
     folder = folder.resolve()
     if not folder.is_dir():
         raise ValueError(f"Not a folder: {folder}")
-    output = folder.parent / "data_audio_psp" / "data"
-    if output == folder or folder in output.parents:
-        raise ValueError("Input and output folders must differ")
-    if output.exists():
-        shutil.rmtree(output)
-    output.mkdir(parents=True, exist_ok=True)
+    if folder.name.lower() != "data":
+        log("Warning: selected folder is not named data; proceeding because it may be a custom output folder.")
     converted = skipped = 0
-    files = sorted(path for path in folder.rglob("*") if path.is_file())
-    for path in files:
-        relative = path.relative_to(folder)
-        destination = output / relative
+    for path in sorted(folder.iterdir()):
+        if not path.is_file():
+            continue
         suffix = path.suffix.lower()
-        destination.parent.mkdir(parents=True, exist_ok=True)
         if suffix == ".sfx":
-            # Do not inspect the bank internals: byte-copy only.
-            shutil.copy2(path, destination)
-            log(f"{relative}: copied unchanged (.sfx conversion disabled)")
-            skipped += 1
-        elif suffix in (".mp3", ".zik"):
             try:
-                result = convert_standalone(path, destination, ffmpeg)
-                log(f"{relative}: {result} -> {destination}")
+                result = convert_sfx(path, ffmpeg)
+                log(f"{path.name}: {result}")
                 converted += int(result.startswith("converted"))
                 skipped += int(not result.startswith("converted"))
             except Exception as exc:
-                # Preserve the file in the output tree even if ffmpeg cannot
-                # decode it; never fall back to changing the source file.
-                shutil.copy2(path, destination)
-                log(f"ERROR {relative}: {exc}; copied unchanged to output")
-                skipped += 1
-        else:
-            shutil.copy2(path, destination)
-    log(f"Output data folder: {output}")
+                log(f"ERROR {path.name}: {exc}")
+        elif suffix in (".mp3", ".zik"):
+            try:
+                result = convert_standalone(path, ffmpeg)
+                log(f"{path.name}: {result}")
+                converted += int(result.startswith("converted"))
+                skipped += int(not result.startswith("converted"))
+            except Exception as exc:
+                log(f"ERROR {path.name}: {exc}")
     return converted, skipped
 
 
@@ -163,7 +202,7 @@ def main() -> int:
         try:
             converted, skipped = convert_folder(Path(selected), args.ffmpeg, log=log)
             log(f"Finished. Converted: {converted}; unchanged/skipped: {skipped}.")
-            messagebox.showinfo("Audio conversion", f"Finished.\nConverted: {converted}\nUnchanged/skipped: {skipped}\n\nSource files are not modified. Output is written to data_audio_psp\\data; .sfx files are copied unchanged.", parent=root)
+            messagebox.showinfo("Audio conversion", f"Finished.\nConverted: {converted}\nUnchanged/skipped: {skipped}\n\nOriginals are backed up as .bak files.", parent=root)
         except Exception as exc:
             log(f"ERROR: {exc}")
             messagebox.showerror("Audio conversion", str(exc), parent=root)

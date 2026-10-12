@@ -14,7 +14,6 @@
 #include "ben_divers.h"
 #include "config.h"
 #include "dd_gfx.h"
-#include "psp_render_scale.h"
 #include "fmod.h"
 #include "fonte.h"
 #include "game.h"
@@ -334,12 +333,8 @@ static bool InitApp(int nCmdShow) {
     //                      Surface système
     //------------------------------------------------------------------
     debug << "Creating systemSurface\n";
-#if defined(__PSP__)
-    systemSurface = DDCreateSurface(PSPScaleExtent(win_size.width),
-                                    PSPScaleExtent(win_size.height), DDSURF_SYSTEM);
-#else
-    systemSurface = DDCreateSurface(win_size.width, win_size.height, DDSURF_SYSTEM);
-#endif
+    systemSurface =
+        DDCreateSurface(win_size.width, win_size.height, DDSURF_SYSTEM);
 
     if (systemSurface == NULL) {
         Bug("Not enough memory. Blip'n Blop needs 32 Mo of free memory. Try to "
@@ -366,12 +361,8 @@ static bool InitApp(int nCmdShow) {
     for (int width_off = 0; width_off >= 200; width_off += 100) {
         debug << "Creating video buffer of size "
               << (WANTED_VBUFFER_WIDE - width_off) << "...";
-#if defined(__PSP__)
-        videoA = DDCreateSurface(PSPScaleExtent(WANTED_VBUFFER_WIDE - width_off),
-                                 PSPScaleExtent(480), DDSURF_VIDEO);
-#else
-        videoA = DDCreateSurface(WANTED_VBUFFER_WIDE - width_off, 480, DDSURF_VIDEO);
-#endif
+        videoA =
+            DDCreateSurface(WANTED_VBUFFER_WIDE - width_off, 480, DDSURF_VIDEO);
 
         if (videoA) {
             debug << "Ok\n";
@@ -383,12 +374,7 @@ static bool InitApp(int nCmdShow) {
     }
 
     if (videoA == NULL) {
-#if defined(__PSP__)
-        videoA = DDCreateSurface(PSPScaleExtent(WANTED_VBUFFER_WIDE),
-                                 PSPScaleExtent(480), DDSURF_SYSTEM);
-#else
         videoA = DDCreateSurface(WANTED_VBUFFER_WIDE, 480, DDSURF_SYSTEM);
-#endif
 
         if (videoA == NULL) {
             // Laughing in 2019

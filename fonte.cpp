@@ -31,8 +31,6 @@
 #include "lgx_packer.h"
 #include "ben_debug.h"
 #include "bb_diag.h"
-#include "psp_asset_paths.h"
-#include "psp_image_format.h"
 #include "fonte.h"
 
 
@@ -73,13 +71,12 @@ bool Fonte::load(const char * fic, int flags)
                           "glyph surface replaced by font reload");
         }
         pictab_.clear();
-        const std::string resolvedFontPath = PSPResolveAssetPath(fic);
-        std::ifstream fh(resolvedFontPath.c_str(), std::ios::binary);
+        std::ifstream fh(fic, std::ios::binary);
 
 	if (!fh.good()) {
-                BB_AssetEvent("FAIL", "font-bank", resolvedFontPath.c_str(), -1,
+                BB_AssetEvent("FAIL", "font-bank", fic, -1,
                               BB_AssetFileSize(fic), "could not open font bank");
-		debug << "Fonte::load->Ne peut pas ouvrir " << resolvedFontPath << "\n";
+		debug << "Fonte::load->Ne peut pas ouvrir " << fic << "\n";
 		return false;
 	}
 
@@ -100,27 +97,15 @@ bool Fonte::load(const char * fic, int flags)
 
             fh.read(reinterpret_cast<char*>(ptr), taille);
 
-            int logicalWidth = 0, logicalHeight = 0, sourceVersion = 1;
-            const bool hasLogicalSize = PSPReadP8ILogicalSize(ptr, (std::size_t)taille,
-                                                              &logicalWidth, &logicalHeight,
-                                                              &sourceVersion);
-            const unsigned char* raw = static_cast<const unsigned char*>(ptr);
-            const bool isP8I = taille >= 3 && raw[0] == 'P' && raw[1] == '8' && raw[2] == 'I';
-            if (!hasLogicalSize && taille >= 4 && raw[0] == 'L' && raw[1] == 'G' && raw[2] == 'X')
-                sourceVersion = raw[3];
-            SDL::Surface* surf = isP8I
-                ? LGXpaker.loadP8I(ptr, (std::size_t)taille, flags, 0)
-                : LGXpaker.loadLGX(ptr, flags);
+            SDL::Surface* surf = LGXpaker.loadLGX(ptr, flags);
 
             free(ptr);
 
             pictab_[i] = std::make_unique<Picture>();
             pictab_[i]->SetSurface(surf);
-            if (hasLogicalSize) pictab_[i]->SetLogicalSize(logicalWidth, logicalHeight);
             pictab_[i]->SetSpot(0, 0);
-            // P8I v2 records the original LGX format, which defines the key color.
-            pictab_[i]->SetColorKey(sourceVersion == 0 ? RGB(246, 210, 148)
-                                                        : RGB(246, 205, 148));
+            //		pictab[i]->SetColorKey( RGB( 250, 212, 152));
+            pictab_[i]->SetColorKey(RGB( 246, 205, 148));
             if (surf && surf->Get()) {
                 SDL_Surface* surface = surf->Get();
                 const long long bytes = surface->pitch > 0 && surface->h > 0
@@ -140,9 +125,9 @@ bool Fonte::load(const char * fic, int flags)
 
         }
 
-        filename_ = resolvedFontPath;
+        filename_ = fic;
         BB_AssetEvent("LOAD", "font-bank", filename_.c_str(), 0,
-                      BB_AssetFileSize(filename_.c_str()), "glyph surfaces logged individually");
+                      BB_AssetFileSize(fic), "glyph surfaces logged individually");
         flag_fic = flags;
         return true;
 }
@@ -355,24 +340,13 @@ bool Fonte::restoreAll()
 
                 fh.read(reinterpret_cast<char*>(ptr), taille);
 
-		int logicalWidth = 0, logicalHeight = 0, sourceVersion = 1;
-		const bool hasLogicalSize = PSPReadP8ILogicalSize(ptr, (std::size_t)taille,
-		                                                  &logicalWidth, &logicalHeight,
-		                                                  &sourceVersion);
-		const unsigned char* raw = static_cast<const unsigned char*>(ptr);
-		const bool isP8I = taille >= 3 && raw[0] == 'P' && raw[1] == '8' && raw[2] == 'I';
-		if (!hasLogicalSize && taille >= 4 && raw[0] == 'L' && raw[1] == 'G' && raw[2] == 'X')
-			sourceVersion = raw[3];
-		surf = isP8I ? LGXpaker.loadP8I(ptr, (std::size_t)taille, flag_fic, 0)
-		             : LGXpaker.loadLGX(ptr, flag_fic);
+		surf = LGXpaker.loadLGX(ptr, flag_fic);
 
 		free(ptr);
 
 		pictab_[i]->SetSurface(surf);
-		if (hasLogicalSize) pictab_[i]->SetLogicalSize(logicalWidth, logicalHeight);
 		pictab_[i]->SetSpot(0, 0);
-		pictab_[i]->SetColorKey(sourceVersion == 0 ? RGB(246, 210, 148)
-		                                            : RGB(246, 205, 148));
+		pictab_[i]->SetColorKey(RGB(250, 206, 152));
 	}
 
 	return true;

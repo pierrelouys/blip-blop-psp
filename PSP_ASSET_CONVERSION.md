@@ -1,23 +1,37 @@
-# PSP-1000 rendering and asset conversion
+# PSP-1000 indexed graphics assets
 
-## Rendering model
+The game can optionally load converted `.gfx` banks from `data_psp/` on PSP.
+The original `data/` directory remains untouched and continues to supply audio,
+fonts, scripts, and any graphics bank that has no converted counterpart.
 
-The game keeps its original 640x480 **logical world coordinate system** for level data, physics, collision maps, scripts, and gameplay timing. On PSP, the actual primary/back surfaces and scrolling cache are allocated at 9/16 size (360x270). The common `SDL::Surface` blit/fill wrapper maps logical positions and rectangle boundaries to that target, so sprite drawing, scroll copies, clipping, UI coordinates, and glyph blits use the same conversion rather than applying asset resizing alone. Keeping collision and script coordinates logical avoids changing level data; P8I v2 stores the source image dimensions so sprite bounds and hot spots remain exact in logical coordinates.
+## Convert on Windows
 
-The PSP window remains 480x272. The 360x270 4:3 viewport is centered at `(60, 1)`, leaving 60-pixel side bars and one pixel above/below. PSP GE texture allocation is padded to power-of-two dimensions, while only the 360x270 pixel rectangle is uploaded and presented.
+1. Install Python 3 if needed.
+2. For drag-and-drop support, open Command Prompt and run:
 
-## Convert image and font assets on Windows
+   ```bat
+   py -m pip install tkinterdnd2
+   ```
 
-Install Python dependencies (drag-and-drop support is optional):
+3. Run `tools\convert_data_psp.py` (or pass the original data folder as an argument).
+4. Browse to or drop the original `data` folder. The tool creates/replaces the
+   sibling `data_psp` folder. It never changes the source folder.
+5. Copy `data_psp` beside the game's `data` folder on the PSP memory stick.
 
-```bat
-py -m pip install Pillow tkinterdnd2
-```
+The converter preserves every image's width, height, and hotspot coordinates.
+It quantizes each image to a maximum of 256 palette colors and uses RLE for the
+indexed pixels. The game decodes these banks to SDL 8-bit indexed surfaces, so
+pixel-buffer memory is approximately half that of the existing PSP RGB565
+surfaces (1 byte/pixel instead of 2). Color quantization is lossy; inspect the
+result in-game, especially gradients and full-screen backgrounds.
 
-Run `tools\convert_data_psp.pyw` and select the original `data` folder. The converter creates a sibling `data_psp` directory, never edits the source assets, and converts `.gfx` images plus `.lft` font glyphs. Images are resized to 9/16 using Pillow's Lanczos resampler, then quantized to indexed 8-bit P8I. Resampling is alpha-aware before converting back to the runtime's binary color-key transparency. P8I v2 contains the physical dimensions, original logical dimensions, and original LGX color-key format; GFX hot spots and LFT line-height/space metrics remain in logical units. Non-art files are mirrored unchanged.
+The runtime recognizes the `P8I` payload inside the existing `.gfx` bank
+container. On PSP only, `PictureBank::loadGFX()` prefers `data_psp/<relative
+path>` when it exists; otherwise it falls back to the original `data/` asset.
+Non-PSP builds continue using the original assets.
 
-On PSP, `PictureBank::loadGFX()` and `Fonte::load()` load banks from `data_psp/<relative path>`; converted `.gfx` and `.lft` banks are required because full-size originals do not match the 360x270 render target. Missing converted banks fail to load instead of silently drawing full-size sprites. Non-PSP builds continue to use the original assets. Copy `data_psp` beside `data` on the PSP memory stick.
-
-## Convert audio separately
-
-Run `tools\convert_audio_psp.pyw` and select the original `data` folder. Audio output goes to the separate sibling tree `data_audio_psp\data`; the source directory is never modified. Standalone supported `.mp3` and audio `.zik` files are re-encoded to 22,050 Hz; tracker modules and unknown inputs are copied unchanged. `.sfx` banks are always copied byte-for-byte and are never opened or converted. Other source files are mirrored unchanged to preserve relative paths. Conversion requires `ffmpeg` on `PATH`.
+The converter supports the repository's LGX v0 RGB565 and LGX v1 RGB555/RLE
+image encodings. It aborts on malformed/unknown `.gfx` records instead of
+silently copying a partially converted bank. The project archive does not
+include the proprietary/original `data` assets, so run the converter against
+your local asset folder.
