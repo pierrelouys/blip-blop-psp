@@ -497,7 +497,7 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
         pbk_briefing[0]->PasteTo(backSurface, 0, 0);
 #if defined(__PSP__)
-        fnt_rpg.printC(backSurface, 320, 460, "Press CROSS or START to start.");
+        fnt_rpg.printC(backSurface, 320, 460, "Press START.");
 #else
         fnt_rpg.printC(backSurface, 320, 460, "Press a key to start.");
 #endif

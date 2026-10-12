@@ -36,6 +36,8 @@ private:
         // Larger PSP-only glyph copies used exclusively by bounded RPG dialogue.
         // Keeping the ordinary glyphs untouched protects fixed-position UI text.
         std::vector<std::unique_ptr<Picture>> dialoguePictab_;
+        // PSP-wide enlarged glyph cache used by every non-dialogue text path.
+        std::vector<std::unique_ptr<Picture>> pspPictab_;
 	int			spc;		// Largeur d'un espace
 	int			h;			// Hauteur d'un saut de ligne
         std::string filename_;
@@ -44,6 +46,8 @@ private:
 
         // PSP dialogue glyphs are 160% size; ordinary text keeps original metrics.
         int layoutMetric(int value) const;
+        const Picture* regularGlyph(unsigned char c) const;
+        int regularLineAdvance() const;
         int dialogueMetric(int value) const;
         void drawGlyph(SDL::Surface *surf, const Picture *glyph, int x, int y) const;
 

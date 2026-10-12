@@ -281,9 +281,11 @@ def convert_folder(data_dir: Path, log=print, ffmpeg="ffmpeg"):
                 image_banks += 1; total_images += count
                 log(f"{relative}: {count} downscaled images ({old_size:,} -> {new_size:,} bytes)")
             elif suffix == ".lft":
-                count, old_size, new_size = convert_font(path)
-                image_banks += 1; total_images += count
-                log(f"{relative}: {count} downscaled glyphs ({old_size:,} -> {new_size:,} bytes)")
+                # Preserve original bitmap glyphs. Lanczos/indexed conversion
+                # destroys thin strokes and makes PSP text visibly grainy.
+                # The runtime already understands native LGX glyph payloads.
+                shutil.copy2(path, target)
+                log(f"{relative}: font bank copied unchanged ({path.stat().st_size:,} bytes)")
             elif suffix in (".zik", ".mp3"):
                 convert_audio(data_dir / relative, path, ffmpeg)
                 converted_audio += 1
@@ -322,7 +324,7 @@ class ConverterApp:
             self.entry.dnd_bind("<<Drop>>", self.drop)
         except Exception:
             self.drop_label.configure(text="Drag-and-drop needs tkinterdnd2; Browse works without it.\nInstall: py -m pip install tkinterdnd2")
-        ttk.Label(root, text="Writes all converted files to a sibling folder named data. .gfx/.lft use Lanczos; .zik/.mp3 are re-encoded; .sfx is copied unchanged. Input is never modified. Requires Pillow and ffmpeg.").pack(anchor="w", padx=12)
+        ttk.Label(root, text="Writes converted files to a sibling folder named data. .gfx use Lanczos; .lft fonts and .sfx are copied unchanged; .zik/.mp3 are re-encoded. Input is never modified. Requires Pillow and ffmpeg.").pack(anchor="w", padx=12)
         buttons = ttk.Frame(root); buttons.pack(fill="x", padx=12, pady=8)
         self.run_button = ttk.Button(buttons, text="Convert to data", command=self.start); self.run_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=root.destroy).pack(side="right")

@@ -138,6 +138,14 @@ Fonte::~Fonte()
         BB_AssetEvent("UNLOAD", "font-glyph", name, bytes, -1,
                       "decoded glyph surface pixel buffer released; SDL metadata excluded");
     }
+    for (std::size_t i = 0; i < pspPictab_.size(); ++i) {
+        if (!pspPictab_[i] || !pspPictab_[i]->Surf() || !pspPictab_[i]->Surf()->Get()) continue;
+        SDL_Surface* surface = pspPictab_[i]->Surf()->Get();
+        const long long bytes = surface->pitch > 0 && surface->h > 0 ? static_cast<long long>(surface->pitch) * surface->h : 0;
+        char name[256];
+        std::snprintf(name, sizeof(name), "%.180s#psp-ui-glyph[%lu]", filename_.c_str(), static_cast<unsigned long>(i));
+        BB_AssetEvent("UNLOAD", "font-ui-glyph", name, bytes, -1, "enlarged PSP UI glyph released");
+    }
     for (std::size_t i = 0; i < dialoguePictab_.size(); ++i) {
         if (!dialoguePictab_[i] || !dialoguePictab_[i]->Surf() || !dialoguePictab_[i]->Surf()->Get()) continue;
         SDL_Surface* surface = dialoguePictab_[i]->Surf()->Get();
@@ -180,6 +188,7 @@ bool Fonte::load(const char * fic, int flags)
         }
         pictab_.clear();
         dialoguePictab_.clear();
+        pspPictab_.clear();
         pspEnlarge_ = false;
 #if defined(__PSP__)
         // RPG text is the compact 16-logical-pixel face. Menu/cool fonts are
@@ -202,6 +211,7 @@ bool Fonte::load(const char * fic, int flags)
 
         pictab_.resize(256);
         dialoguePictab_.resize(256);
+        pspPictab_.resize(256);
         for (int i = 1; i < 256; i++) {
             int taille;
             fh.read(reinterpret_cast<char*>(&taille), sizeof(taille));
@@ -215,9 +225,9 @@ bool Fonte::load(const char * fic, int flags)
             fh.read(reinterpret_cast<char*>(ptr), taille);
 
             int logicalWidth = 0, logicalHeight = 0, sourceVersion = 1;
-            const bool hasLogicalSize = PSPReadP8ILogicalSize(ptr, (std::size_t)taille,
-                                                              &logicalWidth, &logicalHeight,
-                                                              &sourceVersion);
+            bool hasLogicalSize = PSPReadP8ILogicalSize(ptr, (std::size_t)taille,
+                                                       &logicalWidth, &logicalHeight,
+                                                       &sourceVersion);
             const unsigned char* raw = static_cast<const unsigned char*>(ptr);
             const bool isP8I = taille >= 3 && raw[0] == 'P' && raw[1] == '8' && raw[2] == 'I';
             if (!hasLogicalSize && taille >= 4 && raw[0] == 'L' && raw[1] == 'G' && raw[2] == 'X')
@@ -227,7 +237,16 @@ bool Fonte::load(const char * fic, int flags)
                 : LGXpaker.loadLGX(ptr, flags);
 
             free(ptr);
-
+#if defined(__PSP__)
+            // Original .lft banks are deliberately kept unconverted. For their
+            // native LGX glyphs, use decoded dimensions as logical dimensions;
+            // the PSP caches below then perform the one required 9/16 resize.
+            if (!hasLogicalSize && surf && surf->Get()) {
+                logicalWidth = surf->Get()->w;
+                logicalHeight = surf->Get()->h;
+                hasLogicalSize = logicalWidth > 0 && logicalHeight > 0;
+            }
+#endif
 
             pictab_[i] = std::make_unique<Picture>();
             pictab_[i]->SetSurface(surf);
@@ -264,6 +283,32 @@ bool Fonte::load(const char * fic, int flags)
                 }
             }
 #endif
+#if defined(__PSP__)
+            // Enlarge every font bank for the PSP, not just RPG dialogue. Keep
+            // the original glyphs for the larger dialogue cache above and use
+            // a separate 125% cache for HUD, menus, prompts, credits and labels.
+            if (hasLogicalSize && surf && surf->Get()) {
+                const int uiWidth = (logicalWidth * 5 + 2) / 4;
+                const int uiHeight = (logicalHeight * 5 + 2) / 4;
+                const int physicalWidth = PSPScaleCoord(uiWidth);
+                const int physicalHeight = PSPScaleCoord(uiHeight);
+                if (physicalWidth > 0 && physicalHeight > 0) {
+                    SDL::Surface* enlarged = ScaleFontGlyphNearest(surf, physicalWidth, physicalHeight);
+                    if (enlarged) {
+                        pspPictab_[i] = std::make_unique<Picture>();
+                        pspPictab_[i]->SetSurface(enlarged);
+                        pspPictab_[i]->SetLogicalSize(uiWidth, uiHeight);
+                        pspPictab_[i]->SetSpot(0, 0);
+                        pspPictab_[i]->SetColorKey(sourceVersion == 0 ? RGB(246, 210, 148) : RGB(246, 205, 148));
+                        SDL_Surface* uiSurface = enlarged->Get();
+                        const long long uiBytes = uiSurface && uiSurface->pitch > 0 && uiSurface->h > 0 ? static_cast<long long>(uiSurface->pitch) * uiSurface->h : 0;
+                        char uiName[256];
+                        std::snprintf(uiName, sizeof(uiName), "%.175s#psp-ui-glyph[%d]", fic, i);
+                        BB_AssetEvent("LOAD", "font-ui-glyph", uiName, uiBytes, taille, "125% PSP glyph cache for all regular UI text");
+                    }
+                }
+            }
+#endif
             if (surf && surf->Get()) {
                 SDL_Surface* surface = surf->Get();
                 const long long bytes = surface->pitch > 0 && surface->h > 0
@@ -294,9 +339,35 @@ bool Fonte::load(const char * fic, int flags)
 
 int Fonte::layoutMetric(int value) const
 {
-        // Non-dialogue RPG text uses the original font dimensions to keep its
-        // hand-positioned UI, credits, and prompts from overlapping.
+#if defined(__PSP__)
+        // Match spaces and line advance to the 125% glyph cache used by every
+        // ordinary font rendering path.
+        if (value > 0) return (value * 5 + 2) / 4;
+#endif
         return value;
+}
+
+const Picture* Fonte::regularGlyph(unsigned char c) const
+{
+#if defined(__PSP__)
+        if (c < pspPictab_.size() && pspPictab_[c]) return pspPictab_[c].get();
+#endif
+        return c < pictab_.size() ? pictab_[c].get() : NULL;
+}
+
+int Fonte::regularLineAdvance() const
+{
+        int glyphHeight = 0;
+#if defined(__PSP__)
+        for (std::size_t i = 0; i < pspPictab_.size(); ++i)
+                if (pspPictab_[i]) glyphHeight = std::max(glyphHeight, pspPictab_[i]->ySize());
+#endif
+        if (glyphHeight == 0) {
+                for (std::size_t i = 0; i < pictab_.size(); ++i)
+                        if (pictab_[i]) glyphHeight = std::max(glyphHeight, pictab_[i]->ySize());
+        }
+        // Two logical pixels of leading keep enlarged glyph rows from touching.
+        return std::max(layoutMetric(h), glyphHeight) + (glyphHeight > 0 ? 2 : 0);
 }
 
 int Fonte::dialogueMetric(int value) const
@@ -326,9 +397,9 @@ void Fonte::print(SDL::Surface * surf, int x, int y, const char * txt)
                 const unsigned char c = static_cast<unsigned char>(txt[i]);
                 if (c == ' ') {
                         curx += layoutMetric(spc);
-                } else if (pictab_[c] != NULL) {
-                        drawGlyph(surf, pictab_[c].get(), curx, y);
-                        curx += pictab_[c]->xSize();
+                } else if (const Picture* glyph = regularGlyph(c)) {
+                        drawGlyph(surf, glyph, curx, y);
+                        curx += glyph->xSize();
                 }
         }
 }
@@ -346,14 +417,14 @@ void Fonte::printM(SDL::Surface * surf, int x, int y, const char * txt, int ym)
                 const unsigned char c = static_cast<unsigned char>(txt[i]);
                 if (c == ' ') {
                         curx += layoutMetric(spc);
-                } else if (pictab_[c] != NULL) {
-                        const int glyphWidth = pictab_[c]->xSize();
+                } else if (const Picture* glyph = regularGlyph(c)) {
+                        const int glyphWidth = glyph->xSize();
                         if (curx + glyphWidth > ym) {
-                                cury += layoutMetric(h);
-                                drawGlyph(surf, pictab_[c].get(), x, cury);
+                                cury += regularLineAdvance();
+                                drawGlyph(surf, glyph, x, cury);
                                 curx = x + glyphWidth;
                         } else {
-                                drawGlyph(surf, pictab_[c].get(), curx, cury);
+                                drawGlyph(surf, glyph, curx, cury);
                                 curx += glyphWidth;
                         }
                 }
@@ -375,8 +446,8 @@ void Fonte::printR(SDL::Surface * surf, int x, int y, const char * txt)
 
 		if (c == ' ')
 			l += layoutMetric(spc);
-		else if (pictab_[c] != NULL)
-			l += pictab_[c]->xSize();
+		else if (const Picture* glyph = regularGlyph(static_cast<unsigned char>(c)))
+			l += glyph->xSize();
 	}
 
 	print(surf, x - l, y, txt);
@@ -398,8 +469,8 @@ void Fonte::printC(SDL::Surface * surf, int xtaille, int y, const char * txt)
 
 		if (c == ' ')
 			l += layoutMetric(spc);
-		else if (pictab_[c] != NULL)
-			l += pictab_[c]->xSize();
+		else if (const Picture* glyph = regularGlyph(static_cast<unsigned char>(c)))
+			l += glyph->xSize();
 	}
 
 	print(surf, xtaille - (l >> 1), y, txt);
@@ -426,7 +497,7 @@ void Fonte::printMW(SDL::Surface * surf, int x, int y, const char * srctxt, int 
                 const int tokenWidth = width(token.c_str());
                 const int spaceWidth = layoutMetric(spc);
                 if (curx != x && curx + spaceWidth + tokenWidth > ym) {
-                        cury += layoutMetric(h);
+                        cury += regularLineAdvance();
                         curx = x;
                 } else if (curx != x) {
                         curx += spaceWidth;
@@ -477,7 +548,7 @@ void Fonte::printMWBounded(SDL::Surface *surf, int x, int y, const char *srcText
                         glyphHeight = std::max(glyphHeight, glyph->ySize());
         }
         if (glyphHeight <= 0) glyphHeight = metricFor(h);
-        const int lineHeight = std::max(glyphHeight, metricFor(h));
+        const int lineHeight = std::max(glyphHeight, metricFor(h)) + (glyphHeight > 0 ? 2 : 0);
         const int availableWidth = right - x;
         int curx = x;
         int cury = y;
@@ -566,8 +637,8 @@ int Fonte::width(const char * txt)
 
 		if (c == ' ')
 			l += layoutMetric(spc);
-		else if (pictab_[c] != NULL)
-			l += pictab_[c]->xSize();
+		else if (const Picture* glyph = regularGlyph(static_cast<unsigned char>(c)))
+			l += glyph->xSize();
 	}
 
 	return l;

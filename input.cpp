@@ -367,7 +367,8 @@ void Input::update()
 		setVirtualKey(SDLK_LEFT, left);
 		setVirtualKey(SDLK_RIGHT, right);
 		setVirtualKey(SDLK_RETURN, cross);
-		setVirtualKey(SDLK_PAUSE, start); // Start opens the in-game pause menu.
+		setVirtualKey(SDLK_PAUSE, start); // Start opens the pause menu.
+		setVirtualKey(SDLK_ESCAPE, start); // Start also resumes/closes the pause menu.
 		setVirtualKey(SDLK_LCTRL, cross);
 		setVirtualKey(SDLK_MENU, triangle);
 		setVirtualKey(SDLK_SPACE, square); // Cow bomb: Square, distinct from Jump (Triangle).
