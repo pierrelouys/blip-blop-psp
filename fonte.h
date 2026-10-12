@@ -33,15 +33,18 @@ class /* Poele en */ Fonte
 {
 private:
         std::vector<std::unique_ptr<Picture>> pictab_;
+        // Larger PSP-only glyph copies used exclusively by bounded RPG dialogue.
+        // Keeping the ordinary glyphs untouched protects fixed-position UI text.
+        std::vector<std::unique_ptr<Picture>> dialoguePictab_;
 	int			spc;		// Largeur d'un espace
 	int			h;			// Hauteur d'un saut de ligne
         std::string filename_;
 	int			flag_fic;
         bool pspEnlarge_ = false;
 
-        // PSP dialogue font is enlarged at draw time; metrics use the same
-        // factor so centering and wrapping follow the rendered glyphs.
+        // PSP dialogue glyphs are 160% size; ordinary text keeps original metrics.
         int layoutMetric(int value) const;
+        int dialogueMetric(int value) const;
         void drawGlyph(SDL::Surface *surf, const Picture *glyph, int x, int y) const;
 
 public:

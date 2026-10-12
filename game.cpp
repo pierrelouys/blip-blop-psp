@@ -1847,7 +1847,7 @@ void Game::drawTimer() {
 void Game::updateMenu() {
     // Appelle le menu s'il y a lieu de le faire
     //
-    if (in.scanKey(DIK_ESCAPE)) {
+    if (in.scanKey(DIK_ESCAPE) || in.scanKey(DIK_PAUSE)) {
         MenuGame menu;
         int r;
 
