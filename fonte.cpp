@@ -97,15 +97,15 @@ bool Fonte::load(const char * fic, int flags)
 
             fh.read(reinterpret_cast<char*>(ptr), taille);
 
-            int version = 0;
-            SDL::Surface* surf = LGXpaker.loadLGX(ptr, flags, &version);
+            SDL::Surface* surf = LGXpaker.loadLGX(ptr, flags);
 
             free(ptr);
 
             pictab_[i] = std::make_unique<Picture>();
             pictab_[i]->SetSurface(surf);
             pictab_[i]->SetSpot(0, 0);
-            pictab_[i]->SetLGXColorKey(version);
+            //		pictab[i]->SetColorKey( RGB( 250, 212, 152));
+            pictab_[i]->SetColorKey(RGB( 246, 205, 148));
             if (surf && surf->Get()) {
                 SDL_Surface* surface = surf->Get();
                 const long long bytes = surface->pitch > 0 && surface->h > 0
@@ -340,20 +340,13 @@ bool Fonte::restoreAll()
 
                 fh.read(reinterpret_cast<char*>(ptr), taille);
 
-        int version = 0;
-		surf = LGXpaker.loadLGX(ptr, flag_fic, &version);
+		surf = LGXpaker.loadLGX(ptr, flag_fic);
 
 		free(ptr);
 
-        if (!surf || !surf->Get()) {
-            if (surf) surf->Release();
-            debug << "Fonte::restoreAll()->Impossible de décoder le glyphe " << i << "\n";
-            return false;
-        }
-        pictab_[i]->Close();
 		pictab_[i]->SetSurface(surf);
 		pictab_[i]->SetSpot(0, 0);
-		pictab_[i]->SetLGXColorKey(version);
+		pictab_[i]->SetColorKey(RGB(250, 206, 152));
 	}
 
 	return true;

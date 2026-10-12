@@ -95,45 +95,6 @@ void Picture::SetColorKey(Pixel rgb)
 	DDSetColorKey(surf, rgb);
 }
 
-// LGX v1 stores the transparency color in RGB555; after decoding to PSP
-// RGB565 its green channel is truncated by the LGX conversion table. A generic
-// SDL_MapRGB key rounds that channel differently and can leave yellow pixels.
-void Picture::SetLGXColorKey(int version)
-{
-    if (!surf || !surf->Get()) return;
-
-    SDL_Surface* surface = surf->Get();
-    const Uint8 keyR = 246;
-    const Uint8 keyG = version == 1 ? 205 : 210;
-    const Uint8 keyB = 148;
-
-    if (surface->format && surface->format->palette) {
-        SDL_Palette* palette = surface->format->palette;
-        for (int i = 0; i < palette->ncolors; ++i) {
-            const SDL_Color& color = palette->colors[i];
-            if (color.r == keyR && color.g == keyG && color.b == keyB) {
-                SDL_SetColorKey(surface, SDL_TRUE, static_cast<Uint32>(i));
-                return;
-            }
-        }
-        // Non-P8I indexed surfaces may not have an exact palette match.
-        SetColorKey(RGB(keyR, keyG, keyB));
-        return;
-    }
-
-    if (surface->format && surface->format->BytesPerPixel == 2 &&
-        surface->format->Rmask == 0xF800 &&
-        surface->format->Gmask == 0x07E0 &&
-        surface->format->Bmask == 0x001F) {
-        const Uint32 green = version == 1 ? 50U : 52U;
-        const Uint32 pixel = (30U << 11) | (green << 5) | 18U;
-        SDL_SetColorKey(surface, SDL_TRUE, pixel);
-        return;
-    }
-
-    SetColorKey(RGB(keyR, keyG, keyB));
-}
-
 
 //-----------------------------------------------------------------------------
 // Nom: Picture::SetSpot()

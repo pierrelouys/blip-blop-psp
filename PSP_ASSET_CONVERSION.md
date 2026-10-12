@@ -26,14 +26,9 @@ surfaces (1 byte/pixel instead of 2). Color quantization is lossy; inspect the
 result in-game, especially gradients and full-screen backgrounds.
 
 The runtime recognizes the `P8I` payload inside the existing `.gfx` bank
-container. On PSP, `PictureBank::loadGFX()` prefers
-`data_psp/<relative path>` when it exists, reducing decoded pixel-buffer RAM.
-The frequently drawn player/effect banks (`blip`, `blop`, `bb`, and `misc`) use
-the original LGX surfaces to avoid palette expansion on every sprite blit.
-Other full banks and the lazy scrolling background can use compact indexed
-surfaces. Pass `preferIndexed=false` to `PictureBank::loadGFX()` for any other
-hot bank where frame time matters more than its extra RAM use. Non-PSP builds
-continue using the original assets.
+container. On PSP only, `PictureBank::loadGFX()` prefers `data_psp/<relative
+path>` when it exists; otherwise it falls back to the original `data/` asset.
+Non-PSP builds continue using the original assets.
 
 The converter supports the repository's LGX v0 RGB565 and LGX v1 RGB555/RLE
 image encodings. It aborts on malformed/unknown `.gfx` records instead of

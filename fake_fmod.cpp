@@ -309,11 +309,13 @@ signed char FSOUND_Stream_Close(FSOUND_STREAM* stream) {
 }
 
 signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
-    // Keep the caller's requested rate on PSP as well. The 22,050 Hz override
-    // reduced decoded PCM memory, but caused the PSP music path to stop playing
-    // MP3 streams in the target build. Graphics-bank lifetime/indexing now
-    // carries the main RAM reduction without changing the music output format.
-    const int outputRate = mixrate;
+    int outputRate = mixrate;
+#if defined(__PSP__)
+    // PCM effects are loaded into SDL_mixer's output format. Reducing the PSP
+    // output rate halves their decoded sample-buffer size while preserving
+    // stereo output; desktop builds retain the original requested rate.
+    outputRate = 22050;
+#endif
     AudioDiag("audio.init: begin requested_rate=%d output_rate=%d channels=%d", mixrate,
               outputRate,
               maxsoftwarechannels);
