@@ -369,8 +369,9 @@ void Input::update()
 		setVirtualKey(SDLK_RETURN, cross || start);
 		setVirtualKey(SDLK_LCTRL, cross);
 		setVirtualKey(SDLK_MENU, triangle);
-		setVirtualKey(SDLK_SPACE, triangle);
-		setVirtualKey(SDLK_ESCAPE, circle || select);
+		setVirtualKey(SDLK_SPACE, square); // Cow bomb: Square, distinct from Jump (Triangle).
+		setVirtualKey(SDLK_ESCAPE, circle);
+		setVirtualKey(SDLK_F12, select); // Select toggles PSP test god mode.
 		setVirtualKey(SDLK_TAB, square);
 		setVirtualKey(SDLK_LALT, circle);
 

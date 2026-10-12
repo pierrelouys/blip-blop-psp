@@ -539,9 +539,9 @@ void Couille::update()
 	//
 	if (x < offset - 30) {
 		no_scroll1 = true;
-		nb_life -= 1;
+		if (!pspGodMode) nb_life -= 1;
 
-		if (nb_life == 0) {
+		if (!pspGodMode && nb_life == 0) {
 			a_detruire = true;
 			return;
 		}
@@ -1267,9 +1267,9 @@ void Couille::onMeure()
 		etape += 1;
 
 	if (etape == 15) {
-		nb_life -= 1;
+		if (!pspGodMode) nb_life -= 1;
 
-		if (nb_life == 0) {
+		if (!pspGodMode && nb_life == 0) {
 			a_detruire = true;
 			no_scroll1 = false;
 			return;

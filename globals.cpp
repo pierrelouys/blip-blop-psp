@@ -171,6 +171,7 @@ bool			total_debug = false;
 
 bool			okBonus;
 bool			cowBombOn;
+bool			pspGodMode = false;
 bool			okLanceFlame;
 
 

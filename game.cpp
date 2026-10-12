@@ -1139,6 +1139,24 @@ void Game::updateAll() {
     //
     in.update();
 
+#if defined(__PSP__)
+    // Select is mapped to F12 on PSP. Toggle only on the press edge so a
+    // held Select button does not repeatedly flip god mode every frame.
+    {
+        static bool selectWasDown = false;
+        const bool selectDown = in.scanKey(DIK_F12) != 0;
+        if (selectDown && !selectWasDown) {
+            pspGodMode = !pspGodMode;
+            debug << "PSP god mode " << (pspGodMode ? "ON" : "OFF") << "\n";
+            if (pspGodMode) {
+                if (player1) player1->nb_life = 99;
+                if (player2) player2->nb_life = 99;
+            }
+        }
+        selectWasDown = selectDown;
+    }
+#endif
+
     // Ok bonus ?
     //
     okBonus = false;

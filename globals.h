@@ -96,6 +96,7 @@ extern bool			no_scroll2;			// blip ou blop meure
 
 extern bool			okBonus;
 extern bool			cowBombOn;
+extern bool			pspGodMode;	// PSP test option: infinite lives.
 extern bool			okLanceFlame;
 
 //-----------------------------------------------------------------------------
