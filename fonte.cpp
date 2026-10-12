@@ -97,26 +97,15 @@ bool Fonte::load(const char * fic, int flags)
 
             fh.read(reinterpret_cast<char*>(ptr), taille);
 
-            int imageVersion = 1;
-            SDL::Surface* surf = NULL;
-            if (taille >= 3 && ((const unsigned char*)ptr)[0] == 'P' &&
-                ((const unsigned char*)ptr)[1] == '8' &&
-                ((const unsigned char*)ptr)[2] == 'I') {
-                surf = LGXpaker.loadP8I(ptr, (size_t)taille, flags, &imageVersion);
-            } else {
-                surf = LGXpaker.loadLGX(ptr, flags, &imageVersion);
-            }
+            SDL::Surface* surf = LGXpaker.loadLGX(ptr, flags);
 
             free(ptr);
-            if (!surf) {
-                BB_AssetEvent("FAIL", "font-glyph", fic, -1, taille,
-                              "glyph image decode failed");
-                continue;
-            }
+
             pictab_[i] = std::make_unique<Picture>();
             pictab_[i]->SetSurface(surf);
             pictab_[i]->SetSpot(0, 0);
-            pictab_[i]->SetColorKey(imageVersion == 1 ? RGB(246, 205, 148) : RGB(246, 210, 148));
+            //		pictab[i]->SetColorKey( RGB( 250, 212, 152));
+            pictab_[i]->SetColorKey(RGB( 246, 205, 148));
             if (surf && surf->Get()) {
                 SDL_Surface* surface = surf->Get();
                 const long long bytes = surface->pitch > 0 && surface->h > 0

@@ -93,20 +93,12 @@ static bool ValidateP8IBlob(const void* blob, size_t size,
     if (!blob || size < sizeof(LGX_HEADER) + 768U) return false;
     const LGX_HEADER* h = static_cast<const LGX_HEADER*>(blob);
     if (h->id[0] != 'P' || h->id[1] != '8' || h->id[2] != 'I' ||
-        (h->version != 0 && h->version != 1) || (h->depth != 8 && h->depth != 9) ||
+        (h->version != 0 && h->version != 1) || h->depth != 8 ||
         h->xsize == 0 || h->ysize == 0) return false;
-    const size_t extensionSize = h->depth == 9 ? 4U : 0U;
-    if (size < sizeof(LGX_HEADER) + 768U + extensionSize) return false;
-    if (h->depth == 9) {
-        const unsigned char* logical = static_cast<const unsigned char*>(blob) + sizeof(LGX_HEADER) + 768U;
-        const unsigned int logicalWidth = (unsigned int)logical[0] | ((unsigned int)logical[1] << 8);
-        const unsigned int logicalHeight = (unsigned int)logical[2] | ((unsigned int)logical[3] << 8);
-        if (logicalWidth == 0 || logicalHeight == 0) return false;
-    }
     const uint64_t pixels = (uint64_t)h->xsize * (uint64_t)h->ysize;
     if (pixels > 16ULL * 1024ULL * 1024ULL) return false;
-    const unsigned char* encoded = static_cast<const unsigned char*>(blob) + sizeof(LGX_HEADER) + 768U + extensionSize;
-    const size_t encodedSize = size - sizeof(LGX_HEADER) - 768U - extensionSize;
+    const unsigned char* encoded = static_cast<const unsigned char*>(blob) + sizeof(LGX_HEADER) + 768U;
+    const size_t encodedSize = size - sizeof(LGX_HEADER) - 768U;
     size_t cursor = 0;
     uint64_t produced = 0;
     while (produced < pixels) {
@@ -223,8 +215,18 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
                   file ? file : "(null)");
     BB_DiagMemorySnapshot(memoryContext);
     std::string resolvedPath = file ? file : "";
-// PSP asset paths are explicit: callers must name data/*.gfx.
-    // Never fall back to the original data/ tree on PSP.
+#if defined(__PSP__)
+    // Converted indexed banks live beside the original data as data_psp/*.gfx.
+    // Fall back to the original asset if a converted counterpart is absent.
+    if (resolvedPath.compare(0, 5, "data/") == 0) {
+        const std::string candidate = std::string("data_psp/") + resolvedPath.substr(5);
+        std::ifstream converted(candidate.c_str(), std::ios::binary);
+        if (converted.good()) {
+            resolvedPath = candidate;
+            converted.close();
+        }
+    }
+#endif
     GfxDiag("load begin path='%s' resolved='%s'", file ? file : "(null)", resolvedPath.c_str());
     std::ifstream fic(resolvedPath.c_str(), std::ios::binary);
     if (!fic.good()) {
@@ -260,7 +262,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     assetPath_ = resolvedPath;
     BB_AssetEvent("LOAD", "graphics-bank", assetPath_.c_str(), 0,
                   BB_AssetFileSize(resolvedPath.c_str()),
-                  resolvedPath != (file ? file : "") ? "resolved asset path differs from requested path" : "requested data/ graphics bank");
+                  resolvedPath != (file ? file : "") ? "using converted data_psp asset" : "original graphics bank");
     tab_.resize((size_t)nb_pic);
 
     unsigned long long decodedBytesTotal = 0;
