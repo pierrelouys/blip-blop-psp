@@ -37,6 +37,12 @@ private:
 	int			h;			// Hauteur d'un saut de ligne
         std::string filename_;
 	int			flag_fic;
+        bool pspEnlarge_ = false;
+
+        // PSP dialogue font is enlarged at draw time; metrics use the same
+        // factor so centering and wrapping follow the rendered glyphs.
+        int layoutMetric(int value) const;
+        void drawGlyph(SDL::Surface *surf, const Picture *glyph, int x, int y) const;
 
 public:
 	~Fonte();
@@ -68,6 +74,8 @@ public:
 	// Affiche texte multiligne sans couper les mots
 	//
 	void printMW(SDL::Surface * surf, int x, int y, const char * txt, int ym);
+	// Print wrapped dialogue inside logical bounds [x,right) x [y,bottom).
+	void printMWBounded(SDL::Surface *surf, int x, int y, const char *txt, int right, int bottom);
 
 
 	// Renvoie la longueur en pixels d'un texte donné

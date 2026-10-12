@@ -21,12 +21,120 @@
 #include <stdlib.h>
 #include <string.h>
 #include <fstream>
+#include <cctype>
 
 #include "ben_debug.h"
 #include "bb_diag.h"
 
 std::vector<std::string> txt_data;
 static std::string loadedTxtPath;
+
+#if defined(__PSP__)
+namespace {
+// Replace only whole, case-insensitive phrases, so words such as "space"
+// in ordinary narrative text are not rewritten accidentally.
+static void replaceTextPhrase(std::string& text, const char* from, const char* to) {
+    if (!from || !*from) return;
+    std::string needle(from);
+    std::string lowerNeedle(needle.size(), '\0');
+    for (std::size_t i = 0; i < needle.size(); ++i)
+        lowerNeedle[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(needle[i])));
+
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        std::string lowerText(text.size(), '\0');
+        for (std::size_t i = 0; i < text.size(); ++i)
+            lowerText[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(text[i])));
+        const std::size_t hit = lowerText.find(lowerNeedle, pos);
+        if (hit == std::string::npos) break;
+        const std::size_t after = hit + needle.size();
+        const bool leftWord = hit > 0 && std::isalnum(static_cast<unsigned char>(text[hit - 1]));
+        const bool rightWord = after < text.size() && std::isalnum(static_cast<unsigned char>(text[after]));
+        if (leftWord || rightWord) {
+            pos = hit + 1;
+            continue;
+        }
+        std::string replacement(to);
+        if (!replacement.empty() &&
+            std::isupper(static_cast<unsigned char>(text[hit]))) {
+            replacement[0] = static_cast<char>(
+                std::toupper(static_cast<unsigned char>(replacement[0])));
+        }
+        text.replace(hit, needle.size(), replacement);
+        pos = hit + replacement.size();
+    }
+}
+
+static std::string pspControlText(std::string text) {
+    // Confirm/start, jump, cow-bomb, and cancel map to Cross/Start, Circle,
+    // Square, and Circle respectively in the PSP input bridge.
+    const struct { const char* from; const char* to; } replacements[] = {
+        {"press any key", "press CROSS or START"},
+        {"press a key", "press CROSS or START"},
+        {"press the space bar", "press SQUARE"},
+        {"press space bar", "press SQUARE"},
+        {"press the space key", "press SQUARE"},
+        {"press spacebar", "press SQUARE"},
+        {"press the enter key", "press CROSS"},
+        {"press the return key", "press CROSS"},
+        {"press the escape key", "press CIRCLE"},
+        {"press the ctrl key", "press CROSS"},
+        {"press the control key", "press CROSS"},
+        {"press the alt key", "press CIRCLE"},
+        {"press the tab key", "press SQUARE"},
+        {"press enter", "press CROSS"},
+        {"press return", "press CROSS"},
+        {"press escape", "press CIRCLE"},
+        {"press esc", "press CIRCLE"},
+        {"press control", "press CROSS"},
+        {"press ctrl", "press CROSS"},
+        {"press alt", "press CIRCLE"},
+        {"press space", "press SQUARE"},
+        {"press tab", "press SQUARE"},
+        {"hold the space bar", "hold SQUARE"},
+        {"hold space bar", "hold SQUARE"},
+        {"hold space", "hold SQUARE"},
+        {"hit space", "press SQUARE"},
+        {"use the enter key", "use CROSS"},
+        {"use the escape key", "use CIRCLE"},
+        {"spacebar", "SQUARE button"},
+        {"space bar", "SQUARE button"},
+        {"space key", "SQUARE button"},
+        {"enter key", "CROSS button"},
+        {"return key", "CROSS button"},
+        {"escape key", "CIRCLE button"},
+        {"esc key", "CIRCLE button"},
+        {"ctrl key", "CROSS button"},
+        {"control key", "CROSS button"},
+        {"alt key", "CIRCLE button"},
+        {"tab key", "SQUARE button"},
+        {"touche espace", "bouton SQUARE"},
+        {"touche entree", "bouton CROSS"},
+        {"touche echap", "bouton CIRCLE"},
+        {"press the arrow keys", "use the D-pad"},
+        {"use the arrow keys", "use the D-pad"},
+        {"arrow keys", "D-pad"},
+        {"direction keys", "D-pad"},
+        {"appuyez sur une touche", "appuyez sur CROSS ou START"},
+        {"appuyer sur une touche", "appuyez sur CROSS ou START"},
+        {"appuyez sur espace", "appuyez sur SQUARE"},
+        {"appuyer sur espace", "appuyez sur SQUARE"},
+        {"appuyez sur entree", "appuyez sur CROSS"},
+        {"appuyer sur entree", "appuyez sur CROSS"},
+        {"appuyez sur echap", "appuyez sur CIRCLE"},
+        {"appuyer sur echap", "appuyez sur CIRCLE"},
+        {"touches directionnelles", "D-pad"},
+        {"fleches directionnelles", "D-pad"},
+        {"keyboard", "PSP controls"},
+        {"clavier", "commandes PSP"},
+    };
+    for (const auto& item : replacements)
+        replaceTextPhrase(text, item.from, item.to);
+    return text;
+}
+} // namespace
+#endif
+
 
 bool loadTxtData(const char* file) {
     std::ifstream f(file);
@@ -60,7 +168,11 @@ bool loadTxtData(const char* file) {
         if (num >= txt_data.size()) {
             txt_data.resize(num + 1);
         }
+#if defined(__PSP__)
+        txt_data[num] = pspControlText(buffer);
+#else
         txt_data[num] = buffer;
+#endif
     }
 
     unsigned long long resident = 0;
