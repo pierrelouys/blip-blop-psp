@@ -5,8 +5,10 @@ project(BlipBlopPSP LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# This is the SDL2-based Blip'n Blop 3 game port. The original data/ directory
-# is intentionally not bundled; place the user's game assets beside EBOOT.PBP.
+# Blip'n Blop 3. Desktop presentation uses SDL_Renderer. On PSP, presentation
+# goes directly through sceGu; SDL remains for CPU-side surfaces/BMP decoding,
+# timing/events and the SDL_mixer-based audio compatibility layer. The original
+# data/ directory is intentionally not bundled; place assets beside EBOOT.PBP.
 file(GLOB GAME_SRC CONFIGURE_DEPENDS "*.cpp")
 file(GLOB MENU_SRC CONFIGURE_DEPENDS "menus/*.cpp")
 add_executable(blipblop ${GAME_SRC} ${MENU_SRC})
@@ -22,9 +24,10 @@ target_compile_options(blipblop PRIVATE ${SDL2_CFLAGS_OTHER} ${SDL2_MIXER_CFLAGS
 
 if(PSP)
     target_compile_definitions(blipblop PRIVATE __PSP__ PSP=1)
-    # Input::update polls the PSP controller directly for reliable physical
-    # button state even when SDL2 doesn't synthesize keyboard events.
-    target_link_libraries(blipblop PRIVATE pspctrl)
+    # Native PSP controller polling and GU-based display presentation. SDL's
+    # window/renderer path is not built or initialized on PSP; SDL surface and
+    # SDL_mixer code is retained during this migration step.
+    target_link_libraries(blipblop PRIVATE pspctrl pspgu pspge pspdisplay pspkernel)
     # Keep the PSP import/NID sections intact. PSPSDK's post-link
     # psp-fixup-imports pass needs these sections and fails if linker GC drops
     # their metadata, even when the executable itself links successfully.

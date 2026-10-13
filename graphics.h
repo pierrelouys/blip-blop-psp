@@ -36,7 +36,6 @@ constexpr int RGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
 }
 
 #include "sdl_surface.h"
-#include "sdl_texture.h"
 
 /*Nulled dd flags*/
 #define DDBLTFAST_WAIT 0
@@ -50,6 +49,9 @@ constexpr int RGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
 
 class Graphics {
    private:
+#if !defined(__PSP__)
+    // Desktop continues to use SDL's window/renderer. PSP display output is
+    // owned directly by the native GU backend (graphics.cpp).
     struct WindowDeleter {
         void operator()(SDL_Window* ptr) { SDL_DestroyWindow(ptr); }
     };
@@ -59,12 +61,14 @@ class Graphics {
 
     std::unique_ptr<SDL_Window, WindowDeleter> window_;
     std::unique_ptr<SDL_Renderer, RendererDeleter> renderer_;
+#endif
     bool fullscreen_;
     int x_;
     int y_;
     int d_;
 
    public:
+    ~Graphics();
     void Init();
     void SetGfxMode(int x, int y, int d, bool fullscreen = true);
     void ToggleFullscreen();
