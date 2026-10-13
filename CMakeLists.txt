@@ -27,7 +27,7 @@ if(PSP)
     # Native PSP controller polling and GU-based display presentation. SDL's
     # window/renderer path is not built or initialized on PSP; SDL surface and
     # SDL_mixer code is retained during this migration step.
-    target_link_libraries(blipblop PRIVATE pspctrl pspgu pspge pspdisplay pspkernel)
+    target_link_libraries(blipblop PRIVATE pspctrl pspgu pspge pspdisplay)
     # Keep the PSP import/NID sections intact. PSPSDK's post-link
     # psp-fixup-imports pass needs these sections and fails if linker GC drops
     # their metadata, even when the executable itself links successfully.
