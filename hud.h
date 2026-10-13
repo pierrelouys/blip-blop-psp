@@ -41,12 +41,12 @@ class HUD {
                 pbk_misc[49]->BlitTo(backSurface, 90 + dxt, 65);
         } else {
             for (int i = 0, dxt = 0; i < nb; i++, dxt += 23)
-                pbk_misc[49]->BlitTo(backSurface, 520 - dxt, 65);
+                pbk_misc[49]->BlitTo(backSurface, GetActiveGameViewWidth() - 120 - dxt, 65);
         }
     }
 
     void DrawAmmo(int ammo, bool firing, Location location) {
-        int x = location == Location::Left ? 135 : 505;
+        int x = location == Location::Left ? 135 : GetActiveGameViewWidth() - 135;
         if (ammo == -1) {
             fnt_ammo.printC(backSurface, x, 43, "*");
             return;
@@ -81,7 +81,7 @@ class HUD {
                 break;
         }
 
-        int x = (location == Location::Left) ? 135 : 510;
+        int x = (location == Location::Left) ? 135 : GetActiveGameViewWidth() - 130;
         pic->BlitTo(backSurface, x, 50);
     }
 
@@ -90,8 +90,8 @@ class HUD {
             fnt_rpg.print(backSurface, 4, 5, "Bonus");
             fnt_rpg.print(backSurface, 4, 20, "Stage");
         } else {
-            fnt_rpg.printR(backSurface, 635, 5, "Bonus");
-            fnt_rpg.printR(backSurface, 635, 20, "Stage");
+            fnt_rpg.printR(backSurface, GetActiveGameViewWidth() - 5, 5, "Bonus");
+            fnt_rpg.printR(backSurface, GetActiveGameViewWidth() - 5, 20, "Stage");
         }
     }
 
@@ -99,7 +99,7 @@ class HUD {
         if (location == Location::Left) {
             fnt_cool.print(backSurface, 5, 5, std::to_string(lives).c_str());
         } else {
-            fnt_cool.printR(backSurface, 635, 5, std::to_string(lives).c_str());
+            fnt_cool.printR(backSurface, GetActiveGameViewWidth() - 5, 5, std::to_string(lives).c_str());
         }
     }
 
@@ -108,7 +108,7 @@ class HUD {
         oss << std::setw(7) << std::setfill('0') << score;
         std::string s = oss.str();
 
-        int x = (location == Location::Left) ? 100 : 450;
+        int x = (location == Location::Left) ? 100 : GetActiveGameViewWidth() - 190;
         if (color == Color::Blue) {
             fnt_score_blip.print(backSurface, x, 20, s.c_str());
         } else {
@@ -119,10 +119,8 @@ class HUD {
     static void DrawHealth(int health, Location location) {
         static const int x_health[] = {3, 0, 13, 44, 31};
         static const int y_health[] = {0, 21, 48, 21, 0};
-        static const int pos[2][2] = {{20, 20}, {560, 20}};
-
-        int x = pos[int(location)][0];
-        int y = pos[int(location)][1];
+        const int x = location == Location::Left ? 20 : GetActiveGameViewWidth() - 80;
+        const int y = 20;
 
         for (int i = 0; i < health; i++) {
             pbk_bb[201 - i]->BlitTo(

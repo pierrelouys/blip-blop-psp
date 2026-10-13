@@ -28,8 +28,8 @@ void MeteoNeige::update() {
     } else if (y > 500) {
         a_detruire = true;
     } else if (xbase < offset - 10) {
-        if (!mur_opaque(offset + 640, 0))
-            xbase += 660;
+        if (!mur_opaque(offset + GAME_VIEW_WIDTH, 0))
+            xbase += GAME_VIEW_WIDTH + 20;
         else
             a_detruire = true;
     }

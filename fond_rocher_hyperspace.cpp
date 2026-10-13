@@ -41,14 +41,14 @@ void FondRocherHyperspace::update() {
             plan_rocher = 1;
             pic = pbk_niveau[71 + rand() % 5];
             sinusoide_delay = 3 + rand() % 2;
-        } else if ((x >= 420) && (x < 640)) {
+        } else if ((x >= 420) && (x < GAME_VIEW_WIDTH)) {
             // x_delay = 4 + rand()%4;
             x_delay = 8 + rand() % 4;
             plan_rocher = 0;
             pic = pbk_niveau[77 + rand() % 5];
             sinusoide_delay = 4 + rand() % 2;
         }
-        x = rand() % 640;
+        x = rand() % GAME_VIEW_WIDTH;
         y_base = rand() % 380;
         y = rand() % 380;
         placer = 0;
@@ -72,7 +72,7 @@ void FondRocherHyperspace::update() {
             break;
     }
 
-    if (x > offset + 700) {
+    if (x > offset + GAME_VIEW_WIDTH + 60) {
         x = offset - 80;
         y_base = rand() % 380;
         y = rand() % 380;

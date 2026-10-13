@@ -42,6 +42,14 @@
 
 #define	NB_MAX_PLAT			8
 
+// The game retains its original logical coordinates, but PSP stages expose
+// more of the world at the same 9/16 pixel scale. Other screens stay 640px.
+#if defined(__PSP__)
+#define GAME_VIEW_WIDTH 853
+#else
+#define GAME_VIEW_WIDTH 640
+#endif
+
 #define METEO_PLUIE			0
 #define METEO_NEIGE			1
 #define METEO_DEFORME		2

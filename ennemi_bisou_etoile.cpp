@@ -158,7 +158,7 @@ void EnnemiBisouEtoile::onAvance()
 	//
 	if (x - SPEED < xmin || mur_opaque(x - SPEED, y) || (plat(x - SPEED, y) == 0 && plat(x - SPEED, y + 5) == 0))
 		dir = SENS_DROITE;
-	else if (x + SPEED > offset + 680 || mur_opaque(x + SPEED, y)  || (plat(x + SPEED, y) == 0 && plat(x + SPEED, y + 5) == 0))
+	else if (x + SPEED > offset + GAME_VIEW_WIDTH + 40 || mur_opaque(x + SPEED, y)  || (plat(x + SPEED, y) == 0 && plat(x + SPEED, y + 5) == 0))
 		dir = SENS_GAUCHE;
 
 	if (dir == SENS_DROITE) {

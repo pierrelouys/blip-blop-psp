@@ -161,7 +161,7 @@ void EnnemiDiabolo::onAvance()
 
 	if (x - 10 < xmin || mur_opaque(x - 10, y)) {
 		dir = SENS_DROITE;
-	} else if (x + 10 > offset + 640 || mur_opaque(x + 10, y)) {
+	} else if (x + 10 > offset + GAME_VIEW_WIDTH || mur_opaque(x + 10, y)) {
 		dir = SENS_GAUCHE;
 	}
 
@@ -179,7 +179,7 @@ void EnnemiDiabolo::onAvance()
 
 		pic = pbk_ennemis[anime(anim_snorky_base_marche_droite,8,4)];
 
-		if ( mur_opaque( x + SNORKY_BASE_SPEED, y) || (x + SNORKY_BASE_SPEED > offset + 640))
+		if ( mur_opaque( x + SNORKY_BASE_SPEED, y) || (x + SNORKY_BASE_SPEED > offset + GAME_VIEW_WIDTH))
 			dir = SENS_GAUCHE;*/
 	}
 
@@ -320,7 +320,7 @@ void EnnemiDiabolo::onCoupdelatte()
 		}
 	} else {
 		if (dir == SENS_DROITE) {
-			if (mur_opaque(x + DIABOLO_KICK_SPEED, y) || (x + DIABOLO_KICK_SPEED > offset + 560)) {
+			if (mur_opaque(x + DIABOLO_KICK_SPEED, y) || (x + DIABOLO_KICK_SPEED > offset + GAME_VIEW_WIDTH - 80)) {
 				ss_etape++;
 				ss_etape %= 6;
 				if (ss_etape == 0) {

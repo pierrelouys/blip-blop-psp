@@ -520,6 +520,10 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
     // New presses after gameplay begins remain fully available to the game.
     in.waitClean();
 
+#if defined(__PSP__)
+    SetPspStageViewEnabled(true);
+#endif
+
     // Update quelques trucs
     //
     updateEvents();
@@ -536,6 +540,10 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
         gameLoop();
         updateVictoryAndDefeat();
     }
+
+#if defined(__PSP__)
+    SetPspStageViewEnabled(false);
+#endif
 
     if (joueurs_morts) debug << "Players died\n";
     if (niveau_fini) debug << "Level complete\n";
@@ -1299,6 +1307,24 @@ void Game::drawAll(bool flip) {
 
     drawDebugInfos();
 
+#if defined(__PSP__)
+    // Logical stage art is still drawn at 9/16 scale (270 rows from the
+    // original 480-row world). Extend the last physical row by two pixels to
+    // fill the PSP's 272-row display without stretching sprites or the scene.
+    if (IsPspStageViewEnabled() && backSurface && backSurface->Get()) {
+        SDL_Surface* stageFrame = backSurface->Get();
+        if (stageFrame->pixels && stageFrame->w >= 480 && stageFrame->h >= 272 &&
+            stageFrame->format &&
+            stageFrame->format->BytesPerPixel == static_cast<int>(sizeof(unsigned int))) {
+            unsigned char* pixels = static_cast<unsigned char*>(stageFrame->pixels);
+            const std::size_t rowBytes = 480U * sizeof(unsigned int);
+            const unsigned char* lastRow = pixels + 269 * stageFrame->pitch;
+            std::memcpy(pixels + 270 * stageFrame->pitch, lastRow, rowBytes);
+            std::memcpy(pixels + 271 * stageFrame->pitch, lastRow, rowBytes);
+        }
+    }
+#endif
+
     // Virer la bande qui déconne si besoin est
     //
     if (vbuffer_wide == 640) {
@@ -1759,8 +1785,8 @@ void Game::updateTeteTurc() {
     static int ntete_turc = 0;
 
     if (list_joueurs.empty()) {
-        dummyPlayer.x = offset + 320;
-        dummyPlayer.y = y_plat[0][offset + 320];
+        dummyPlayer.x = offset + GetActiveGameViewWidth() / 2;
+        dummyPlayer.y = y_plat[0][offset + GetActiveGameViewWidth() / 2];
         tete_turc = &dummyPlayer;
         return;
     }
@@ -1848,9 +1874,9 @@ void Game::drawTimer() {
     if (game_flag[FLAG_TIMER] > 0) {
         char buffer[10];
 
-        fnt_cool.printC(backSurface, 320, 20, txt_data[TXT_TIME].c_str());
+        fnt_cool.printC(backSurface, GetActiveGameViewWidth() / 2, 20, txt_data[TXT_TIME].c_str());
         sprintf(buffer, "%d", game_flag[FLAG_TIMER]);
-        fnt_cool.printC(backSurface, 320, 50, buffer);
+        fnt_cool.printC(backSurface, GetActiveGameViewWidth() / 2, 50, buffer);
     }
 }
 

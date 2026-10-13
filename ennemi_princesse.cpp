@@ -67,7 +67,7 @@ void EnnemiPrincesse::onAvance()
 
 	//pour marcher
 
-	/*if (x + PRINCESSE_SPEED >offset+640)
+	/*if (x + PRINCESSE_SPEED >offset + GAME_VIEW_WIDTH)
 	{
 		x -=50;
 	}*/
@@ -77,7 +77,7 @@ void EnnemiPrincesse::onAvance()
 		dir = SENS_DROITE;
 		speed=1;
 	}
-	else if ( x + speed > offset + 640 || mur_opaque( x+speed, y))
+	else if ( x + speed > offset + GAME_VIEW_WIDTH || mur_opaque( x+speed, y))
 	{
 		dir = SENS_GAUCHE;
 		speed=1;
@@ -103,7 +103,7 @@ void EnnemiPrincesse::onAvance()
 			for (i = 1; i < 4; i++) {
 				guard = new EnnemiPrincesseguard(this, 40 + i * 40);
 
-				guard->x = offset + 720 - i * 20;
+				guard->x = offset + GAME_VIEW_WIDTH + 80 - i * 20;
 				guard->y = y - 20;
 				guard->dir = SENS_GAUCHE;
 				list_ennemis.emplace_back(guard);

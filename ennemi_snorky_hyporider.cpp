@@ -54,7 +54,7 @@ void EnnemiSnorkyHyporider::update()
 void EnnemiSnorkyHyporider::onAvance()
 {
 	wait_for_charge ++;
-	if ((wait_for_charge > charge_delay) && ((dir == SENS_DROITE && x > offset + 80) || (dir == SENS_GAUCHE && x < offset + 560))) {
+	if ((wait_for_charge > charge_delay) && ((dir == SENS_DROITE && x > offset + 80) || (dir == SENS_GAUCHE && x < offset + GAME_VIEW_WIDTH - 80))) {
 		wait_for_charge = 0;
 		charge_delay = 50 + rand() % 200;
 		etape = 0;
@@ -83,7 +83,7 @@ void EnnemiSnorkyHyporider::onAvance()
 
 		pic = pbk_ennemis[286];
 
-		if (mur_opaque(x + HYPORIDER_SPEED, y) || (x + HYPORIDER_SPEED > offset + 640))
+		if (mur_opaque(x + HYPORIDER_SPEED, y) || (x + HYPORIDER_SPEED > offset + GAME_VIEW_WIDTH))
 			dir = SENS_GAUCHE;
 	}
 
@@ -155,7 +155,7 @@ void EnnemiSnorkyHyporider::onCharge()
 	if (attack_etape > 40) {
 		nageoire = 0;
 		if (dir == SENS_DROITE) {
-			if (mur_opaque(x + HYPORIDER_SPEED, y) || (x + HYPORIDER_SPEED > offset + 640)) {
+			if (mur_opaque(x + HYPORIDER_SPEED, y) || (x + HYPORIDER_SPEED > offset + GAME_VIEW_WIDTH)) {
 				etape = 0;
 				ss_etape = 0;
 				etat = ETAT_AVANCE;
@@ -208,7 +208,7 @@ void EnnemiSnorkyHyporider::onCarbonise()
 		pic = pbk_ennemis[325];
 	}
 
-	if ((x - 6 < xmin) || (x + 6 > offset + 640)) {
+	if ((x - 6 < xmin) || (x + 6 > offset + GAME_VIEW_WIDTH)) {
 		a_detruire = true;
 	}
 
