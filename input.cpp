@@ -92,6 +92,7 @@ bool Input::open(int flags)
 	setAlias(ALIAS_P1_SUPER, DIK_SPACE);
 #endif
 
+#if !defined(__PSP__)
 	SDL_JoystickEventState(SDL_TRUE);
 
 	this->n_joy = SDL_NumJoysticks();
@@ -121,6 +122,18 @@ bool Input::open(int flags)
 		fflush(stderr);
 #endif
 	}
+#else
+	// The PSP has a fixed built-in controller. Keep the legacy joystick table
+	// empty; input->update reads sceCtrl directly and preserves the accepted
+	// v10 virtual-key mapping used by menus and gameplay.
+	this->n_joy = 0;
+	for (int i = 0; i < MAX_JOY; ++i) {
+		js[i].handle = NULL;
+		js[i].name[0] = '\0';
+		memset(js[i].buttons, 0, sizeof(js[i].buttons));
+		memset(&js[i].directions, 0, sizeof(js[i].directions));
+	}
+#endif
 
 	/*if (dinput != NULL) {
 		debug << "Input::open->DINPUT déjà initialisé!\n";
@@ -225,6 +238,7 @@ bool Input::open(int flags)
 
 void Input::update()
 {
+#if !defined(__PSP__)
 	SDL_Event e;
 	while (SDL_PollEvent(&e)){
 
@@ -335,9 +349,11 @@ void Input::update()
 
 	}
 
+#endif // !__PSP__
+
 #if defined(__PSP__)
-	// Poll PSP's controller after the SDL queue so the physical state is the
-	// final state written for these virtual keys on this update.
+	// Poll the PSP controller and write the physical state to the virtual keys
+	// consumed by the legacy menu and gameplay code.
 	SceCtrlData pad;
 	memset(&pad, 0, sizeof(pad));
 	int ctrlRead = sceCtrlPeekBufferPositive(&pad, 1);

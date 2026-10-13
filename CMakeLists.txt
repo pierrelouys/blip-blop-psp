@@ -5,10 +5,12 @@ project(BlipBlopPSP LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Blip'n Blop 3. Desktop presentation uses SDL_Renderer. On PSP, presentation
-# goes directly through sceGu; SDL remains for CPU-side surfaces/BMP decoding,
-# timing/events and the SDL_mixer-based audio compatibility layer. The original
-# data/ directory is intentionally not bundled; place assets beside EBOOT.PBP.
+# Blip'n Blop 3. Desktop uses SDL for its software-surface pipeline and
+# presentation. PSP presentation uses the accepted native GU backend; controller
+# polling and game timing use sceCtrl/sceKernel. SDL surfaces/image decoding and
+# SDL_mixer remain temporarily for compatibility with the established renderer
+# and its full MP3/tracker-module codec set. The original data/ directory is
+# intentionally not bundled; place assets beside EBOOT.PBP.
 file(GLOB GAME_SRC CONFIGURE_DEPENDS "*.cpp")
 file(GLOB MENU_SRC CONFIGURE_DEPENDS "menus/*.cpp")
 add_executable(blipblop ${GAME_SRC} ${MENU_SRC})
@@ -24,9 +26,9 @@ target_compile_options(blipblop PRIVATE ${SDL2_CFLAGS_OTHER} ${SDL2_MIXER_CFLAGS
 
 if(PSP)
     target_compile_definitions(blipblop PRIVATE __PSP__ PSP=1)
-    # Native PSP controller polling and GU-based display presentation. SDL's
-    # window/renderer path is not built or initialized on PSP; SDL surface and
-    # SDL_mixer code is retained during this migration step.
+    # Native PSP controller polling, kernel timing and GU display presentation.
+    # SDL's window/renderer, timer and event subsystems are not used on PSP; the
+    # existing SDL software-surface and SDL_mixer decoding paths remain intact.
     target_link_libraries(blipblop PRIVATE pspctrl pspgu pspge pspdisplay)
     # Keep the PSP import/NID sections intact. PSPSDK's post-link
     # psp-fixup-imports pass needs these sections and fails if linker GC drops

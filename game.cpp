@@ -63,6 +63,7 @@
 #include "gen_ennemi.h"
 #include "globals.h"
 #include "input.h"
+#include "platform_time.h"
 #include "key_translator.h"
 #include "lgx_packer.h"
 #include "make_bonus.h"
@@ -479,7 +480,7 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
 
     debug << "Available video memory : " << (vid_mem2 >> 10) << " Ko\n";*/
 
-    SDL_Delay(2000);
+    PlatformDelayMs(2000);
 
     if (briefing) {
         DDBLTFX ddfx;
@@ -1129,8 +1130,8 @@ void Game::releaseNiveau() {
 //-----------------------------------------------------------------------------
 
 void Game::updateAll() {
-    static Uint32 lastMemorySampleTicks = 0;
-    const Uint32 nowTicks = SDL_GetTicks();
+    static std::uint32_t lastMemorySampleTicks = 0;
+    const std::uint32_t nowTicks = PlatformTicksMs();
     if (lastMemorySampleTicks == 0) {
         lastMemorySampleTicks = nowTicks;
     } else if (nowTicks - lastMemorySampleTicks >= 5000U) {
