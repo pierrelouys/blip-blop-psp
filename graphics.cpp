@@ -76,8 +76,15 @@ static bool InitPspGu() {
         return false;
     }
 
-    g_guFramebuffer0 = vram;
-    g_guFramebuffer1 = vram + kPspFramebufferBytes;
+    // IMPORTANT: sceGuDrawBuffer/sceGuDispBuffer take VRAM-relative offsets,
+    // not CPU pointers. sceGuDisplay and sceGuSwapBuffers add the EDRAM base
+    // address internally. Passing `vram` here adds that base twice and makes
+    // the display fetch pixels from an invalid address (full-screen artifacts).
+    g_guFramebuffer0 = reinterpret_cast<void*>(0u);
+    g_guFramebuffer1 = reinterpret_cast<void*>(kPspFramebufferBytes);
+
+    // Texture pointers use the opposite convention: sceGuTexImage expects the
+    // GE-visible address, so keep these as absolute addresses in EDRAM.
     g_guTextureTop = reinterpret_cast<unsigned int*>(
         vram + 2 * kPspFramebufferBytes);
     g_guTextureBottom = reinterpret_cast<unsigned int*>(
