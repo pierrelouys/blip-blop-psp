@@ -1834,7 +1834,11 @@ void Game::updateVictoryAndDefeat() {
 
     // Victoire ?
     //
-    if (offset >= vic_x && game_flag[vic_flag1] == vic_val1 &&
+    // Victory X coordinates are based on the original 640px logical view.
+    // On PSP the wider view reaches the same world region with the camera
+    // left edge 213px earlier, so compensate by the added viewport width.
+    const int victoryOffset = offset + (GAME_VIEW_WIDTH - 640);
+    if (victoryOffset >= vic_x && game_flag[vic_flag1] == vic_val1 &&
         game_flag[vic_flag2] == vic_val2) {
         hold_fire = true;
         wait_for_victory += 1;
