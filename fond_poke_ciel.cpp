@@ -33,8 +33,8 @@ void FondPokeCiel::affiche()
 	r.top		= 0;
 	r.left		= etape;
 
-	if (x + 192 > offset + GAME_VIEW_WIDTH) {
-		largeur = offset + GAME_VIEW_WIDTH - x;
+	if (x + 192 > offset + 640) {
+		largeur = offset + 640 - x;
 	}
 
 	else if (x < offset) {
@@ -48,8 +48,8 @@ void FondPokeCiel::affiche()
 	r.right		= etape + largeur;
 	r.bottom	= ys;
 
-	/*if ( x+53 > offset + GAME_VIEW_WIDTH)
-		largeur = offset + GAME_VIEW_WIDTH-x;
+	/*if ( x+53 > offset+640)
+		largeur = offset+640-x;
 	else if (x < offset)
 	{
 		largeur = 53;

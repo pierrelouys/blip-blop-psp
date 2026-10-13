@@ -70,7 +70,7 @@ void EnnemiMariotapette::onAvance()
 	if (x - speed < xmin || mur_opaque(x - speed, y)) {
 		dir = SENS_DROITE;
 		speed = 1;
-	} else if (x + speed > offset + GAME_VIEW_WIDTH || mur_opaque(x + speed, y)) {
+	} else if (x + speed > offset + 640 || mur_opaque(x + speed, y)) {
 		dir = SENS_GAUCHE;
 		speed = 1;
 	}
@@ -161,7 +161,7 @@ void EnnemiMariotapette::onAvance()
 	}
 
 	if (encaissement >= MULTIPLICATEUR_RECUL_SOL) {
-		if (x + encaissement / MULTIPLICATEUR_RECUL_SOL < offset + GAME_VIEW_WIDTH) {
+		if (x + encaissement / MULTIPLICATEUR_RECUL_SOL < offset + 640) {
 			x += encaissement / MULTIPLICATEUR_RECUL_SOL;
 		}
 		/*else
@@ -203,7 +203,7 @@ void EnnemiMariotapette::onAvance()
 			}
 			else
 			{
-				if (x + encaissement/100 < offset + GAME_VIEW_WIDTH)
+				if (x + encaissement/100 < offset + 640)
 				{
 					marche(encaissement/100);
 				}
@@ -262,7 +262,7 @@ void EnnemiMariotapette::onMeure()
 				if (x - speed < xmin || mur_opaque(x - speed, y)) {
 					dir = SENS_DROITE;
 					speed = 2;
-				} else if (x + speed > offset + GAME_VIEW_WIDTH || mur_opaque(x + speed, y)) {
+				} else if (x + speed > offset + 640 || mur_opaque(x + speed, y)) {
 					dir = SENS_GAUCHE;
 					speed = 2;
 				}
@@ -324,7 +324,7 @@ void EnnemiMariotapette::onCharge()
 		encaissement = 0;
 		onAvance();
 		return;
-	} else if (x + speed > offset + GAME_VIEW_WIDTH || mur_opaque(x + speed, y)) {
+	} else if (x + speed > offset + 640 || mur_opaque(x + speed, y)) {
 		dir = SENS_GAUCHE;
 		speed = 1;
 		etape = 0;
@@ -383,7 +383,7 @@ void EnnemiMariotapette::onSaute()
 		speed = 1;
 	}
 
-	else if (/*(dir==SENS_DROITE)&&*/(x + speed > offset + GAME_VIEW_WIDTH || mur_opaque(x + speed, y))) {
+	else if (/*(dir==SENS_DROITE)&&*/(x + speed > offset + 640 || mur_opaque(x + speed, y))) {
 		dir = SENS_GAUCHE;
 		speed = 1;
 	}

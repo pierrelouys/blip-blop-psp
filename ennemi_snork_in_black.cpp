@@ -67,7 +67,7 @@ void EnnemiSnorkInBlack::onAvance()
 	}
 
 	wait_for_shoot++;
-	if ((tete_turc != NULL) && (wait_for_shoot > shoot_delay) && ((dir == SENS_DROITE && x > offset + 80) || (dir == SENS_GAUCHE && x < offset + GAME_VIEW_WIDTH - 80)))
+	if ((tete_turc != NULL) && (wait_for_shoot > shoot_delay) && ((dir == SENS_DROITE && x > offset + 80) || (dir == SENS_GAUCHE && x < offset + 560)))
 
 	{
 		x_cible = tete_turc->x;
@@ -112,7 +112,7 @@ void EnnemiSnorkInBlack::onAvance()
 
 		pic = pbk_ennemis[anime(anim_snork_in_black_marche_droite, 4, 4)];
 
-		if (mur_opaque(x + SNORK_IN_BLACK_SPEED, y) || (x + SNORK_IN_BLACK_SPEED > offset + GAME_VIEW_WIDTH))
+		if (mur_opaque(x + SNORK_IN_BLACK_SPEED, y) || (x + SNORK_IN_BLACK_SPEED > offset + 640))
 			dir = SENS_GAUCHE;
 	}
 

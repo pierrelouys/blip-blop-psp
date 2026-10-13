@@ -60,7 +60,7 @@ void TirTornade::update()
 		return;
 	}
 
-	if (x < offset - 100 || x > offset + GAME_VIEW_WIDTH + 60 || y > 520 || y < -50)
+	if (x < offset - 100 || x > offset + 700 || y > 520 || y < -50)
 		a_detruire = true;
 
 

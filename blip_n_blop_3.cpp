@@ -335,7 +335,8 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
     debug << "Creating systemSurface\n";
 #if defined(__PSP__)
-    systemSurface = DDCreateSurface(480, 272, DDSURF_SYSTEM);
+    systemSurface = DDCreateSurface(PSPScaleExtent(win_size.width),
+                                    PSPScaleExtent(win_size.height), DDSURF_SYSTEM);
 #else
     systemSurface = DDCreateSurface(win_size.width, win_size.height, DDSURF_SYSTEM);
 #endif

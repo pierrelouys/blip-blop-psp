@@ -25,16 +25,14 @@ extern SDL::Surface* backSurface;
 namespace {
 const int kPspScreenWidth = 480;
 const int kPspScreenHeight = 272;
-const int kPspUiViewportX = 60;
-const int kPspUiViewportY = 1;
-const int kPspUiViewportWidth = 360;
-const int kPspUiViewportHeight = 270;
-const int kPspStageLogicalWidth = 853;
-const int kPspLegacyLogicalWidth = 640;
+const int kPspViewportX = 60;
+const int kPspViewportY = 1;
+const int kPspViewportWidth = 360;
+const int kPspViewportHeight = 270;
 const int kPspGuBufferWidth = 512;
 const int kPspTextureWidth = 512;
-// The PSP has 2 MiB of embedded RAM. Split the 480x272 CPU-rendered frame
-// into 256-row and 16-row textures so both textures and the double display
+// The PSP has 2 MiB of embedded RAM. Split the 360x270 CPU-rendered frame
+// into 256-row and 14-row textures so both textures and the double display
 // buffers fit in VRAM; a single 512x512x32-bit texture would not.
 const int kPspTopTextureHeight = 256;
 const int kPspBottomTextureHeight = 16;
@@ -52,7 +50,6 @@ void* g_guFramebuffer1 = 0;
 bool g_guInitialized = false;
 bool g_guReady = false;
 bool g_guDisplayEnabled = false;
-bool g_pspStageViewEnabled = false;
 
 struct GuTextureVertex {
     float u, v;
@@ -147,8 +144,8 @@ static void CopyTextureRows(unsigned int* texture, int textureHeight,
         for (int x = frame->w; x < kPspTextureWidth; ++x)
             destination[x] = edge;
     }
-    // The bottom tile is 16 rows in a 16-row texture. If fewer rows are
-    // requested, duplicate its last source row to avoid sampling stale RAM.
+    // The bottom tile is only 14 rows in a 16-row texture; duplicate its last
+    // source row to keep filtering at the lower edge from sampling stale RAM.
     for (int row = rowCount; row < textureHeight; ++row) {
         unsigned int* destination = texture + row * kPspTextureWidth;
         const unsigned int* previous = destination - kPspTextureWidth;
@@ -159,7 +156,6 @@ static void CopyTextureRows(unsigned int* texture, int textureHeight,
 
 static void DrawPspTexturedQuad(const void* texture, int textureHeight,
                                 int sourceWidth, int sourceHeight,
-                                float left, float right,
                                 float top, float bottom) {
     sceGuTexMode(GU_PSM_8888, 0, 0, 0);
     sceGuTexImage(0, kPspTextureWidth, textureHeight,
@@ -172,10 +168,10 @@ static void DrawPspTexturedQuad(const void* texture, int textureHeight,
         sceGuGetMemory(2 * sizeof(GuTextureVertex)));
     if (!vertices) return;
     vertices[0] = GuTextureVertex{
-        0.0f, 0.0f, left, top, 0.0f};
+        0.0f, 0.0f, static_cast<float>(kPspViewportX), top, 0.0f};
     vertices[1] = GuTextureVertex{
         static_cast<float>(sourceWidth), static_cast<float>(sourceHeight),
-        right, bottom, 0.0f};
+        static_cast<float>(kPspViewportX + kPspViewportWidth), bottom, 0.0f};
 
     // Vertices already contain PSP screen-space coordinates; without
     // GU_TRANSFORM_2D the GU interprets them as clip-space 3D coordinates and
@@ -204,50 +200,6 @@ static void PspGuClear(unsigned int red, unsigned int green, unsigned int blue) 
 }
 } // namespace
 #endif
-
-void SetPspStageViewEnabled(bool enabled) {
-#if defined(__PSP__)
-    if (g_pspStageViewEnabled && !enabled && backSurface && backSurface->Get()) {
-        SDL_Surface* frame = backSurface->Get();
-        if (frame->pixels && frame->format &&
-            frame->format->BytesPerPixel == static_cast<int>(sizeof(unsigned int)) &&
-            frame->w >= kPspScreenWidth && frame->h >= kPspScreenHeight) {
-            // Preserve the old view centered on the stage for score cards and
-            // loading transitions. memmove safely handles overlapping rows.
-            const int sourceX = (kPspScreenWidth - kPspUiViewportWidth) / 2;
-            const int sourceY = (kPspScreenHeight - kPspUiViewportHeight) / 2;
-            const std::size_t rowBytes =
-                static_cast<std::size_t>(kPspUiViewportWidth) * sizeof(unsigned int);
-            unsigned char* pixels = static_cast<unsigned char*>(frame->pixels);
-            for (int y = 0; y < kPspUiViewportHeight; ++y) {
-                unsigned char* destination = pixels + y * frame->pitch;
-                const unsigned char* source = pixels + (y + sourceY) * frame->pitch +
-                                              sourceX * sizeof(unsigned int);
-                std::memmove(destination, source, rowBytes);
-            }
-        }
-    }
-    g_pspStageViewEnabled = enabled;
-#else
-    (void)enabled;
-#endif
-}
-
-bool IsPspStageViewEnabled() {
-#if defined(__PSP__)
-    return g_pspStageViewEnabled;
-#else
-    return false;
-#endif
-}
-
-int GetActiveGameViewWidth() {
-#if defined(__PSP__)
-    return g_pspStageViewEnabled ? kPspStageLogicalWidth : kPspLegacyLogicalWidth;
-#else
-    return 640;
-#endif
-}
 
 void Graphics::Init() {
 #if defined(__PSP__)
@@ -322,10 +274,10 @@ void Graphics::SetGfxMode(int x, int y, int d, bool fullscreen) {
 
 SDL::Surface* Graphics::CreatePrimary() {
     /**/
-    debug << "CreatePrimary() - Creating 640x480 desktop / PSP 480x272 render surface"
+    debug << "CreatePrimary() - Creating 640x480 desktop / PSP 360x270 render surface"
           << "\n";
 #if defined(__PSP__)
-    return CreateSurface(480, 272, 0);
+    return CreateSurface(360, 270, 0);
 #else
     return CreateSurface(640, 480, 0);
 #endif
@@ -336,7 +288,7 @@ SDL::Surface* Graphics::CreatePrimary(SDL::Surface*& back) {
     debug << "Graphics::CreatePrimary(SDL::Surface * & back) - Creating render surface"
           << "\n";
 #if defined(__PSP__)
-    SDL::Surface* tmp = CreateSurface(480, 272);
+    SDL::Surface* tmp = CreateSurface(360, 270);
 #else
     SDL::Surface* tmp = CreateSurface(640, 480);
 #endif
@@ -345,7 +297,7 @@ SDL::Surface* Graphics::CreatePrimary(SDL::Surface*& back) {
         return 0;
     }
 #if defined(__PSP__)
-    back = CreateSurface(480, 272);
+    back = CreateSurface(360, 270);
 #else
     back = CreateSurface(640, 480);
 #endif
@@ -510,28 +462,28 @@ void Graphics::Flip() {
         return;
     }
 
-    // Software rendering keeps the legacy 9/16 pixel scale. Stages sample all
-    // 480x272 pixels; menus, loading screens and cinematics sample the old
-    // 360x270 surface area and center it, with no stretch or resampling.
-    const int viewportX = g_pspStageViewEnabled ? 0 : kPspUiViewportX;
-    const int viewportY = g_pspStageViewEnabled ? 0 : kPspUiViewportY;
-    const int viewportWidth = g_pspStageViewEnabled ? kPspScreenWidth
-                                                     : kPspUiViewportWidth;
-    const int viewportHeight = g_pspStageViewEnabled ? kPspScreenHeight
-                                                      : kPspUiViewportHeight;
-    const int topRows = viewportHeight < kPspTopTextureHeight
-                            ? viewportHeight : kPspTopTextureHeight;
-    const int bottomRows = viewportHeight - topRows;
-
-    // The textures are split only to fit inside the PSP's 2 MiB EDRAM budget.
-    // Upload every source row, but sample only the legacy crop when not in a stage.
-    CopyTextureRows(g_guTextureTop, kPspTopTextureHeight, frame, 0,
-                    kPspTopTextureHeight);
-    CopyTextureRows(g_guTextureBottom, kPspBottomTextureHeight, frame,
-                    kPspTopTextureHeight, kPspBottomTextureHeight);
+    // The CPU-side game renderer still composes the frame into an SDL surface.
+    // GU presents that frame through VRAM textures in the existing centered
+    // 360x270 PSP viewport, without SDL_Window/SDL_Renderer/SDL_Texture.
+    const int topRows = frame->h < kPspTopTextureHeight
+                            ? frame->h : kPspTopTextureHeight;
+    const int bottomRows = frame->h - topRows;
+    CopyTextureRows(g_guTextureTop, kPspTopTextureHeight, frame, 0, topRows);
+    if (bottomRows > 0) {
+        if (bottomRows > kPspBottomTextureHeight) {
+            BB_DiagPrintf("[BB-DIAG] GU flip frame too tall for VRAM texture split: h=%d\n",
+                          frame->h);
+            return;
+        }
+        CopyTextureRows(g_guTextureBottom, kPspBottomTextureHeight,
+                        frame, topRows, bottomRows);
+    }
+    // The source and destination pages live in EDRAM. Flush CPU writes before
+    // the GE samples them, especially on physical PSP hardware.
     sceKernelDcacheWritebackAll();
 
-    const float splitY = static_cast<float>(viewportY + topRows);
+    const float splitY = static_cast<float>(kPspViewportY) +
+                         static_cast<float>(kPspViewportHeight) * topRows / frame->h;
     sceGuStart(GU_DIRECT, g_guList);
     sceGuDisable(GU_BLEND);
     sceGuDisable(GU_DEPTH_TEST);
@@ -540,17 +492,11 @@ void Graphics::Flip() {
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuEnable(GU_TEXTURE_2D);
     DrawPspTexturedQuad(g_guTextureTop, kPspTopTextureHeight,
-                        viewportWidth, topRows,
-                        static_cast<float>(viewportX),
-                        static_cast<float>(viewportX + viewportWidth),
-                        static_cast<float>(viewportY), splitY);
+                        frame->w, topRows, static_cast<float>(kPspViewportY), splitY);
     if (bottomRows > 0) {
         DrawPspTexturedQuad(g_guTextureBottom, kPspBottomTextureHeight,
-                            viewportWidth, bottomRows,
-                            static_cast<float>(viewportX),
-                            static_cast<float>(viewportX + viewportWidth),
-                            splitY,
-                            static_cast<float>(viewportY + viewportHeight));
+                            frame->w, bottomRows, splitY,
+                            static_cast<float>(kPspViewportY + kPspViewportHeight));
     }
     sceGuFinish();
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
@@ -654,10 +600,8 @@ void Graphics::Clear(RenderRect r2) {
     SDL_Rect rect;
 #if defined(__PSP__)
     // Keep the legacy physical-screen coordinates for this diagnostic outline.
-    rect.x = (g_pspStageViewEnabled ? 0 : kPspUiViewportX) +
-             PSPScaleCoord(r2.left);
-    rect.y = (g_pspStageViewEnabled ? 0 : kPspUiViewportY) +
-             PSPScaleCoord(r2.top);
+    rect.x = 60 + PSPScaleCoord(r2.left);
+    rect.y = 1 + PSPScaleCoord(r2.top);
     rect.w = PSPScaleCoord(r2.right) - PSPScaleCoord(r2.left);
     rect.h = PSPScaleCoord(r2.bottom) - PSPScaleCoord(r2.top);
     if (!g_guReady || rect.w <= 0 || rect.h <= 0) return;

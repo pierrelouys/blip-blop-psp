@@ -48,7 +48,7 @@ void EnnemiPikachu::onAvance()
 	//
 	if (x - SPEED < xmin || mur_opaque(x - SPEED, y))
 		dir = SENS_DROITE;
-	else if (x + SPEED > offset + GAME_VIEW_WIDTH || mur_opaque(x + SPEED, y))
+	else if (x + SPEED > offset + 640 || mur_opaque(x + SPEED, y))
 		dir = SENS_GAUCHE;
 
 	if (dir == SENS_DROITE) {

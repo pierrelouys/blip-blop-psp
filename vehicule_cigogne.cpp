@@ -25,7 +25,7 @@ void VehiculeCigogne::updateUsed()
 
 	can_be_used = false;
 	/*
-		if ( offset < level_size-GAME_VIEW_WIDTH)
+		if ( offset < level_size-640)
 			x += scroll_speed*2;
 
 		if ( ctrl->gauche() && x > offset+40 && !mur_opaque( x-SPEED, y))
@@ -33,7 +33,7 @@ void VehiculeCigogne::updateUsed()
 			x -= SPEED;
 		}
 
-		if ( ctrl->droite() && x < offset + GAME_VIEW_WIDTH - 40 && !mur_opaque( x+SPEED, y))
+		if ( ctrl->droite() && x < offset+600 && !mur_opaque( x+SPEED, y))
 		{
 			x += SPEED;
 		}

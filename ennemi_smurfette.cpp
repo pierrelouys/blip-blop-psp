@@ -52,7 +52,7 @@ void EnnemiSmurfette::onAvance()
 	//
 	if (x - SPEED < xmin || mur_opaque(x - SPEED, y) || (plat(x - SPEED, y) == 0 && plat(x - SPEED, y + 5) == 0))
 		dir = SENS_DROITE;
-	else if (x + SPEED > offset + GAME_VIEW_WIDTH || mur_opaque(x + SPEED, y)  || (plat(x + SPEED, y) == 0 && plat(x + SPEED, y + 5) == 0))
+	else if (x + SPEED > offset + 640 || mur_opaque(x + SPEED, y)  || (plat(x + SPEED, y) == 0 && plat(x + SPEED, y + 5) == 0))
 		dir = SENS_GAUCHE;
 
 	if (dir == SENS_DROITE) {
@@ -63,7 +63,7 @@ void EnnemiSmurfette::onAvance()
 		pic = pbk_ennemis[anime(marche_gauche, 8, 6)];
 	}
 
-	if (etape_shoot >= wait_shoot && x > offset + 10 && x < offset + GAME_VIEW_WIDTH - 10) {
+	if (etape_shoot >= wait_shoot && x > offset + 10 && x < offset + 630) {
 		etape = ss_etape = 0;
 		etat = ETAT_TIRE;
 		onTire();

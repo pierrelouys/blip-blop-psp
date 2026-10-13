@@ -85,8 +85,8 @@ void FondSnorkSas1::affiche()
 	r.top		= 222 - etape;
 	r.left		= 0;
 
-	if (x + 53 > offset + GAME_VIEW_WIDTH)
-		largeur = offset + GAME_VIEW_WIDTH - x;
+	if (x + 53 > offset + 640)
+		largeur = offset + 640 - x;
 	else if (x < offset) {
 		largeur = 53;
 		r.left = offset - x;
@@ -142,8 +142,8 @@ void FondSnorkSas2::affiche()
 	r.top		= 222 - etape;
 	r.left		= 0;
 
-	if (x + 53 > offset + GAME_VIEW_WIDTH)
-		largeur = offset + GAME_VIEW_WIDTH - x;
+	if (x + 53 > offset + 640)
+		largeur = offset + 640 - x;
 	else if (x < offset) {
 		largeur = 53;
 		r.left = offset - x;

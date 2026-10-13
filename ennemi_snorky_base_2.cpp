@@ -72,7 +72,7 @@ void EnnemiSnorkyBase2::onAvance()
 	}
 
 	wait_for_shoot++;
-	if ((tete_turc != NULL) && (wait_for_shoot > shoot_delay) && ((dir == SENS_DROITE && x > offset + 80) || (dir == SENS_GAUCHE && x < offset + GAME_VIEW_WIDTH - 80))) {
+	if ((tete_turc != NULL) && (wait_for_shoot > shoot_delay) && ((dir == SENS_DROITE && x > offset + 80) || (dir == SENS_GAUCHE && x < offset + 560))) {
 		wait_for_shoot = 0;
 		shoot_delay = 50 + rand() % 200;
 		etape = 0;
@@ -96,7 +96,7 @@ void EnnemiSnorkyBase2::onAvance()
 
 		pic = pbk_ennemis[anime(anim_snorky_base_marche_droite, 8, 4)];
 
-		if (mur_opaque(x + SNORKY_BASE_SPEED, y) || (x + SNORKY_BASE_SPEED > offset + GAME_VIEW_WIDTH))
+		if (mur_opaque(x + SNORKY_BASE_SPEED, y) || (x + SNORKY_BASE_SPEED > offset + 640))
 			dir = SENS_GAUCHE;
 	}
 

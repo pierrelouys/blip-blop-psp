@@ -32,7 +32,7 @@ void TirBBM16::update()
 
 	x += dxReferentiel;
 
-	if (mur_opaque(x, y) || x < offset - 20 || x > offset + GAME_VIEW_WIDTH + 50 || y < -20 || y > 500) {
+	if (mur_opaque(x, y) || x < offset - 20 || x > offset + 690 || y < -20 || y > 500) {
 		pic = NULL;
 		noCol();
 		a_detruire = true;

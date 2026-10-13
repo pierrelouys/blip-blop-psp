@@ -17,13 +17,14 @@
 *
 ******************************************************************/
 
-// Keep the PSP scroll ring wider than the expanded gameplay view. The
-// 960-logical-pixel width is a multiple of 16, preserving the 9/16 scaler's
-// fractional phase when the cache wraps. Desktop dimensions remain unchanged.
+// On PSP, the scroll-cache width must be a multiple of 16 logical pixels.
+// The renderer scales 9/16 and wraps cache coordinates; an unaligned width
+// (840 % 16 == 8) resets the fractional scaling phase at every wrap, so the
+// 2-pixel strips no longer line up with their source columns.
 #if defined(__PSP__)
-#define WANTED_VBUFFER_WIDE 960
+#define WANTED_VBUFFER_WIDE	832
 #else
-#define WANTED_VBUFFER_WIDE 840
+#define WANTED_VBUFFER_WIDE	840
 #endif
 
 extern int	vbuffer_wide;

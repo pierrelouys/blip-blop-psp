@@ -97,9 +97,9 @@ void EnnemiBisouAuto::onMeure()
 	int gox;
 
 	if (dx <= 0)
-		gox = offset - GAME_VIEW_WIDTH;
+		gox = offset - 640;
 	else
-		gox = offset + GAME_VIEW_WIDTH + 260;
+		gox = offset + 900;
 
 
 	if (gox < x && dx > -SPEED) dx -= ACCELX;

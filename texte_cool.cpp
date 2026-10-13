@@ -22,7 +22,7 @@
 
 bool text_cool_free[10];
 
-TexteCool::TexteCool() : x(GetActiveGameViewWidth() + 320), t(0)
+TexteCool::TexteCool() : x(960), t(0)
 {
 	nn = 0;
 
@@ -41,17 +41,16 @@ TexteCool::TexteCool() : x(GetActiveGameViewWidth() + 320), t(0)
 
 void TexteCool::update()
 {
-	const int centerX = GetActiveGameViewWidth() / 2;
-	if (x > centerX) {
+	if (x == 320) {
+		t += 1;
+
+		if (t >= 350) {
+			x -= 16;
+			text_cool_free[nn] = true;
+		}
+	} else
 		x -= 16;
-		if (x <= centerX)
-			x = centerX; // snap to the center even when the width is odd
-	} else if (x == centerX && t < 350) {
-		++t;
-	} else {
-		x -= 16;
-		text_cool_free[nn] = true;
-	}
+
 }
 
 void TexteCool::affiche()

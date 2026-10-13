@@ -47,12 +47,6 @@ constexpr int RGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
 /**/
 #define DDBLT_COLORFILL (0x1 << 2)
 
-// PSP stages temporarily use all 480x272 pixels. All other scenes preserve
-// the centered, native-size 360x270 viewport. These are no-ops on desktop.
-void SetPspStageViewEnabled(bool enabled);
-bool IsPspStageViewEnabled();
-int GetActiveGameViewWidth();
-
 class Graphics {
    private:
 #if !defined(__PSP__)

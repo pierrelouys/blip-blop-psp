@@ -101,7 +101,7 @@ void EnnemiBisouZombi::onAvance()
 	if (my_phase) {
 		if (x - SPEED < xmin || mur_opaque(x - SPEED, y))
 			dir = SENS_DROITE;
-		else if (x + SPEED > offset + GAME_VIEW_WIDTH || mur_opaque(x + SPEED, y))
+		else if (x + SPEED > offset + 640 || mur_opaque(x + SPEED, y))
 			dir = SENS_GAUCHE;
 
 		if (dir == SENS_DROITE) {
@@ -285,7 +285,7 @@ void EnnemiBisouZombi::onRampe()
 	if (etape2 == 0) {
 		if (x - SPEED < xmin || mur_opaque(x - SPEED, y))
 			dir = SENS_DROITE;
-		else if (x + SPEED > offset + GAME_VIEW_WIDTH || mur_opaque(x + SPEED, y))
+		else if (x + SPEED > offset + 640 || mur_opaque(x + SPEED, y))
 			dir = SENS_GAUCHE;
 
 		if (dir == SENS_DROITE)

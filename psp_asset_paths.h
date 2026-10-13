@@ -5,8 +5,7 @@
 // On PSP, art/font banks must be converted before launch because render
 // coordinates and asset pixels are both scaled to 9/16. Resolve all data/
 // graphics/font bank paths to the converted mirror; do not silently fall back
-// to full-size art, which would change the intended sprite size in both the
-// centered 360x270 UI viewport and the wider stage viewport.
+// to full-size art, which would draw at the wrong size on a 360x270 target.
 inline std::string PSPResolveAssetPath(const char* input) {
     const std::string original = input ? input : "";
 #if defined(__PSP__)

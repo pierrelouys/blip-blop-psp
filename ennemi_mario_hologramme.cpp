@@ -80,7 +80,7 @@ void EnnemiMarioHologramme::onAvance()
 	if (x - speed < xmin || mur_opaque(x - speed, y)) {
 		dir = SENS_DROITE;
 		speed = 1;
-	} else if (x + speed > offset + GAME_VIEW_WIDTH - 40 || mur_opaque(x + speed, y)) {
+	} else if (x + speed > offset + 600 || mur_opaque(x + speed, y)) {
 		dir = SENS_GAUCHE;
 		speed = 1;
 	}
@@ -148,7 +148,7 @@ void EnnemiMarioHologramme::onCharge()
 		onAvance();
 		return;
 	}
-	else if ( x + speed > offset + GAME_VIEW_WIDTH || mur_opaque( x+speed, y))
+	else if ( x + speed > offset + 640 || mur_opaque( x+speed, y))
 	{
 		dir = SENS_GAUCHE;
 		speed=1;
@@ -204,7 +204,7 @@ void EnnemiMarioHologramme::onSaute()
 		speed = 1;
 	}
 
-	else if ((dir == SENS_DROITE) && (x + speed > offset + GAME_VIEW_WIDTH || mur_opaque(x + speed, y))) {
+	else if ((dir == SENS_DROITE) && (x + speed > offset + 640 || mur_opaque(x + speed, y))) {
 		dir = SENS_GAUCHE;
 		speed = 1;
 	}

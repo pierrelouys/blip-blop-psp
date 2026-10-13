@@ -17,8 +17,6 @@
 #ifndef _TexteCool_
 #define _TexteCool_
 
-#include "graphics.h"
-
 #ifndef TEXTE_COOL_CPP
 extern bool txt_cool_free[];
 #endif
@@ -39,7 +37,7 @@ public:
 
 	bool aDetruire()
 	{
-		return x <= -(GetActiveGameViewWidth() / 2);
+		return x <= -320;
 	};
 };
 

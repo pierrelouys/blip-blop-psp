@@ -100,7 +100,7 @@ void EnnemiRayman::onAvance()
 		}
 	} else if ((game_flag[0] <= 2) && (game_flag[1] == 0) /*&& (game_flag[2]>=0*/) {
 		if (game_flag[0] == 2) {
-			if ((pv > PV_SOUS_CRITIQUE) || ((pv > PV_CRITIQUE) && (poing1) && ((x - offset < 80) || (x - offset > GAME_VIEW_WIDTH - 40)))) {
+			if ((pv > PV_SOUS_CRITIQUE) || ((pv > PV_CRITIQUE) && (poing1) && ((x - offset < 80) || (x - offset > 600)))) {
 				// Si plus de plateformes on passe dans l'etat TOMBE
 				//
 				if (plat(x, y) == 0) {
@@ -114,7 +114,7 @@ void EnnemiRayman::onAvance()
 
 				if (x - RAYMAN_SPEED < xmin || mur_opaque(x - RAYMAN_SPEED, y)) {
 					dir = SENS_DROITE;
-				} else if (x + RAYMAN_SPEED > offset + GAME_VIEW_WIDTH - 40 || mur_opaque(x + RAYMAN_SPEED, y)) {
+				} else if (x + RAYMAN_SPEED > offset + 600 || mur_opaque(x + RAYMAN_SPEED, y)) {
 					dir = SENS_GAUCHE;
 				}
 				wait_for_attack++;
@@ -148,12 +148,12 @@ void EnnemiRayman::onAvance()
 					marche(-RAYMAN_SPEED);
 					pic = pbk_ennemis[209 + etape];
 				}
-			} else if ((pv > PV_CRITIQUE) && (x - offset >= 80) && (x - offset <= GAME_VIEW_WIDTH - 40)) {
+			} else if ((pv > PV_CRITIQUE) && (x - offset >= 80) && (x - offset <= 600)) {
 
 				if (poing1) {
 					Sprite* s;
 					//faire gicler le premier poing
-					if (x - offset > GAME_VIEW_WIDTH / 2) {
+					if (x - offset > 320) {
 						s = new MorceauRayman(230, -1 - rand() % 3, -3 - rand() % 3);
 					} else {
 						s = new MorceauRayman(230, 1 + rand() % 3, -3 - rand() % 3);
@@ -201,7 +201,7 @@ void EnnemiRayman::onAvance()
 				if (poing2) {
 					//faire gicler le second poing
 					Sprite * s;
-					if (x - offset > GAME_VIEW_WIDTH / 2) {
+					if (x - offset > 320) {
 						s = new MorceauRayman(231, -1 - rand() % 3, -3 - rand() % 3);
 					} else {
 						s = new MorceauRayman(231, 1 + rand() % 3, -3 - rand() % 3);
@@ -229,7 +229,7 @@ void EnnemiRayman::onAvance()
 
 				if (x - RAYMAN_SPEED < xmin || mur_opaque(x - RAYMAN_SPEED, y)) {
 					dir = SENS_DROITE;
-				} else if (x + RAYMAN_SPEED > offset + GAME_VIEW_WIDTH - 40 || mur_opaque(x + RAYMAN_SPEED, y)) {
+				} else if (x + RAYMAN_SPEED > offset + 600 || mur_opaque(x + RAYMAN_SPEED, y)) {
 					dir = SENS_GAUCHE;
 				}
 
@@ -247,7 +247,7 @@ void EnnemiRayman::onAvance()
 					pic = pbk_ennemis[258 + etape];
 				}
 
-			} else  if ((x - offset >= 80) && (x - offset <= GAME_VIEW_WIDTH - 40)) {
+			} else  if ((x - offset >= 80) && (x - offset <= 600)) {
 				if (pieds) {
 					//faire gicler les pieds
 					int vy = -3 - rand() % 3;
@@ -312,7 +312,7 @@ void EnnemiRayman::onMeure()
 	if ((etape == 0) && (ss_etape == 1)) {
 		//fait gicler la tete
 		Sprite * tete;
-		if (x - offset > GAME_VIEW_WIDTH / 2) {
+		if (x - offset > 320) {
 			tete = new MorceauTeteRayman(-1 - rand() % 3, -3 - rand() % 3);
 		} else {
 			tete = new MorceauTeteRayman(1 + rand() % 3, -3 - rand() % 3);

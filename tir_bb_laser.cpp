@@ -145,7 +145,7 @@ void TirBBLaser::affiche()
 
 		case 1:				// Bas/droite ---------------------------
 
-			while (nx > offset - 20 && nx < offset + GAME_VIEW_WIDTH + 20 &&
+			while (nx > offset - 20 && nx < offset + 660 &&
 			        ny > -50 && ny < 500 && !mur_opaque(nx, ny)) {
 				draw(nx, ny, pbk_bb[144 + etape]);
 				nx += 8;
@@ -160,20 +160,20 @@ void TirBBLaser::affiche()
 			r.left	 = 0;
 			r.bottom = 6;
 
-			if (xx + largeur > GAME_VIEW_WIDTH)
-				r.right = GAME_VIEW_WIDTH - xx;
+			if (xx + largeur > 640)
+				r.right = 640 - xx;
 			else
 				r.right = largeur;
 
 			backSurface->BltFast(xx, y, surf, &r, DDBLTFAST_NOCOLORKEY | DDBLTFAST_WAIT);
 
-			if (xx + largeur < GAME_VIEW_WIDTH)
+			if (xx + largeur < 640)
 				draw(x + largeur, y + 3, pbk_misc[74 + etape]);
 			break;
 
 		case 3:				// Haut/droite --------------------------
 
-			while (nx > offset - 20 && nx < offset + GAME_VIEW_WIDTH + 20 &&
+			while (nx > offset - 20 && nx < offset + 660 &&
 			        ny > -20 && ny < 500 && !mur_opaque(nx, ny)) {
 				draw(nx, ny, pbk_bb[148 + etape]);
 				nx += 8;
@@ -203,7 +203,7 @@ void TirBBLaser::affiche()
 
 		case 5:				// Haut/gauche --------------------------
 
-			while (nx > offset - 20 && nx < offset + GAME_VIEW_WIDTH + 20 &&
+			while (nx > offset - 20 && nx < offset + 660 &&
 			        ny > -20 && ny < 500 && !mur_opaque(nx, ny)) {
 				draw(nx, ny, pbk_bb[144 + etape]);
 				nx -= 8;
@@ -232,7 +232,7 @@ void TirBBLaser::affiche()
 
 		case 7:				// Bas/gauche ---------------------------
 
-			while (nx > offset - 20 && nx < offset + GAME_VIEW_WIDTH + 20 &&
+			while (nx > offset - 20 && nx < offset + 660 &&
 			        ny > -50 && ny < 500 && !mur_opaque(nx, ny)) {
 				draw(nx, ny, pbk_bb[148 + etape]);
 				nx -= 8;

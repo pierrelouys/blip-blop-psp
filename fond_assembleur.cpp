@@ -46,8 +46,8 @@ void FondAssembleur::affiche()
 	r.top		= etape;
 	r.left		= 0;
 
-	if (x + 75 > offset + GAME_VIEW_WIDTH)
-		largeur = offset + GAME_VIEW_WIDTH - x;
+	if (x + 75 > offset + 640)
+		largeur = offset + 640 - x;
 	else
 		largeur = 75;
 

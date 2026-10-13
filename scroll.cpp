@@ -38,14 +38,6 @@ int	xTex = 0;
 int	n_img = 0;
 int n_cache = 0;
 
-static int currentLogicalViewWidth() {
-#if defined(__PSP__)
-    return GetActiveGameViewWidth();
-#else
-    return 640;
-#endif
-}
-
 //-----------------------------------------------------------------------------
 
 void drawScrolling()
@@ -54,21 +46,13 @@ void drawScrolling()
 
 	// Pour éviter les mauvaises surprises
 	//
-#if defined(__PSP__)
-    // The full stage target is cleared here. The scrolling background fills
-    // the 480x270 region; drawAll duplicates its last row to reach 272 pixels.
-    if (IsPspStageViewEnabled() && backSurface)
-        backSurface->FillRect(nullptr, 0xff000000);
-#endif
-	const int viewWidth = currentLogicalViewWidth();
-	const int maxOffset = level_size > viewWidth ? level_size - viewWidth : 0;
 	if (offset < 0)
 		offset = 0;
-	else if (offset > maxOffset)
-		offset = maxOffset;
+	else if (offset > level_size - 640)
+		offset = level_size - 640;
 
 	int	x1 = offset % vbuffer_wide;
-	int x2 = (offset + viewWidth) % vbuffer_wide;
+	int x2 = (offset + 640) % vbuffer_wide;
 	int x3 = (offset + vbuffer_wide - 2) % vbuffer_wide;
 
 	r.top	= 0;
@@ -105,9 +89,9 @@ void drawScrolling()
 		}
 	}
 
-	if (x1 <= vbuffer_wide - viewWidth) {
+	if (x1 <= vbuffer_wide - 640) {
 		r.left	= x1;
-		r.right = x1 + viewWidth;
+		r.right = x1 + 640;
 
 		backSurface->BltFast(0, 0, videoA, &r, DDBLTFAST_WAIT | DDBLTFAST_NOCOLORKEY);
 	} else {
@@ -148,7 +132,6 @@ void drawScrolling()
 
 void updateScrolling(bool forceOk)
 {
-	const int viewWidth = currentLogicalViewWidth();
 	if (scroll_locked) {
 		if (offset < x_lock)
 			offset = x_lock;
@@ -163,7 +146,7 @@ void updateScrolling(bool forceOk)
 		}
 
 		x_moy /= list_joueurs.size();
-		x_moy -= viewWidth / 2;	// Center the player in the active stage viewport.
+		x_moy -= 320;	// Pour centrer (320=640/2)
 
 		if (x_moy > offset) {
 			if ((x_moy - offset) >= 2)
@@ -173,9 +156,8 @@ void updateScrolling(bool forceOk)
 		}
 	}
 
-	const int maxOffset = level_size > viewWidth ? level_size - viewWidth : 0;
 	if (offset < 0)
 		offset = 0;
-	else if (offset > maxOffset)
-		offset = maxOffset;
+	else if (offset > level_size - 640)
+		offset = level_size - 640;
 }

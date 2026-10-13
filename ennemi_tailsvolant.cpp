@@ -89,7 +89,7 @@ void EnnemiTailsvolant::onAvance()
 	if (x - speed < xmin || mur_opaque(x - speed, y)) {
 		dir = SENS_DROITE;
 		speed = 1;
-	} else if (x + speed > offset + GAME_VIEW_WIDTH || mur_opaque(x + speed, y)) {
+	} else if (x + speed > offset + 640 || mur_opaque(x + speed, y)) {
 		dir = SENS_GAUCHE;
 		speed = 1;
 	}
@@ -223,7 +223,7 @@ void EnnemiTailsvolant::onVolle()
 		ss_etape = 0;
 		onAvance();
 		return;
-	} else if (dir == SENS_DROITE && /*attack&&*/(x + speed > offset + GAME_VIEW_WIDTH || mur_opaque(x + speed, y))) {
+	} else if (dir == SENS_DROITE && /*attack&&*/(x + speed > offset + 640 || mur_opaque(x + speed, y))) {
 		dir = SENS_GAUCHE;
 		speed = 1;
 		etat = ETAT_AVANCE;
