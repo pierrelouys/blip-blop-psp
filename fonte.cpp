@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 #include <utility>
-#include "platform_sdl.h"
+#include <SDL2/SDL.h>
 
 #include "graphics.h"
 #include <string.h>

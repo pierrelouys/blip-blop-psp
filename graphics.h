@@ -4,7 +4,7 @@
 
 #include <iostream>
 
-#include "platform_sdl.h"
+#include <SDL2/SDL.h>
 
 #include "ben_debug.h"
 

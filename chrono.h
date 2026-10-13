@@ -3,7 +3,7 @@
 #include <cassert>
 #include <cstdint>
 
-#include "platform_sdl.h"
+#include <SDL2/SDL.h>
 
 class Chrono {
    private:

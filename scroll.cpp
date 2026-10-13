@@ -28,7 +28,7 @@
 #include "scroll.h"
 #include "ben_debug.h"
 #include "psp_render_scale.h"
-#include "platform_sdl.h"
+#include <SDL2/SDL.h>
 
 #include "couille.h"
 

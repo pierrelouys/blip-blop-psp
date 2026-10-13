@@ -92,32 +92,35 @@ bool Input::open(int flags)
 	setAlias(ALIAS_P1_SUPER, DIK_SPACE);
 #endif
 
-#if !defined(__PSP__)
 	SDL_JoystickEventState(SDL_TRUE);
+
 	this->n_joy = SDL_NumJoysticks();
 	if (this->n_joy < 0) this->n_joy = 0;
 	if (this->n_joy > MAX_JOY) this->n_joy = MAX_JOY;
-	for (int i = 0; i < n_joy; i++) {
+#if defined(__PSP__)
+	BB_DiagPrintf( "[BB-DIAG] input.open: SDL_NumJoysticks=%d\n", this->n_joy);
+	fflush(stderr);
+#endif
+
+	for (int i = 0; i < n_joy; i++)
+	{
 		js[i].handle = SDL_JoystickOpen(i);
 		const char *joyName = js[i].handle ? SDL_JoystickName(js[i].handle) : 0;
 		if (joyName) {
 			strncpy(this->js[i].name, joyName, sizeof(this->js[i].name) - 1);
 			this->js[i].name[sizeof(this->js[i].name) - 1] = '\0';
-		} else this->js[i].name[0] = '\0';
+		} else {
+			this->js[i].name[0] = '\0';
+		}
+
 		memset(this->js[i].buttons, 0, sizeof(this->js[i].buttons));
 		memset(&this->js[i].directions, 0, sizeof(this->js[i].directions));
-	}
-#else
-	// Physical PSP controls are mapped to the same virtual key state below;
-	// no SDL joystick/event subsystem is initialized on handheld builds.
-	this->n_joy = 0;
-	for (int i = 0; i < MAX_JOY; ++i) {
-		js[i].handle = NULL;
-		js[i].name[0] = '\0';
-		memset(js[i].buttons, 0, sizeof(js[i].buttons));
-		memset(&js[i].directions, 0, sizeof(js[i].directions));
-	}
+#if defined(__PSP__)
+		BB_DiagPrintf( "[BB-DIAG] input.open: joystick[%d]=%p name='%s'\n", i,
+		        (void*)js[i].handle, this->js[i].name);
+		fflush(stderr);
 #endif
+	}
 
 	/*if (dinput != NULL) {
 		debug << "Input::open->DINPUT déjà initialisé!\n";
@@ -222,7 +225,6 @@ bool Input::open(int flags)
 
 void Input::update()
 {
-#if !defined(__PSP__)
 	SDL_Event e;
 	while (SDL_PollEvent(&e)){
 
@@ -332,10 +334,10 @@ void Input::update()
 		}
 
 	}
-#endif // !__PSP__
 
 #if defined(__PSP__)
-	// Poll the native PSP controller and update virtual game keys.
+	// Poll PSP's controller after the SDL queue so the physical state is the
+	// final state written for these virtual keys on this update.
 	SceCtrlData pad;
 	memset(&pad, 0, sizeof(pad));
 	int ctrlRead = sceCtrlPeekBufferPositive(&pad, 1);
@@ -352,8 +354,9 @@ void Input::update()
 		const bool start = (b & PSP_CTRL_START) != 0;
 		const bool select = (b & PSP_CTRL_SELECT) != 0;
 
-		// Translate native PSP buttons to the game's saved key codes. The key
-		// values are project constants here; they are not SDL events.
+		// Mirror physical PSP buttons into the SDL key symbols consumed by the
+		// legacy game and menu code. Preserve the keyboard/special-key storage
+		// convention used by scanKey().
 		const auto setVirtualKey = [this](SDL_Keycode key, bool pressed) {
 			if ((unsigned int)key < 255u)
 				buffer[(unsigned int)key] = pressed ? 1 : 0;
@@ -366,10 +369,11 @@ void Input::update()
 		setVirtualKey(SDLK_RIGHT, right);
 		setVirtualKey(SDLK_RETURN, cross);
 		setVirtualKey(SDLK_PAUSE, start); // Start opens the pause menu.
+		setVirtualKey(SDLK_ESCAPE, start); // Start also resumes/closes the pause menu.
 		setVirtualKey(SDLK_LCTRL, cross);
 		setVirtualKey(SDLK_MENU, triangle);
 		setVirtualKey(SDLK_SPACE, square); // Cow bomb: Square, distinct from Jump (Triangle).
-		setVirtualKey(SDLK_ESCAPE, start || circle);
+		setVirtualKey(SDLK_ESCAPE, circle);
 		setVirtualKey(SDLK_F12, select && logging_to_file); // Debug god mode is opt-in with file logging.
 		setVirtualKey(SDLK_TAB, square);
 		setVirtualKey(SDLK_LALT, circle);

@@ -77,7 +77,7 @@ void Picture::LogLoadedBMP(const char* file)
         ? static_cast<long long>(surface->pitch) * surface->h : 0;
     BB_AssetEvent("LOAD", "bitmap-image", assetPath_.c_str(), bytes,
                   BB_AssetFileSize(file),
-                  "decoded pixel buffer pitch*height; surface metadata excluded");
+                  "decoded pixel buffer pitch*height; SDL metadata excluded");
 }
 
 //-----------------------------------------------------------------------------
