@@ -28,14 +28,7 @@ public:
 
 	inline virtual bool aReveiller()
 	{
-		// Level event activation coordinates were authored for a 640-logical-
-		// pixel viewport. The PSP stage view exposes extra world space on the
-		// right, so wake events when that additional strip enters the viewport
-		// rather than waiting until the camera's left edge reaches them. This
-		// also lets end-of-stage flags and the stork transition run before the
-		// wider camera reaches its earlier right-edge stop. Desktop stays as-is.
-		const int widerViewLead = GAME_VIEW_WIDTH - 640;
-		return (x_activation <= offset + widerViewLead);
+		return (x_activation <= offset);
 	};
 
 	inline virtual bool aActiver()
