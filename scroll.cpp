@@ -76,15 +76,7 @@ void drawScrolling()
 
 	
 
-	// The circular cache normally fills a look-ahead region wider than the
-	// visible level. At the final stage edge that look-ahead can extend beyond
-	// num_decor; never read imaginary screens (which made the background wrap
-	// or repeat near the end). The visible camera is already clamped to the
-	// final valid viewport, so loading stops once all real screens are cached.
-	while (n_img < scr_level_size &&
-	       (n_img < ((offset + vbuffer_wide - 2) / 640) ||
-	        ((next_x != ((x3 + 1) % vbuffer_wide)) &&
-	         (next_x != (x3 % vbuffer_wide))))) {
+	while (n_img < ((offset + vbuffer_wide - 2) / 640) || (n_img < scr_level_size && (next_x != ((x3 + 1) % vbuffer_wide)) && (next_x != ((x3) % vbuffer_wide)))) {
 
 		/*static int counter = 0;
 		char buf[128];
