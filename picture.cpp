@@ -208,17 +208,19 @@ void Picture::BlitTo(SDL::Surface * s, int x, int y) const
 
 	int x2 = x + xsize;
 	int y2 = y + ysize;
-
+	// PSP stages render a wider logical viewport than title/UI screens. Clip
+	// sprites against the active viewport, not the original 640px desktop view.
+	const int viewWidth = GetActiveGameViewWidth();
 
 	// S'il n'y a rien à afficher, on se casse tout de suite!
-	if (x > XPIC_MAX || x2 < 0 || y > YPIC_MAX || y2 < 0)
+	if (x >= viewWidth || x2 <= 0 || y >= YPIC_MAX || y2 <= 0)
 		return;
 
 	Rect	r;
 
 	r.left	= (x < 0) ? -x : 0;
 	r.top	= (y < 0) ? -y : 0;
-	r.right	= (x2 > XPIC_MAX) ? XPIC_MAX - x : xsize;
+	r.right	= (x2 > viewWidth) ? viewWidth - x : xsize;
 	r.bottom = (y2 > YPIC_MAX) ? YPIC_MAX - y : ysize;
 
 	if (x < 0) x = 0;
@@ -251,17 +253,18 @@ void Picture::PasteTo(SDL::Surface * s, int x, int y) const
 
 	int x2 = x + xsize;
 	int y2 = y + ysize;
-
+	// PasteTo shares the same world/UI viewport clipping as BlitTo.
+	const int viewWidth = GetActiveGameViewWidth();
 
 	// S'il n'y a rien à afficher, on se casse tout de suite!
-	if (x > XPIC_MAX || x2 < 0 || y > YPIC_MAX || y2 < 0)
+	if (x >= viewWidth || x2 <= 0 || y >= YPIC_MAX || y2 <= 0)
 		return;
 
 	Rect	r;
 
 	r.left	= (x < 0) ? -x : 0;
 	r.top	= (y < 0) ? -y : 0;
-	r.right	= (x2 > XPIC_MAX) ? XPIC_MAX - x : xsize;
+	r.right	= (x2 > viewWidth) ? viewWidth - x : xsize;
 	r.bottom = (y2 > YPIC_MAX) ? YPIC_MAX - y : ysize;
 
 	if (x < 0) x = 0;
