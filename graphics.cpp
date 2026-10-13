@@ -203,14 +203,9 @@ static void PspGuClear(unsigned int red, unsigned int green, unsigned int blue) 
 
 void Graphics::Init() {
 #if defined(__PSP__)
-    // Do not initialize SDL video on PSP: the screen and frame presentation
-    // are exclusively managed by GU. SDL still supplies timers/events/audio.
-    if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_AUDIO | SDL_INIT_EVENTS) == -1) {
-        throw std::runtime_error(std::string("Can't initialize SDL support services: ") +
-                                 SDL_GetError());
-    }
+    // PSP services are native: GU owns presentation; sceKernel supplies time,
+    // sceCtrl supplies input, and the native audio backend owns sound output.
     if (!InitPspGu()) {
-        SDL_Quit();
         throw std::runtime_error("Can't initialize PSP GU renderer");
     }
 #else
@@ -234,7 +229,6 @@ Graphics::~Graphics() {
         free(g_guList);
         g_guList = 0;
     }
-    SDL_Quit();
 #endif
 }
 

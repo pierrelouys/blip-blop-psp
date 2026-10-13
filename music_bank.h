@@ -57,7 +57,7 @@ class Mp3Music : public Music {
     void Play() const override { if (mp3_) FSOUND_Stream_Play(0, mp3_); }
     void Stop() const override { if (mp3_) FSOUND_Stream_Stop(mp3_); }
     void set_volume(int) override {
-        // SDL_mixer uses a global music volume; retain the old per-track no-op.
+        // The PSP-native music stream currently uses the hardware output volume.
     }
     bool IsLoaded() const override { return mp3_ != nullptr; }
 

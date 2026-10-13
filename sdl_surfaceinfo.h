@@ -1,5 +1,5 @@
 #pragma once
-#include <SDL2/SDL.h>
+#include "platform_sdl.h"
 
 namespace SDL
 {
