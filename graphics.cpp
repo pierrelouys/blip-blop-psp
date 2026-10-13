@@ -162,13 +162,22 @@ static void DrawPspTexturedQuad(const void* texture, int textureHeight,
                   kPspTextureWidth, texture);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
     sceGuTexFilter(GU_NEAREST, GU_NEAREST);
-    const GuTextureVertex vertices[2] = {
-        {0.0f, 0.0f, static_cast<float>(kPspViewportX), top, 0.0f},
-        {static_cast<float>(sourceWidth), static_cast<float>(sourceHeight),
-         static_cast<float>(kPspViewportX + kPspViewportWidth), bottom, 0.0f}
-    };
+    // Put GE source vertices in GU-managed display-list memory. A local stack
+    // array is not guaranteed to be cache-visible to the GE when the list runs.
+    GuTextureVertex* vertices = static_cast<GuTextureVertex*>(
+        sceGuGetMemory(2 * sizeof(GuTextureVertex)));
+    if (!vertices) return;
+    vertices[0] = GuTextureVertex{
+        0.0f, 0.0f, static_cast<float>(kPspViewportX), top, 0.0f};
+    vertices[1] = GuTextureVertex{
+        static_cast<float>(sourceWidth), static_cast<float>(sourceHeight),
+        static_cast<float>(kPspViewportX + kPspViewportWidth), bottom, 0.0f};
+
+    // Vertices already contain PSP screen-space coordinates; without
+    // GU_TRANSFORM_2D the GU interprets them as clip-space 3D coordinates and
+    // the quad is clipped away, resulting in a black screen.
     sceGuDrawArray(GU_SPRITES,
-                   GU_TEXTURE_32BITF | GU_VERTEX_32BITF,
+                   GU_TEXTURE_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
                    2, 0, vertices);
 }
 
