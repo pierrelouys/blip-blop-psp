@@ -27,6 +27,7 @@
 #include "globals.h"
 #include "scroll.h"
 #include "ben_debug.h"
+#include "psp_render_scale.h"
 #include <SDL2/SDL.h>
 
 #include "couille.h"
@@ -102,7 +103,28 @@ void drawScrolling()
 		r.left	= 0;
 		r.right = x2;
 
+#if defined(__PSP__)
+		// Use the exact physical split point calculated by the first blit.
+		// Independently rounding (vbuffer_wide - x1) can place this blit one
+		// pixel to the right when x1 is 8 modulo 16, leaving a vertical seam
+		// in the scrolling background near the end of a stage.
+		SDL_Rect sourceRect;
+		sourceRect.x = 0;
+		sourceRect.y = 0;
+		sourceRect.w = PSPScaleCoord(r.right) - PSPScaleCoord(r.left);
+		sourceRect.h = PSPScaleCoord(r.bottom) - PSPScaleCoord(r.top);
+		SDL_Rect destinationRect;
+		destinationRect.x = PSPScaleExtent(vbuffer_wide) - PSPScaleCoord(x1);
+		destinationRect.y = 0;
+		destinationRect.w = 0;
+		destinationRect.h = 0;
+		if (SDL_BlitSurface(videoA->Get(), &sourceRect,
+		                    backSurface->Get(), &destinationRect) != 0) {
+			debug << "Errore SDL_BlitSurface in scroll.cpp - " << SDL_GetError() << "\n";
+		}
+#else
 		backSurface->BltFast(vbuffer_wide - x1, 0, videoA, &r, DDBLTFAST_WAIT | DDBLTFAST_NOCOLORKEY);
+#endif
 	}
 }
 
