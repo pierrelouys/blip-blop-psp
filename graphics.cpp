@@ -203,11 +203,9 @@ static void PspGuClear(unsigned int red, unsigned int green, unsigned int blue) 
 
 void Graphics::Init() {
 #if defined(__PSP__)
-    // Do not initialize SDL video or event services on PSP. GU owns
-    // presentation; sceKernel supplies game timing and sceCtrl supplies input.
-    // Keep SDL's timer subsystem initialized for SDL_mixer compatibility while
-    // the legacy audio decoder remains in use during this migration stage.
-    if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_AUDIO) == -1) {
+    // Do not initialize SDL video on PSP: the screen and frame presentation
+    // are exclusively managed by GU. SDL still supplies timers/events/audio.
+    if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_AUDIO | SDL_INIT_EVENTS) == -1) {
         throw std::runtime_error(std::string("Can't initialize SDL support services: ") +
                                  SDL_GetError());
     }
