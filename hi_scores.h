@@ -8,6 +8,7 @@
 
 const int HS_NB_SCORES		= 10;
 const int HS_NAME_LENGTH	= 20;
+const int HS_NAME_INPUT_LENGTH	= 3;	// max chars entered for a new record
 
 class HiScores
 {

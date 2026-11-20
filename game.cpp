@@ -50,6 +50,7 @@
 #include "event_mi_fond.h"
 #include "event_music.h"
 #include "event_premier_plan.h"
+#include "psp_system.h"
 #include "event_rpg.h"
 #include "event_scroll_speed.h"
 #include "event_set_flag.h"
@@ -2662,6 +2663,25 @@ void Game::getName(Joueur* joueur, int ijoueur) {
         DDFlipV();
     }
 
+#if defined(__PSP__)
+    // Sony on-screen keyboard instead of the keyboard-scan loop.
+    if (PspOskStart("ENTER YOUR NAME (3 LETTERS)")) {
+        while (!app_killed && PspOskActive()) {
+            manageMsg();
+            pbk_inter[1]->PasteTo(backSurface, 0, 0);
+            DDFlipV();  // Graphics::Flip() pumps the OSK
+        }
+        char typed[HS_NAME_INPUT_LENGTH + 1];
+        if (PspOskGetResult(typed, HS_NAME_INPUT_LENGTH))
+            strcpy(name, typed);
+        else
+            strcpy(name, "AAA");
+    } else {
+        strcpy(name, "AAA");
+    }
+    key = DIK_RETURN;  // skip the desktop key-entry loop
+#endif
+
     while (!app_killed && key != DIK_RETURN) {
         manageMsg();
         checkRestore();
@@ -2702,6 +2722,7 @@ void Game::getName(Joueur* joueur, int ijoueur) {
         DDFlipV();  // primSurface->Flip( NULL, 0);
     }
 
+    name[HS_NAME_INPUT_LENGTH] = '\0';  // trim to 3 characters
     hi_scores.add(joueur->getScore(), name);
 }
 

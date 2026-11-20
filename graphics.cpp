@@ -3,6 +3,7 @@
 
 #include "errors.h"
 #include "psp_render_scale.h"
+#include "psp_system.h"
 #include <stdio.h>
 
 #if defined(__PSP__)
@@ -191,6 +192,7 @@ static void PspGuClear(unsigned int red, unsigned int green, unsigned int blue) 
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuFinish();
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
+    PspOskPump();  // Sony OSK draws over the finished frame
     sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
     if (!g_guDisplayEnabled) {

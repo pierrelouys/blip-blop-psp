@@ -23,6 +23,7 @@
 #include "lgx_packer.h"
 #include "music_bank.h"
 #include "picture.h"
+#include "psp_system.h"
 #include "picture_bank.h"
 #include "scroll.h"
 #include "sound_bank_bb.h"
@@ -476,6 +477,7 @@ static bool InitApp(int nCmdShow) {
 
 #undef main
 int main(int argc, char** argv) {
+    PspSystemInit();  // HOME-button exit callback (no-op off PSP)
     BB_DiagInit();
     BB_AssetLogInit();
     BB_DiagPrintf("[BB-DIAG] main: argc=%d\n", argc);
