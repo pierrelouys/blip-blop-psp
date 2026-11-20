@@ -1,3 +1,4 @@
+#include "config.h"
 #include "bb_diag.h"
 #include <cstdio>
 #include "options_panel.h"
@@ -55,6 +56,7 @@ void OptionsPanel::ToggleFileLogging() {
     logging_to_file = !logging_to_file;
     BB_SetFileLogging(logging_to_file);
     RefreshFileLogging();
+    save_BB3_settings();
 }
 
 int OptionsPanel::ProcessEvent() {
@@ -69,6 +71,7 @@ int OptionsPanel::ProcessEvent() {
         if (items_.focused() == 0) {
             vSyncOn = !vSyncOn;
             RefreshVsync();
+            save_BB3_settings();
 #if defined(__PSP__)
         } else if (items_.focused() == LOGGING_OPTION_INDEX) {
             ToggleFileLogging();
@@ -76,6 +79,7 @@ int OptionsPanel::ProcessEvent() {
         } else if (items_.focused() == 1) {
             fullscreen = !fullscreen;
             DDToggleFullscreen();
+            save_BB3_settings();
         } else if (items_.focused() == LOGGING_OPTION_INDEX) {
             ToggleFileLogging();
 #endif
@@ -86,6 +90,7 @@ int OptionsPanel::ProcessEvent() {
             case 0:
                 vSyncOn = !vSyncOn;
                 RefreshVsync();
+                save_BB3_settings();
                 break;
 #if defined(__PSP__)
             case 1:
@@ -101,6 +106,7 @@ int OptionsPanel::ProcessEvent() {
             case 1:
                 fullscreen = !fullscreen;
                 DDToggleFullscreen();
+                save_BB3_settings();
                 break;
             case 2:
                 ToggleFileLogging();

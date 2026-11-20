@@ -2,8 +2,9 @@
 
 #include <cstdarg>
 
-// Duplicates diagnostics to stderr (selected useful lines only) and to
-// bb-diagnostics.log in the application's current working directory.
+// Duplicates diagnostics to stderr (selected useful lines only) and to the
+// single log file BlipBlop.log (shared with the legacy `debug` stream and the
+// asset ledger) when file logging is enabled.
 void BB_DiagInit();
 // File logging is opt-in; stderr diagnostics remain available when disabled.
 void BB_SetFileLogging(bool enabled);
@@ -25,3 +26,6 @@ long long BB_AssetFileSize(const char* path);
 
 // Current newlib allocator statistics on PSP (heap, not kernel-partition free space).
 void BB_DiagMemorySnapshot(const char* context);
+
+// On-screen memory counter text (PSP: free heap, e.g. "12.3 MB"). Cached; resamples every 3 s.
+void BB_MemoryCounterText(char* text, unsigned size);

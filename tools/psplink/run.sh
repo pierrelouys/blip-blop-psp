@@ -2,9 +2,9 @@
 # Build Blip'n Blop as an unencrypted PRX and run it through PSPLink:
 # usbhostfs_pc serves dist/psplink as host0:/ and pspsh issues
 # `ldstart host0:/blipblop.prx`. The game reads data/ relative to host0:/ and
-# writes bb-diagnostics.log / bb-assets.log next to it (see bb_diag.cpp).
+# writes BlipBlop.log next to it (see bb_diag.cpp).
 #
-#   tools/psplink/run.sh               build, stage, launch, follow bb-diagnostics.log
+#   tools/psplink/run.sh               build, stage, launch, follow BlipBlop.log
 #   tools/psplink/run.sh --build-only  build and stage only
 #   PSPLINK_PORT=10000  JOBS=N  USBHOSTFS_SUDO=auto|0|1  (environment overrides; JOBS defaults to nproc)
 set -euo pipefail
@@ -15,7 +15,7 @@ APP="blipblop"
 MODE="${1:---push}"
 PORT="${PSPLINK_PORT:-10000}"
 HOST_DIR="$ROOT/dist/psplink"
-APP_LOG="$HOST_DIR/bb-diagnostics.log"
+APP_LOG="$HOST_DIR/BlipBlop.log"
 
 say() { printf '\033[1;34m[psplink]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -94,7 +94,7 @@ command -v timeout >/dev/null 2>&1 || die "timeout command not found."
 if is_wsl; then ensure_wsl_psp_attached; fi
 
 HOSTFS_LOG="$HOST_DIR/usbhostfs.log"
-# host0:/ maps directly to HOST_DIR. The app rewrites bb-diagnostics.log at every start, so
+# host0:/ maps directly to HOST_DIR. The app rewrites BlipBlop.log at every start, so
 # empty it now and follow it from line 1.
 : > "$APP_LOG"
 # usbhostfs_pc has to open the PSP's USB node read/write. sudo is asked for only when that is not already
@@ -166,8 +166,8 @@ if grep -qiE '(^|[^a-z])(error|fail(ed)?)([^a-z]|$)' <<<"$LOAD_OUTPUT"; then
 fi
 
 say "App launched. Controls: Square shoot, Cross jump, Circle cow bomb, Start menu."
-say "Log on the PC: $APP_LOG (PSP path: host0:/bb-diagnostics.log)"
-say "Following bb-diagnostics.log below (written only when file logging is enabled in the game options)."
+say "Log on the PC: $APP_LOG (PSP path: host0:/BlipBlop.log)"
+say "Following BlipBlop.log below (written only when file logging is enabled in the game options)."
 tail -n +1 -F "$APP_LOG" &
 LOG_TAIL_PID=$!
 say "Leave this terminal open to keep hostfs available. Press HOME on the PSP, then Ctrl-C here."

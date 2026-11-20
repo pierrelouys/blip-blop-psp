@@ -44,6 +44,7 @@ extern bool		winSet;
 
 void load_BB3_config(const char * cfg_file);
 void save_BB3_config(const char * cfg_file);
+void save_BB3_settings();  // save to the last-used config path (call after a setting changes)
 void set_default_config(bool reset_lang = false);
 
 #endif

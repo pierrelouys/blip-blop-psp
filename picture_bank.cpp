@@ -337,7 +337,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
             char failedAssetName[256];
             std::snprintf(failedAssetName, sizeof(failedAssetName), "%.180s#image[%d]", assetPath_.c_str(), i);
             BB_AssetEvent("FAIL", "graphics-image", failedAssetName, -1, (long long)size,
-                          "decode/surface allocation failed; estimated decoded bytes logged in bb-diagnostics.log");
+                          "decode/surface allocation failed; estimated decoded bytes logged in BlipBlop.log");
             GfxDiag("image[%d] decoder returned null; releasing partial bank", i);
             debug << "PictureBank::loadGFX() - surface à NULL\n";
             // Keep the original failure cleanup semantics (clear vector contents

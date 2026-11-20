@@ -1,6 +1,6 @@
 #include "bb_diag.h"
 #define NAME "Blip'n Blop"
-#define CONFIG_FILE "data/bb.cfg"
+#define CONFIG_FILE "bb.cfg"
 #define HISCORES_FILE "data/bb.scr"
 
 #define WIN32_LEAN_AND_MEAN

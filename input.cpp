@@ -380,28 +380,6 @@ void Input::update()
 		setVirtualKey(SDLK_SPACE, circle);      // Cow bomb: Circle.
 		setVirtualKey(SDLK_MENU, triangle);     // Menu back/cancel: Triangle.
 		setVirtualKey(SDLK_F12, select && logging_to_file); // Debug god mode is opt-in with file logging.
-
-		// Log only meaningful state changes; analog-stick noise won't flood the
-		// PPSSPP log. Direction bits: up=1, down=2, left=4, right=8.
-		const unsigned char directions = (up ? 1 : 0) | (down ? 2 : 0) |
-		                                 (left ? 4 : 0) | (right ? 8 : 0);
-		static unsigned int lastButtons = 0xFFFFFFFFu;
-		static unsigned char lastDirections = 0xFF;
-		if (b != lastButtons || directions != lastDirections) {
-			BB_DiagPrintf( "[BB-DIAG] input.pad: buttons=0x%08lx directions=0x%02x analog=(%u,%u) result=%d\n",
-			        (unsigned long)b, (unsigned int)directions,
-			        (unsigned int)pad.Lx, (unsigned int)pad.Ly, ctrlRead);
-			fflush(stderr);
-			lastButtons = b;
-			lastDirections = directions;
-		}
-	} else {
-		static bool warnedNoCtrl = false;
-		if (!warnedNoCtrl) {
-			BB_DiagPrintf( "[BB-DIAG] input.pad: sceCtrlPeekBufferPositive returned %d\n", ctrlRead);
-			fflush(stderr);
-			warnedNoCtrl = true;
-		}
 	}
 #endif
 

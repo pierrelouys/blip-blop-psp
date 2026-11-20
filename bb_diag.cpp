@@ -8,37 +8,38 @@
 
 #if defined(__PSP__)
 #include <malloc.h>
+#include <unistd.h>
+#include <stdint.h>
+#include <pspkernel.h>
 #endif
 
 namespace {
-FILE* g_diagFile = 0;
-FILE* g_assetFile = 0;
-bool g_diagInitTried = false;
-bool g_assetInitTried = false;
+#if defined(__PSP__)
+// Heap end is not exported by the SDK: measure it once, early, by filling the
+// (nearly empty) heap with chained blocks, reading sbrk(0), then freeing all.
+uintptr_t g_heapEnd = 0;
+void CalibrateHeapEnd() {
+    static const size_t steps[] = {256u * 1024u, 64u * 1024u, 16u * 1024u, 4u * 1024u};
+    void* head = 0;
+    for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        void* block;
+        while ((block = std::malloc(steps[i])) != 0) {
+            *(void**)block = head;
+            head = block;
+        }
+    }
+    void* brk = sbrk(0);
+    while (head) {
+        void* next = *(void**)head;
+        std::free(head);
+        head = next;
+    }
+    if (brk != (void*)-1) g_heapEnd = (uintptr_t)brk;
+}
+#endif
 bool g_fileLoggingEnabled = false;
 unsigned long long g_assetSequence = 0;
 long long g_assetKnownLiveBytes = 0;
-
-void EnsureAssetOpen() {
-    if (!g_fileLoggingEnabled || g_assetInitTried) return;
-    g_assetInitTried = true;
-    g_assetFile = std::fopen("bb-assets.log", "w");
-    if (!g_assetFile) g_assetFile = std::fopen("data/bb-assets.log", "w");
-    if (g_assetFile) {
-        std::fprintf(g_assetFile, "# Asset lifetime ledger; resident_bytes=-1 means unknown, not zero.\n");
-        std::fprintf(g_assetFile, "# seq action type path resident_bytes source_bytes known_live_resident_bytes note\n");
-        std::fflush(g_assetFile);
-    }
-}
-
-void EnsureOpen() {
-    if (!g_fileLoggingEnabled || g_diagInitTried) return;
-    g_diagInitTried = true;
-    // Relative to the same working directory used for data/*. If that fails,
-    // try inside data/ so the writable game directory can still be diagnosed.
-    g_diagFile = std::fopen("bb-diagnostics.log", "w");
-    if (!g_diagFile) g_diagFile = std::fopen("data/bb-diagnostics.log", "w");
-}
 
 bool EchoToPpsspp(const char* line) {
     // Keep per-image memory samples in the file; echo only useful checkpoints.
@@ -73,20 +74,13 @@ bool EchoToPpsspp(const char* line) {
 }
 
 void BB_DiagInit() {
+#if defined(__PSP__)
+    if (!g_heapEnd) CalibrateHeapEnd();
+#endif
     // File logging is deliberately disabled until the saved setting is read.
     // Diagnostics still go to stderr so startup failures remain observable.
-    if (g_diagFile) {
-        std::fclose(g_diagFile);
-        g_diagFile = 0;
-    }
-    if (g_assetFile) {
-        std::fclose(g_assetFile);
-        g_assetFile = 0;
-    }
     g_fileLoggingEnabled = false;
     SetDebugFileLogging(false);
-    g_diagInitTried = false;
-    g_assetInitTried = false;
     BB_DiagPrintf("[BB-DIAG] log: file logging disabled by default\n");
 }
 
@@ -94,36 +88,12 @@ void BB_SetFileLogging(bool enabled) {
     if (g_fileLoggingEnabled == enabled) return;
 
     g_fileLoggingEnabled = enabled;
-    SetDebugFileLogging(enabled);
-    if (!enabled) {
-        if (g_diagFile) {
-            std::fflush(g_diagFile);
-            std::fclose(g_diagFile);
-            g_diagFile = 0;
-        }
-        if (g_assetFile) {
-            std::fflush(g_assetFile);
-            std::fclose(g_assetFile);
-            g_assetFile = 0;
-        }
-        g_diagInitTried = true;
-        g_assetInitTried = true;
-        return;
-    }
-
-    // Start fresh logs only after the user opts in. A later opt-out closes both
-    // streams; opting in again starts a new session rather than appending stale data.
-    g_diagInitTried = false;
-    g_assetInitTried = false;
+    SetDebugFileLogging(enabled);  // the single log file: BlipBlop.log
     g_assetSequence = 0;
     g_assetKnownLiveBytes = 0;
-    EnsureOpen();
-    EnsureAssetOpen();
-    if (!g_diagFile)
-        std::fprintf(stderr, "[BB-DIAG] WARNING: file logging enabled but diagnostics log could not be opened\n");
-    if (!g_assetFile)
-        std::fprintf(stderr, "[BB-DIAG] WARNING: file logging enabled but asset log could not be opened\n");
-    BB_DiagPrintf("[BB-DIAG] log: file logging enabled\n");
+    if (enabled && !debug.is_open())
+        std::fprintf(stderr, "[BB-DIAG] WARNING: file logging enabled but BlipBlop.log could not be opened\n");
+    if (enabled) BB_DiagPrintf("[BB-DIAG] log: file logging enabled\n");
 }
 
 bool BB_FileLoggingEnabled() {
@@ -146,10 +116,9 @@ void BB_DiagVPrintf(const char* format, va_list args) {
         }
     }
 
-    if (g_fileLoggingEnabled) EnsureOpen();
-    if (g_fileLoggingEnabled && g_diagFile) {
-        std::fputs(line, g_diagFile);
-        std::fflush(g_diagFile);
+    if (g_fileLoggingEnabled && debug.is_open()) {
+        debug << line;
+        debug.flush();
     }
     if (EchoToPpsspp(line)) {
         std::fputs(line, stderr);
@@ -165,16 +134,12 @@ void BB_DiagPrintf(const char* format, ...) {
 }
 
 void BB_DiagFlush() {
-    if (g_diagFile) std::fflush(g_diagFile);
+    if (debug.is_open()) debug.flush();
     std::fflush(stderr);
 }
 
 void BB_DiagClose() {
-    if (g_diagFile) {
-        std::fflush(g_diagFile);
-        std::fclose(g_diagFile);
-        g_diagFile = 0;
-    }
+    if (debug.is_open()) debug.flush();
 }
 
 void BB_DiagMemorySnapshot(const char* context) {
@@ -208,22 +173,15 @@ void BB_DiagMemorySnapshot(const char* context) {
 
 
 void BB_AssetLogInit() {
-    if (g_assetFile) {
-        std::fclose(g_assetFile);
-        g_assetFile = 0;
-    }
-    g_assetInitTried = false;
+    // Asset events share BlipBlop.log; just restart the running totals.
     g_assetSequence = 0;
     g_assetKnownLiveBytes = 0;
-    // Don't create a file until logging is enabled in Settings (or loaded as
-    // enabled from the saved config).
-    if (g_fileLoggingEnabled) EnsureAssetOpen();
 }
 
 void BB_AssetLogClose() {
     // Keep the stream open until process exit: global sound/music/font objects
     // can be destroyed after main() returns and must still log their unloads.
-    if (g_assetFile) std::fflush(g_assetFile);
+    if (debug.is_open()) debug.flush();
 }
 
 long long BB_AssetFileSize(const char* path) {
@@ -239,9 +197,7 @@ long long BB_AssetFileSize(const char* path) {
 void BB_AssetEvent(const char* action, const char* type, const char* path,
                    long long residentBytes, long long sourceBytes,
                    const char* note) {
-    if (!g_fileLoggingEnabled) return;
-    EnsureAssetOpen();
-    if (!g_assetFile) return;
+    if (!g_fileLoggingEnabled || !debug.is_open()) return;
     const char* a = action ? action : "EVENT";
     const char* t = type ? type : "unknown";
     const char* p = path ? path : "(null)";
@@ -254,9 +210,34 @@ void BB_AssetEvent(const char* action, const char* type, const char* path,
         }
     }
     ++g_assetSequence;
-    std::fprintf(g_assetFile,
-        "%06llu %s type=%s path=\"%s\" resident_bytes=%lld source_bytes=%lld known_live_resident_bytes=%lld note=\"%s\"\n",
+    char line[1536];
+    std::snprintf(line, sizeof(line),
+        "[BB-ASSET] %06llu %s type=%s path=\"%s\" resident_bytes=%lld source_bytes=%lld known_live_resident_bytes=%lld note=\"%s\"\n",
         g_assetSequence, a, t, p, residentBytes, sourceBytes,
         g_assetKnownLiveBytes, note ? note : "");
-    std::fflush(g_assetFile);
+    debug << line;
+    debug.flush();
+}
+
+void BB_MemoryCounterText(char* text, unsigned size) {
+    if (!text || !size) return;
+#if defined(__PSP__)
+    static unsigned lastUs = 0;
+    static bool have = false;
+    static unsigned long long freeBytes = 0;
+    const unsigned now = sceKernelGetSystemTimeLow();
+    if (!have || (unsigned)(now - lastUs) >= 3000000u) {
+        lastUs = now;
+        have = true;
+        const struct mallinfo mi = mallinfo();
+        void* brk = sbrk(0);
+        unsigned long long room = 0;
+        if (brk != (void*)-1 && g_heapEnd > (uintptr_t)brk) room = g_heapEnd - (uintptr_t)brk;
+        freeBytes = (mi.fordblks > 0 ? (unsigned long long)mi.fordblks : 0ULL) + room;
+    }
+    const unsigned tenths = (unsigned)((freeBytes * 10ULL) / (1024ULL * 1024ULL));
+    std::snprintf(text, size, "%u.%u MB", tenths / 10u, tenths % 10u);
+#else
+    std::snprintf(text, size, "n/a");
+#endif
 }

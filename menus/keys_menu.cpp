@@ -1,3 +1,4 @@
+#include "config.h"
 #include "bb_diag.h"
 #include <cstdio>
 #include "keys_menu.h"
@@ -56,6 +57,7 @@ void KeysMenu::EditKey() {
 void KeysMenu::SetKey(int key) {
     state_ = State::Browsing;
     in.setAlias(std::get<2>(dat_[items_.focused()]), key);
+    save_BB3_settings();
     items_.ChangeEntry(items_.focused(), KeyText(items_.focused()));
 }
 
