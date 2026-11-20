@@ -176,6 +176,7 @@ static bool InitApp(int nCmdShow) {
     //------------------------------------------------------------------
 
     load_BB3_config(CONFIG_FILE);
+    save_BB3_config(CONFIG_FILE);  // always (re)write settings at startup
 
     //------------------------------------------------------------------
     //                      Charge les hi scores

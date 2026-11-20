@@ -10,6 +10,24 @@ static std::string DIK_to_string_us(int n);
 static std::string DIK_to_string_fr(int n);
 
 std::string DIK_to_string(int n) {
+#if defined(__PSP__)
+    // On PSP the "keys" are virtual: Input::update() mirrors physical buttons
+    // onto these key codes, so show the button names instead of keyboard keys.
+    switch (n) {
+        case DIK_UP:       return "D-PAD UP";
+        case DIK_DOWN:     return "D-PAD DOWN";
+        case DIK_LEFT:     return "D-PAD LEFT";
+        case DIK_RIGHT:    return "D-PAD RIGHT";
+        case DIK_LCONTROL: return "SQUARE";
+        case DIK_LALT:     return "CROSS";
+        case DIK_RETURN:   return "CROSS";
+        case DIK_SPACE:    return "CIRCLE";
+        case DIK_LMENU:    return "TRIANGLE";
+        case DIK_ESCAPE:   return "START";
+        case DIK_PAUSE:    return "START";
+        default: break;
+    }
+#endif
     if (lang_type == LANG_FR) {
         return DIK_to_string_fr(n);
     } else {

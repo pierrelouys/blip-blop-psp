@@ -14,7 +14,7 @@ jobs:
       - name: Configure PSP build
         run: cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" -DPSP=ON -DCMAKE_BUILD_TYPE=Release
       - name: Build EBOOT.PBP
-        run: cmake --build build --parallel 2
+        run: cmake --build build --parallel "$(nproc)"
       - name: Upload PSP executable
         uses: actions/upload-artifact@v4
         with:
