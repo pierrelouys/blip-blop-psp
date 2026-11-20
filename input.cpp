@@ -87,8 +87,11 @@ bool Input::open(int flags)
 	setAlias(ALIAS_P1_DOWN, DIK_DOWN);
 	setAlias(ALIAS_P1_LEFT, DIK_LEFT);
 	setAlias(ALIAS_P1_RIGHT, DIK_RIGHT);
+	// Square = shoot, Cross = jump, Circle = cow bomb. Jump uses its own
+	// virtual key (LALT) so Cross can still confirm in menus via RETURN while
+	// LMENU stays reserved for Triangle's back/cancel action.
 	setAlias(ALIAS_P1_FIRE, DIK_LCONTROL);
-	setAlias(ALIAS_P1_JUMP, DIK_LMENU);
+	setAlias(ALIAS_P1_JUMP, DIK_LALT);
 	setAlias(ALIAS_P1_SUPER, DIK_SPACE);
 #endif
 
@@ -367,16 +370,16 @@ void Input::update()
 		setVirtualKey(SDLK_DOWN, down);
 		setVirtualKey(SDLK_LEFT, left);
 		setVirtualKey(SDLK_RIGHT, right);
-		setVirtualKey(SDLK_RETURN, cross);
-		setVirtualKey(SDLK_PAUSE, start); // Start opens the pause menu.
-		setVirtualKey(SDLK_ESCAPE, start); // Start also resumes/closes the pause menu.
-		setVirtualKey(SDLK_LCTRL, cross);
-		setVirtualKey(SDLK_MENU, triangle);
-		setVirtualKey(SDLK_SPACE, square); // Cow bomb: Square, distinct from Jump (Triangle).
-		setVirtualKey(SDLK_ESCAPE, circle);
+		setVirtualKey(SDLK_RETURN, cross);      // Menu confirm: Cross.
+		// START is the only button that opens/closes the pause menu (and skips
+		// cutscenes); no face button may be mapped to ESCAPE or PAUSE.
+		setVirtualKey(SDLK_PAUSE, start);
+		setVirtualKey(SDLK_ESCAPE, start);
+		setVirtualKey(SDLK_LCTRL, square);      // Shoot: Square.
+		setVirtualKey(SDLK_LALT, cross);        // Jump: Cross.
+		setVirtualKey(SDLK_SPACE, circle);      // Cow bomb: Circle.
+		setVirtualKey(SDLK_MENU, triangle);     // Menu back/cancel: Triangle.
 		setVirtualKey(SDLK_F12, select && logging_to_file); // Debug god mode is opt-in with file logging.
-		setVirtualKey(SDLK_TAB, square);
-		setVirtualKey(SDLK_LALT, circle);
 
 		// Log only meaningful state changes; analog-stick noise won't flood the
 		// PPSSPP log. Direction bits: up=1, down=2, left=4, right=8.

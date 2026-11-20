@@ -197,7 +197,11 @@ void set_default_config(bool reset_lang)
 	in.setAlias(ALIAS_P1_LEFT, DIK_LEFT);
 	in.setAlias(ALIAS_P1_RIGHT, DIK_RIGHT);
 	in.setAlias(ALIAS_P1_FIRE, DIK_LCONTROL);
+#if defined(__PSP__)
+	in.setAlias(ALIAS_P1_JUMP, DIK_LALT); // PSP: Cross (see Input::update)
+#else
 	in.setAlias(ALIAS_P1_JUMP, DIK_LMENU);
+#endif
 	in.setAlias(ALIAS_P1_SUPER, DIK_SPACE);
 
 	in.setAlias(ALIAS_P2_UP, DIK_Q);
