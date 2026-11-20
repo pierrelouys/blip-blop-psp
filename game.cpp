@@ -1644,6 +1644,7 @@ void Game::drawDebugInfos() {
         if (fpsStart == 0) fpsStart = t;
         if (t - fpsStart >= 1000) {
             fpsShown = fpsFrames;
+            BB_DiagPerf(fpsShown);
             fpsFrames = 0;
             fpsStart = t;
         }

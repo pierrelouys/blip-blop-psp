@@ -41,6 +41,28 @@ bool g_fileLoggingEnabled = false;
 unsigned long long g_assetSequence = 0;
 long long g_assetKnownLiveBytes = 0;
 
+// Per-image / per-glyph / per-decode chatter that made the log ~15k lines.
+// Define BB_LOG_VERBOSE to get it back.
+bool IsFileNoise(const char* line) {
+#ifdef BB_LOG_VERBOSE
+    (void)line; return false;
+#else
+    if (std::strncmp(line, "[BB-DIAG] lgx:", 14) == 0) return true;
+    if (std::strncmp(line, "[BB-DIAG] gfx: image[", 21) == 0) return true;
+    if (std::strstr(line, "[BB-DIAG] memory: context='graphics image ")) return true;
+    return false;
+#endif
+}
+bool IsAssetNoise(const char* type) {
+#ifdef BB_LOG_VERBOSE
+    (void)type; return false;
+#else
+    return std::strcmp(type, "graphics-image") == 0 ||
+           std::strcmp(type, "font-glyph") == 0 ||
+           std::strcmp(type, "font-ui-glyph") == 0;
+#endif
+}
+
 bool EchoToPpsspp(const char* line) {
     // Keep per-image memory samples in the file; echo only useful checkpoints.
     if (std::strstr(line, "[BB-DIAG] memory:")) {
@@ -116,7 +138,7 @@ void BB_DiagVPrintf(const char* format, va_list args) {
         }
     }
 
-    if (g_fileLoggingEnabled && debug.is_open()) {
+    if (g_fileLoggingEnabled && debug.is_open() && !IsFileNoise(line)) {
         debug << line;
         debug.flush();
     }
@@ -201,6 +223,7 @@ void BB_AssetEvent(const char* action, const char* type, const char* path,
     const char* a = action ? action : "EVENT";
     const char* t = type ? type : "unknown";
     const char* p = path ? path : "(null)";
+    const bool quiet = IsAssetNoise(t);  // still tallied, just not written
     if (residentBytes >= 0) {
         if (std::strcmp(a, "LOAD") == 0 || std::strcmp(a, "ALLOC") == 0) {
             g_assetKnownLiveBytes += residentBytes;
@@ -210,6 +233,7 @@ void BB_AssetEvent(const char* action, const char* type, const char* path,
         }
     }
     ++g_assetSequence;
+    if (quiet) return;
     char line[1536];
     std::snprintf(line, sizeof(line),
         "[BB-ASSET] %06llu %s type=%s path=\"%s\" resident_bytes=%lld source_bytes=%lld known_live_resident_bytes=%lld note=\"%s\"\n",
@@ -217,6 +241,12 @@ void BB_AssetEvent(const char* action, const char* type, const char* path,
         g_assetKnownLiveBytes, note ? note : "");
     debug << line;
     debug.flush();
+}
+
+void BB_DiagPerf(int fps) {
+    char mem[24];
+    BB_MemoryCounterText(mem, sizeof(mem));
+    BB_DiagPrintf("[BB-DIAG] perf: fps=%d mem_free=%s", fps, mem);
 }
 
 void BB_MemoryCounterText(char* text, unsigned size) {

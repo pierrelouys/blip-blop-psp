@@ -29,3 +29,5 @@ void BB_DiagMemorySnapshot(const char* context);
 
 // On-screen memory counter text (PSP: free heap, e.g. "12.3 MB"). Cached; resamples every 3 s.
 void BB_MemoryCounterText(char* text, unsigned size);
+// One "perf: fps=N mem_free=X MB" log line; call once per second.
+void BB_DiagPerf(int fps);
