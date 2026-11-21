@@ -136,27 +136,71 @@ static bool InitPspGu() {
 static void CopyTextureRows(unsigned short* texture, int textureHeight,
                             const SDL_Surface* frame, int firstSourceRow,
                             int rowCount) {
+    // Write through the uncached alias of EDRAM (the same 0x40000000 trick the
+    // SDK samples use for VRAM). Through the cached mapping every store first
+    // fetched the line from slow VRAM; uncached sequential stores are combined
+    // by the write buffer and need no cache write-back afterwards.
+    unsigned short* const uncached = reinterpret_cast<unsigned short*>(
+        reinterpret_cast<uintptr_t>(texture) | 0x40000000u);
     const unsigned char* sourceBase =
         static_cast<const unsigned char*>(frame->pixels);
     const std::size_t rowBytes =
         static_cast<std::size_t>(frame->w) * sizeof(unsigned short);
+    const bool wordSized = (rowBytes & 3u) == 0;
+
+    auto copyRow = [&](int destRow, const unsigned char* source) {
+        unsigned short* destination = uncached + destRow * kPspTextureWidth;
+        if (wordSized && (reinterpret_cast<uintptr_t>(source) & 3u) == 0) {
+            const unsigned int* s = reinterpret_cast<const unsigned int*>(source);
+            unsigned int* d = reinterpret_cast<unsigned int*>(destination);
+            std::size_t words = rowBytes >> 2;
+            for (; words >= 4; words -= 4) {
+                d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3];
+                d += 4; s += 4;
+            }
+            while (words--) *d++ = *s++;
+        } else {
+            std::memcpy(destination, source, rowBytes);
+        }
+        // Two texels of edge padding are enough: the quads sample with
+        // GU_NEAREST at 1:1 and never read further right than the last column.
+        const unsigned short edge = reinterpret_cast<const unsigned short*>(
+            source)[frame->w - 1];
+        destination[frame->w] = edge;
+        if (frame->w + 1 < kPspTextureWidth) destination[frame->w + 1] = edge;
+    };
+
+    const unsigned char* lastSource = sourceBase;
     for (int row = 0; row < rowCount; ++row) {
-        unsigned short* destination = texture + row * kPspTextureWidth;
-        const unsigned char* source =
-            sourceBase + static_cast<std::size_t>(firstSourceRow + row) * frame->pitch;
-        std::memcpy(destination, source, rowBytes);
-        const unsigned short edge = destination[frame->w - 1];
-        for (int x = frame->w; x < kPspTextureWidth; ++x)
-            destination[x] = edge;
+        lastSource = sourceBase +
+            static_cast<std::size_t>(firstSourceRow + row) * frame->pitch;
+        copyRow(row, lastSource);
     }
-    // The bottom tile is only 14 rows in a 16-row texture; duplicate its last
-    // source row to keep filtering at the lower edge from sampling stale RAM.
-    for (int row = rowCount; row < textureHeight; ++row) {
-        unsigned short* destination = texture + row * kPspTextureWidth;
-        const unsigned short* previous = destination - kPspTextureWidth;
-        std::memcpy(destination, previous,
-                    kPspTextureWidth * sizeof(unsigned short));
+    // One padding row below the copied rows (the bottom tile is 14 rows in a
+    // 16-row texture), so nothing below the last row is ever stale.
+    if (rowCount > 0 && rowCount < textureHeight)
+        copyRow(rowCount, lastSource);
+}
+
+// The textured quads cover x 60..419, y 1..270 completely, so only the ring
+// around them needs clearing each frame instead of the whole 512x272 buffer.
+static void ClearScreenBorders() {
+    struct Strip { int x, y, w, h; };
+    const int viewportRight = kPspViewportX + kPspViewportWidth;
+    const int viewportBottom = kPspViewportY + kPspViewportHeight;
+    const Strip strips[4] = {
+        {0, 0, kPspViewportX, kPspScreenHeight},
+        {viewportRight, 0, kPspScreenWidth - viewportRight, kPspScreenHeight},
+        {kPspViewportX, 0, kPspViewportWidth, kPspViewportY},
+        {kPspViewportX, viewportBottom, kPspViewportWidth,
+         kPspScreenHeight - viewportBottom},
+    };
+    for (int i = 0; i < 4; ++i) {
+        if (strips[i].w <= 0 || strips[i].h <= 0) continue;
+        sceGuScissor(strips[i].x, strips[i].y, strips[i].w, strips[i].h);
+        sceGuClear(GU_COLOR_BUFFER_BIT);
     }
+    sceGuScissor(0, 0, kPspScreenWidth, kPspScreenHeight);
 }
 
 static void DrawPspTexturedQuad(const void* texture, int textureHeight,
@@ -481,8 +525,8 @@ void Graphics::Flip() {
             CopyTextureRows(g_guTextureBottom, kPspBottomTextureHeight,
                             frame, topRows, bottomRows);
         }
-        // The source and destination pages live in EDRAM. Flush CPU writes before
-        // the GE samples them, especially on physical PSP hardware.
+        // The texture pages were written through the uncached alias; this call
+        // also drains the write buffer before the GE samples them.
         sceKernelDcacheWritebackAll();
     }
 
@@ -495,7 +539,8 @@ void Graphics::Flip() {
     sceGuDisable(GU_DEPTH_TEST);
     sceGuDisable(GU_ALPHA_TEST);
     sceGuClearColor(0xff000000);
-    sceGuClear(GU_COLOR_BUFFER_BIT);
+    sceGuDisable(GU_TEXTURE_2D);
+    ClearScreenBorders();
     sceGuEnable(GU_TEXTURE_2D);
     DrawPspTexturedQuad(g_guTextureTop, kPspTopTextureHeight,
                         frame->w, topRows, static_cast<float>(kPspViewportY), splitY);

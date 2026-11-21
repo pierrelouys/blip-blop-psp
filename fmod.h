@@ -654,6 +654,8 @@ DLL_API unsigned int F_API BB_FSOUND_Sample_GetDecodedBytes(FSOUND_SAMPLE *sptr)
 DLL_API void F_API BB_FSOUND_Sample_Halt(FSOUND_SAMPLE *sptr);
 // Port-specific: start the stream silently and stop it again so one-time decoder start-up cost is paid now, not on first real play.
 DLL_API void F_API BB_FSOUND_Stream_Prewarm(FSOUND_STREAM *stream);
+// Port-specific: music volume, 0..255 (FMOD scale). Global, as only one music track plays at a time.
+DLL_API void F_API BB_FSOUND_Stream_SetVolume(FSOUND_STREAM *stream, int volume);
 
 /* ============================ */
 /* Channel control functions.   */

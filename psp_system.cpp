@@ -3,6 +3,7 @@
 #include "psp_system.h"
 
 #include <pspkernel.h>
+#include <psppower.h>
 #include <pspdebug.h>
 #include <psputility.h>
 #include <string.h>
@@ -46,6 +47,8 @@ bool g_oskActive = false;
 }  // namespace
 
 void PspSystemInit() {
+    // Explicit 222/222/111 MHz (PLL/CPU/bus), so every run uses the same clocks.
+    scePowerSetClockFrequency(222, 222, 111);
     int thid = sceKernelCreateThread("BBCallbackThread", CallbackThread, 0x11,
                                      0xFA0, PSP_THREAD_ATTR_USER, NULL);
     if (thid >= 0) sceKernelStartThread(thid, 0, NULL);

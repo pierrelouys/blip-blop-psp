@@ -38,6 +38,7 @@ struct PerfState {
 
 PerfState g;
 volatile int g_audioTid = 0;
+volatile int g_musicTid = 0;   // hardware-MP3 feeder thread (0 = none)
 bool g_audioTidLogged = false;
 
 u64 NowUs() {
@@ -61,7 +62,19 @@ u64 AudioRunUs(bool* ok) {
     st.size = sizeof(st);
     if (sceKernelReferThreadRunStatus(tid, &st) != 0) return 0;
     *ok = true;
-    return (static_cast<u64>(st.runClocks.hi) << 32) | st.runClocks.low;
+    u64 total = (static_cast<u64>(st.runClocks.hi) << 32) | st.runClocks.low;
+    // Add the music feeder thread, if there is one, so its work is reported as
+    // audio rather than charged to whichever game bucket it happened to preempt.
+    const int music = g_musicTid;
+    if (music > 0) {
+        SceKernelThreadRunStatus ms;
+        memset(&ms, 0, sizeof(ms));
+        ms.size = sizeof(ms);
+        if (sceKernelReferThreadRunStatus(music, &ms) == 0) {
+            total += (static_cast<u64>(ms.runClocks.hi) << 32) | ms.runClocks.low;
+        }
+    }
+    return total;
 #else
     return 0;
 #endif
@@ -262,6 +275,14 @@ void BB_PerfFrame() {
 #endif
 
     EmitLine(w);
+}
+
+void BB_PerfNoteMusicThread(int tid) {
+#if defined(__PSP__)
+    g_musicTid = tid;
+#else
+    (void)tid;
+#endif
 }
 
 void BB_PerfNoteAudioThread() {

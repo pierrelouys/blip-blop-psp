@@ -57,8 +57,9 @@ class Mp3Music : public Music {
     ~Mp3Music() override { if (mp3_) FSOUND_Stream_Close(mp3_); }
     void Play() const override { if (mp3_) FSOUND_Stream_Play(0, mp3_); }
     void Stop() const override { if (mp3_) FSOUND_Stream_Stop(mp3_); }
-    void set_volume(int) override {
-        // SDL_mixer uses a global music volume; retain the old per-track no-op.
+    void set_volume(int v) override {
+        // The port's music volume is global (one track plays at a time).
+        if (mp3_) BB_FSOUND_Stream_SetVolume(mp3_, v);
     }
     bool IsLoaded() const override { return mp3_ != nullptr; }
     void Prewarm() const override { if (mp3_) BB_FSOUND_Stream_Prewarm(mp3_); }

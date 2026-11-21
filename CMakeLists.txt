@@ -27,7 +27,11 @@ if(PSP)
     # Native PSP controller polling and GU-based display presentation. SDL's
     # window/renderer path is not built or initialized on PSP; SDL surface and
     # SDL_mixer code is retained during this migration step.
-    target_link_libraries(blipblop PRIVATE pspctrl pspgu pspge pspdisplay psputility)
+    # pspmp3 = sceMp3 (libmp3): music is decoded on the Media Engine. The avcodec/mp3
+    # PRX modules themselves are loaded at run time (sceUtilityLoadModule).
+    # pspaudio = sceAudio*: decoded music frames go straight to a hardware audio channel.
+    # psppower = scePowerSetClockFrequency.
+    target_link_libraries(blipblop PRIVATE pspctrl pspgu pspge pspdisplay psputility pspmp3 pspaudio psppower)
     # Keep the PSP import/NID sections intact. PSPSDK's post-link
     # psp-fixup-imports pass needs these sections and fails if linker GC drops
     # their metadata, even when the executable itself links successfully.

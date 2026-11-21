@@ -29,7 +29,7 @@ enum BBPerfBucket {
     BBP_SLEEP,        // blocked waiting for vblank
     BBP_LOG,          // diagnostics: file writes, stats gathering, on-screen text
     BBP_AUDIO_SYNC,   // game thread inside SDL_mixer API calls
-    BBP_AUDIO_SYNTH,  // audio thread CPU: music decode + channel mixing
+    BBP_AUDIO_SYNTH,  // audio thread CPU (channel mixing) + music feeder thread
     BBP_COUNT
 };
 
@@ -52,6 +52,9 @@ void BB_PerfFrame();
 
 // Called from the SDL_mixer post-mix hook (audio thread) to learn its thread id.
 void BB_PerfNoteAudioThread();
+// The hardware-MP3 feeder thread does audio work too (file reads, Media Engine
+// hand-off, ring copy): its run time is counted with the audio thread. 0 clears it.
+void BB_PerfNoteMusicThread(int tid);
 
 inline void BB_PerfBlit(int w, int h) {
     if (g_bbPerfActive && w > 0 && h > 0) {

@@ -129,9 +129,9 @@ bool MusicBank::open(const char* file, bool loop) {
         fflush(stderr);
     }
 
-    // The first Mix_PlayMusic() of a freshly opened stream can stall for over a
-    // second on the large track. Pay that here, while the level is still
-    // loading, instead of as a mid-level hitch. Set to false to skip.
+    // Run each track's real start-up path once (decoder init, first fill, first
+    // frames), without sound, while the level is still loading: a broken track
+    // fails here instead of mid-level. Set to false to skip.
     static const bool kPrewarmMusic = true;
     if (kPrewarmMusic) {
         for (std::size_t i = 0; i < musics_.size(); ++i)
