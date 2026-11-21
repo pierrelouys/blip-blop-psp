@@ -650,6 +650,8 @@ DLL_API signed char		F_API FSOUND_Sample_GetDefaults(FSOUND_SAMPLE *sptr, int *d
 DLL_API unsigned int	F_API FSOUND_Sample_GetMode(FSOUND_SAMPLE *sptr);
 // Port-specific exact decoded PCM payload size for the SDL_mixer FMOD compatibility layer.
 DLL_API unsigned int F_API BB_FSOUND_Sample_GetDecodedBytes(FSOUND_SAMPLE *sptr);
+// Port-specific: stop every mixer channel currently playing this sample (what freeing the sample did implicitly).
+DLL_API void F_API BB_FSOUND_Sample_Halt(FSOUND_SAMPLE *sptr);
 
 /* ============================ */
 /* Channel control functions.   */

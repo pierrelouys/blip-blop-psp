@@ -52,6 +52,8 @@ public:
 	void setVolume(int v);
 	void stop();
 	void close();
+	// Forget playback state (and stop this sample) without unloading it.
+	void resetPlayback();
 	unsigned long long residentBytes() const;
 
 };

@@ -671,20 +671,38 @@ SDL::Surface * LGXpacker::loadP8I(void * ptr, size_t size, int flags, int * vers
     size_t in = 0, out = 0;
     bool ok = true;
     unsigned char *dst = static_cast<unsigned char *>(raw->pixels);
+    // Row-wise fill: runs are written with memset/memcpy one scanline segment
+    // at a time, tracking (row pointer, column) instead of dividing the pixel
+    // index by the width for every pixel. Output is byte-identical.
+    const size_t width = (size_t)h->xsize;
+    const size_t pitch = (size_t)raw->pitch;
+    unsigned char *rowPtr = dst;
+    size_t col = 0;
     while (out < pixels && in < encodedSize) {
         const unsigned char token = encoded[in++];
         if (token & 0x80) {
-            const size_t count = (size_t)(token & 0x7f) + 1;
+            size_t count = (size_t)(token & 0x7f) + 1;
             if (in >= encodedSize || count > pixels - out) { ok = false; break; }
             const unsigned char value = encoded[in++];
-            for (size_t j = 0; j < count; ++j, ++out) {
-                dst[(out / h->xsize) * (size_t)raw->pitch + (out % h->xsize)] = value;
+            out += count;
+            while (count) {
+                const size_t n = count < width - col ? count : width - col;
+                std::memset(rowPtr + col, value, n);
+                col += n;
+                count -= n;
+                if (col == width) { col = 0; rowPtr += pitch; }
             }
         } else {
-            const size_t count = (size_t)token + 1;
+            size_t count = (size_t)token + 1;
             if (count > encodedSize - in || count > pixels - out) { ok = false; break; }
-            for (size_t j = 0; j < count; ++j, ++out) {
-                dst[(out / h->xsize) * (size_t)raw->pitch + (out % h->xsize)] = encoded[in++];
+            out += count;
+            while (count) {
+                const size_t n = count < width - col ? count : width - col;
+                std::memcpy(rowPtr + col, encoded + in, n);
+                in += n;
+                col += n;
+                count -= n;
+                if (col == width) { col = 0; rowPtr += pitch; }
             }
         }
     }

@@ -36,6 +36,10 @@ class SoundBank {
     std::vector<unsigned long long> residentEstimates_;
     bool assetResident_ = false;
 
+    // allowReuse: keep the resident samples when `nom_fic` is the bank that is
+    // already loaded (samples are read-only PCM); reload() forces a re-read.
+    bool loadSFXFile(const char* nom_fic, bool allowReuse);
+
    public:
     SoundBank() = default;
     virtual ~SoundBank();

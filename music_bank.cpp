@@ -28,6 +28,7 @@ void MusicBank::clear() {
     musics_.clear();
     musicPaths_.clear();
     musicFileSizes_.clear();
+    manifest_.clear();
 }
 
 bool MusicBank::open(const char* file, bool loop) {
@@ -40,6 +41,26 @@ bool MusicBank::open(const char* file, bool loop) {
         BB_DiagPrintf( "[BB-DIAG] musicbank.open: skipped because music is disabled\n");
         fflush(stderr);
         return true;
+    }
+
+    // Same manifest, same loop mode, every track opened: the streams are only
+    // handles on the files, so keep them (opening an MP3 stream costs a scan of
+    // the whole file) and just make sure nothing is playing.
+    if (file && !musics_.empty() && manifest_ == file && manifestLoop_ == loop) {
+        bool allOpen = true;
+        for (std::size_t i = 0; i < musics_.size(); ++i) {
+            if (!musics_[i] || !musics_[i]->IsLoaded() || i >= musicPaths_.size() ||
+                musicPaths_[i].empty()) {
+                allOpen = false;
+                break;
+            }
+        }
+        if (allOpen) {
+            stop();
+            BB_DiagPrintf("[BB-DIAG] musicbank.open: reuse file='%s' count=%lu (already open)\n",
+                          file, static_cast<unsigned long>(musics_.size()));
+            return true;
+        }
     }
 
     std::ifstream f(file, std::ios::in);
@@ -108,6 +129,8 @@ bool MusicBank::open(const char* file, bool loop) {
     }
 
     f.close();
+    manifest_ = file ? file : "";
+    manifestLoop_ = loop;
     BB_AssetEvent("UNLOAD", "music-manifest", file, 0, BB_AssetFileSize(file),
                   "manifest parsing complete; no persistent file buffer retained");
     BB_DiagPrintf( "[BB-DIAG] musicbank.open: end file='%s' count=%d\n",

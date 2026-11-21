@@ -182,6 +182,92 @@ Mix_Music* LoadMusicBySignature(const char* filename) {
               static_cast<void*>(music), Mix_GetError());
     return music;
 }
+
+// Fast path for WAVs that are already 16-bit PCM at the mixer's rate.
+// Mix_LoadWAV_RW builds an SDL audio converter for every sample; for this
+// layout the whole conversion is (at most) mono -> stereo duplication, which is
+// done here directly with the same result. Anything else (other rates, 8-bit,
+// ADPCM, unusual chunk layouts) returns nullptr and the caller falls back to
+// SDL_mixer unchanged.
+static Uint32 BBRead32(const Uint8* p) {
+    return (Uint32)p[0] | ((Uint32)p[1] << 8) | ((Uint32)p[2] << 16) | ((Uint32)p[3] << 24);
+}
+static Uint32 BBRead16(const Uint8* p) { return (Uint32)p[0] | ((Uint32)p[1] << 8); }
+
+static Mix_Chunk* LoadPcmWavFast(const void* memory, int length) {
+#if SDL_BYTEORDER != SDL_LIL_ENDIAN
+    (void)memory; (void)length;
+    return nullptr;
+#else
+    int devFreq = 0, devChannels = 0;
+    Uint16 devFormat = 0;
+    if (!Mix_QuerySpec(&devFreq, &devFormat, &devChannels)) return nullptr;
+    if (devFormat != AUDIO_S16SYS || devChannels != 2) return nullptr;
+    const Uint8* data = static_cast<const Uint8*>(memory);
+    if (!data || length < 12 || std::memcmp(data, "RIFF", 4) != 0 ||
+        std::memcmp(data + 8, "WAVE", 4) != 0)
+        return nullptr;
+
+    const Uint8* p = data + 12;
+    const Uint8* end = data + length;
+    bool haveFmt = false;
+    Uint32 tag = 0, channels = 0, rate = 0, bits = 0;
+    const Uint8* pcm = nullptr;
+    size_t pcmBytes = 0;
+    while (end - p >= 8) {
+        const Uint32 size = BBRead32(p + 4);
+        const Uint8* body = p + 8;
+        const size_t avail = static_cast<size_t>(end - body);
+        if (std::memcmp(p, "fmt ", 4) == 0) {
+            if (size < 16 || avail < 16) return nullptr;
+            tag = BBRead16(body);
+            channels = BBRead16(body + 2);
+            rate = BBRead32(body + 4);
+            bits = BBRead16(body + 14);
+            haveFmt = true;
+        } else if (std::memcmp(p, "data", 4) == 0) {
+            if (size > avail) return nullptr;  // truncated: let SDL decide
+            pcm = body;
+            pcmBytes = size;
+            break;
+        }
+        const size_t advance = static_cast<size_t>(size) + (size & 1U);
+        if (advance > avail) return nullptr;
+        p = body + advance;
+    }
+    if (!haveFmt || !pcm || tag != 1 || bits != 16 || (channels != 1 && channels != 2) ||
+        rate != static_cast<Uint32>(devFreq))
+        return nullptr;
+
+    const size_t frames = pcmBytes / (channels * 2U);
+    if (frames == 0) return nullptr;
+    const size_t outBytes = frames * 4U;
+
+    Mix_Chunk* chunk = static_cast<Mix_Chunk*>(SDL_malloc(sizeof(Mix_Chunk)));
+    if (!chunk) return nullptr;
+    Uint8* out = static_cast<Uint8*>(SDL_malloc(outBytes));
+    if (!out) {
+        SDL_free(chunk);
+        return nullptr;
+    }
+    if (channels == 2) {
+        std::memcpy(out, pcm, outBytes);
+    } else {
+        for (size_t i = 0; i < frames; ++i) {
+            const Uint8 lo = pcm[i * 2], hi = pcm[i * 2 + 1];
+            out[i * 4 + 0] = lo;
+            out[i * 4 + 1] = hi;
+            out[i * 4 + 2] = lo;
+            out[i * 4 + 3] = hi;
+        }
+    }
+    chunk->allocated = 1;  // Mix_FreeChunk() releases abuf and the chunk
+    chunk->abuf = out;
+    chunk->alen = static_cast<Uint32>(outBytes);
+    chunk->volume = MIX_MAX_VOLUME;
+    return chunk;
+#endif
+}
 }  // namespace
 
 // Small FMOD 3 compatibility layer backed by SDL_mixer. The game only uses a
@@ -210,8 +296,11 @@ FSOUND_SAMPLE* FSOUND_Sample_Load(int, const char* source,
             delete sample;
             return nullptr;
         }
-        SDL_RWops* rw = SDL_RWFromConstMem(source, memlength);
-        sample->chunk = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
+        sample->chunk = LoadPcmWavFast(source, memlength);
+        if (!sample->chunk) {
+            SDL_RWops* rw = SDL_RWFromConstMem(source, memlength);
+            sample->chunk = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
+        }
     } else {
         sample->chunk = source ? Mix_LoadWAV(source) : nullptr;
     }
@@ -247,6 +336,14 @@ void FSOUND_Sample_Free(FSOUND_SAMPLE* sample) {
 
 unsigned int BB_FSOUND_Sample_GetDecodedBytes(FSOUND_SAMPLE* sample) {
     return sample && sample->chunk ? static_cast<unsigned int>(sample->chunk->alen) : 0U;
+}
+
+void BB_FSOUND_Sample_Halt(FSOUND_SAMPLE* sample) {
+    if (!sample || !sample->chunk) return;
+    const int count = Mix_AllocateChannels(-1);
+    for (int i = 0; i < count; ++i) {
+        if (Mix_Playing(i) && Mix_GetChunk(i) == sample->chunk) Mix_HaltChannel(i);
+    }
 }
 
 FSOUND_STREAM* FSOUND_Stream_OpenFile(const char* filename,

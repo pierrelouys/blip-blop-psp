@@ -34,6 +34,7 @@
 #include "ben_debug.h"
 #include "dd_gfx.h"
 #include "lgx_packer.h"
+#include "bb_fileio.h"
 
 PictureBank::PictureBank() : flag_fic(0), trans_fic(true) {}
 
@@ -224,9 +225,20 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
                   file ? file : "(null)");
     BB_DiagMemorySnapshot(memoryContext);
     std::string resolvedPath = PSPResolveAssetPath(file);
+    // Same bank, same decode flags: the surfaces are never written to after
+    // load (draws only read them), so consecutive levels that name the same
+    // art bank (e.g. snufenn.gfx for snuf1 -> snuf2) keep what is resident.
+    if (!tab_.empty() && !filename_.empty() && filename_ == resolvedPath &&
+        flag_fic == flag && trans_fic == trans) {
+        GfxDiag("load reuse path='%s' images=%lu (already resident)",
+                file ? file : "(null)", static_cast<unsigned long>(tab_.size()));
+        return true;
+    }
 // PSP art banks must come from the converted data directory.
     GfxDiag("load begin path='%s' resolved='%s'", file ? file : "(null)", resolvedPath.c_str());
-    std::ifstream fic(resolvedPath.c_str(), std::ios::binary);
+    std::vector<char> ioBuffer;  // declared before `fic` so it outlives the stream
+    std::ifstream fic;
+    BBOpenBufferedRead(fic, ioBuffer, resolvedPath.c_str());
     if (!fic.good()) {
         BB_AssetEvent("FAIL", "graphics-bank", resolvedPath.c_str(), -1,
                       BB_AssetFileSize(resolvedPath.c_str()), "could not open graphics bank");
@@ -264,8 +276,10 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
     tab_.resize((size_t)nb_pic);
 
     unsigned long long decodedBytesTotal = 0;
+    // Track the file position arithmetically; tellg() is an lseek syscall.
+    std::streamoff streamPos = (std::streamoff)sizeof(int);
     for (int i = 0; i < nb_pic; i++) {
-        const std::streamoff recordOffset = fic.tellg();
+        const std::streamoff recordOffset = streamPos;
         int size = -1;
         // Hot-spot coordinates and packed image size.
         fic.read(reinterpret_cast<char*>(&xspot), sizeof(xspot));
@@ -277,7 +291,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
             return false;
         }
 
-        const std::streamoff dataOffset = fic.tellg();
+        const std::streamoff dataOffset = recordOffset + 3 * (std::streamoff)sizeof(int);
         if (dataOffset < 0 || dataOffset > fileSize ||
             (std::streamoff)size > fileSize - dataOffset) {
             GfxDiag("image[%d] payload outside file record=%lld data=%lld size=%d fileSize=%lld",
@@ -299,6 +313,7 @@ bool PictureBank::loadGFX(const char* file, int flag, bool trans) {
             free(ptr);
             return false;
         }
+        streamPos = dataOffset + size;
 
         unsigned long long imageDecodedBytes = 0;
         int logicalWidth = 0, logicalHeight = 0;

@@ -70,6 +70,8 @@ class MusicBank {
     std::vector<std::unique_ptr<Music>> musics_;
     std::vector<std::string> musicPaths_;
     std::vector<long long> musicFileSizes_;
+    std::string manifest_;       // manifest the current tracks were opened from
+    bool manifestLoop_ = true;   // loop flag they were opened with
 
    public:
     MusicBank() = default;

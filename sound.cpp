@@ -149,6 +149,14 @@ void Sound::close()
     }
 }
 
+void Sound::resetPlayback()
+{
+    if (sample)
+        BB_FSOUND_Sample_Halt(sample);
+    channel = -1;
+    cpt_loop = 0;
+}
+
 unsigned long long Sound::residentBytes() const
 {
     // The SDL_mixer compatibility layer exposes the decoded PCM payload size.

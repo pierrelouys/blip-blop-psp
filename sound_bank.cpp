@@ -28,6 +28,7 @@
 #include "sound.h"
 #include "sound_bank.h"
 #include "bb_diag.h"
+#include "bb_fileio.h"
 #include <cstdio>
 
 //-----------------------------------------------------------------------------
@@ -60,18 +61,37 @@ void SoundBank::clear() {
 
 void SoundBank::reload() {
     if (!filename_.empty()) {
-        loadSFX(filename_.c_str());
+        loadSFXFile(filename_.c_str(), false);
     }
 }
 
-bool SoundBank::loadSFX(const char* nom_fic) {
+bool SoundBank::loadSFX(const char* nom_fic) { return loadSFXFile(nom_fic, true); }
+
+bool SoundBank::loadSFXFile(const char* nom_fic, bool allowReuse) {
     int n_buff;  // Nombre de buffers
     int taille;  // Taille d'un WAV
     void* ptr;
     // Preserve the path when reload() passes filename_.c_str(): clear() resets filename_.
     const std::string sourceName = nom_fic ? nom_fic : "";
 
-    std::ifstream fh(sourceName.c_str(), std::ios::binary);
+    // Same bank as the one already resident (e.g. smurf.sfx for snuf1 -> snuf2):
+    // the decoded samples are never modified, so keep them and only reset
+    // playback state. Banks with a failed/empty sample are re-read in full.
+    if (allowReuse && assetResident_ && !tab_.empty() && sourceName == filename_ &&
+        residentEstimates_.size() == tab_.size()) {
+        bool intact = true;
+        for (std::size_t i = 0; i < tab_.size(); ++i) {
+            if (!tab_[i] || residentEstimates_[i] == 0ULL) { intact = false; break; }
+        }
+        if (intact) {
+            for (std::size_t i = 0; i < tab_.size(); ++i) tab_[i]->resetPlayback();
+            return true;
+        }
+    }
+
+    std::vector<char> ioBuffer;  // declared before `fh` so it outlives the stream
+    std::ifstream fh;
+    BBOpenBufferedRead(fh, ioBuffer, sourceName.c_str());
 
     if (!fh.good()) {
         BB_AssetEvent("FAIL", "sound-bank", sourceName.c_str(), -1,
