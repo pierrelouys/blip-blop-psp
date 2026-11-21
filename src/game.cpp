@@ -85,24 +85,6 @@
 
 Personnage dummyPlayer;
 
-// Deliberate diagnostic stop. The file is flushed before waiting; a fresh
-// button press resumes, then the normal code path continues.
-static void BB_DiagPauseForInput(const char* reason) {
-    // Diagnostic waits are opt-in with file logging; normal play never blocks
-    // on a debugging prompt when the setting is off.
-    if (!BB_FileLoggingEnabled()) return;
-    BB_DiagPrintf("[BB-DIAG] gameplay: PAUSE reason='%s'; press any PSP button to continue\n", reason);
-    BB_DiagFlush();
-    if (backSurface != NULL) {
-        fnt_cool.printC(backSurface, 320, 430, "DIAGNOSTIC PAUSE - PRESS ANY BUTTON");
-        DDFlipV();
-    }
-    in.waitClean();
-    const unsigned int key = in.waitKey();
-    BB_DiagPrintf("[BB-DIAG] gameplay: PAUSE resumed key=0x%08x reason='%s'\n", key, reason);
-    in.waitClean();
-}
-
 static std::string g_assetLevelPath;
 
 //-----------------------------------------------------------------------------
@@ -146,14 +128,12 @@ void Game::jouePartie(int nbj, int idj) {
     if (partieLoaded) BB_DiagPrintf("[BB-DIAG] gameplay: loaded part count=%d\n", nb_part);
     if (!partieLoaded) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: global asset or data/bb.lst loading returned false\n");
-        BB_DiagPauseForInput("chargePartie failed before any level could start; see BlipBlop.log");
         releasePartie();
         BB_DiagPrintf("[BB-DIAG] gameplay: jouePartie returning after chargePartie failure\n");
         return;
     }
     if (nb_part <= 0) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED before first level: data/bb.lst has zero parts\n");
-        BB_DiagPauseForInput("data/bb.lst has no parts; see BlipBlop.log");
         releasePartie();
         return;
     }
@@ -222,7 +202,6 @@ void Game::jouePartie(int nbj, int idj) {
                   i, nb_part, firstLevelDispatched ? 1 : 0, letsgo ? 1 : 0, app_killed ? 1 : 0);
     if (!firstLevelDispatched && !app_killed) {
         BB_DiagPrintf("[BB-DIAG] gameplay: FAILED: part list completed/stopped without dispatching any PART_LEVEL\n");
-        BB_DiagPauseForInput("no PART_LEVEL entry was dispatched; see BlipBlop.log");
     }
     if (letsgo && !app_killed) {
         MusicBank mbk;
@@ -634,7 +613,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     if (!fic.good()) {
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED opening level file='%s'\n", nom_niveau ? nom_niveau : "(null)");
         debug << "Game::chargeNiveau() -> Cannot load <" << nom_niveau << ">\n";
-        BB_DiagPauseForInput("chargeNiveau could not open the level file; see BlipBlop.log");
         return false;
     }
     BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau opened level file='%s'\n", nom_niveau);
@@ -664,7 +642,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
     if (!pbk_decor.loadGFX(buffer2, DDSURF_SYSTEM, false)) {
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading background file='%s'\n", buffer2);
         debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as background\n";
-        BB_DiagPauseForInput("level background failed to load; see BlipBlop.log");
         return false;
     }
     BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau background load OK file='%s'\n", buffer2);
@@ -682,7 +659,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         if (!pbk_niveau.loadGFX(buffer2, mem_flag)) {
             BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading level graphics file='%s'\n", buffer2);
             debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as level stuff\n";
-            BB_DiagPauseForInput("level graphics failed to load; see BlipBlop.log");
             return false;
         }
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau level graphics load OK file='%s'\n", buffer2);
@@ -701,7 +677,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         if (!pbk_ennemis.loadGFX(buffer2, mem_flag)) {
             BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading enemy graphics file='%s'\n", buffer2);
             debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as ennemies\n";
-            BB_DiagPauseForInput("enemy graphics failed to load; see BlipBlop.log");
             return false;
         }
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau enemy graphics load OK file='%s'\n", buffer2);
@@ -721,7 +696,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         if (!sbk_niveau.loadSFX(buffer2)) {
             BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading sound effects file='%s'\n", buffer2);
             debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as SBK\n";
-            BB_DiagPauseForInput("level sound effects failed to load; see BlipBlop.log");
             return false;
         }
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau sound effects load OK file='%s'\n", buffer2);
@@ -742,7 +716,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
             if (!mbk_niveau.open(buffer2)) {
                 BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading music bank file='%s'\n", buffer2);
                 debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as MKB\n";
-                BB_DiagPauseForInput("level music bank failed to load; see BlipBlop.log");
                 return false;
             }
             BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau music bank load OK file='%s'\n", buffer2);
@@ -777,7 +750,6 @@ bool Game::chargeNiveau(const char* nom_niveau) {
         if (!pbk_rpg.loadGFX(buffer2, mem_flag)) {
             BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau FAILED loading RPG graphics file='%s'\n", buffer2);
             debug << "Game::chargeNiveau() -> Cannot load " << buffer2 << " as RPG GFX\n";
-            BB_DiagPauseForInput("level RPG graphics failed to load; see BlipBlop.log");
             return false;
         }
         BB_DiagPrintf("[BB-DIAG] gameplay: chargeNiveau RPG graphics load OK file='%s'\n", buffer2);
@@ -3043,7 +3015,6 @@ void Game::go() {
 
             BB_DiagPrintf("[BB-DIAG] gameplay: Game::go observed jouePartie RETURN; title menu will resume after diagnostic pause; r=%d app_killed=%d\n",
                           r, app_killed ? 1 : 0);
-            BB_DiagPauseForInput("jouePartie returned; title menu will resume after this pause; see BlipBlop.log");
 
             menu.stop();
             menu.start();

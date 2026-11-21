@@ -620,7 +620,7 @@ SDL::Surface * LGXpacker::loadLGX(void * ptr, int flags, int * version)
 }
 
 
-// Decode the PSP indexed format produced by tools/convert_psp.pyw.
+// Decode the PSP indexed format produced by tools/assetconv/assetconv.cpp.
 // Payload: 10-byte P8I header, optionally a 5-byte v2 logical-size/source-
 // format extension, then a 768-byte RGB palette and PackBits-style byte RLE.
 SDL::Surface * LGXpacker::loadP8I(void * ptr, size_t size, int flags, int * version)

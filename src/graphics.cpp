@@ -46,6 +46,8 @@ const unsigned int kPspFramebufferBytes =
 // texture pages are 2 bytes per pixel.
 const unsigned int kPspTopTextureBytes =
     kPspTextureWidth * kPspTopTextureHeight * sizeof(unsigned short);
+const unsigned int kPspDepthBytes =
+    kPspGuBufferWidth * kPspScreenHeight * sizeof(unsigned short);
 
 unsigned int* g_guList = 0;
 unsigned short* g_guTextureTop = 0;
@@ -69,7 +71,8 @@ static bool InitPspGu() {
     const unsigned int vramRequired = 2 * kPspFramebufferBytes +
                                      kPspTopTextureBytes +
                                      kPspTextureWidth * kPspBottomTextureHeight *
-                                         sizeof(unsigned short);
+                                         sizeof(unsigned short) +
+                                     kPspDepthBytes;
     if (sceGeEdramGetSize() < vramRequired) {
         BB_DiagPrintf("[BB-DIAG] GU init failed: EDRAM size=%u, required=%u\n",
                       sceGeEdramGetSize(), vramRequired);
@@ -114,6 +117,15 @@ static bool InitPspGu() {
     sceGuDrawBuffer(GU_PSM_8888, g_guFramebuffer0, kPspGuBufferWidth);
     sceGuDispBuffer(kPspScreenWidth, kPspScreenHeight,
                     g_guFramebuffer1, kPspGuBufferWidth);
+    // 16-bit depth buffer after the texture pages. The game draws with depth
+    // test off; only the Sony OSK dialog needs it.
+    sceGuDepthBuffer(reinterpret_cast<void*>(2 * kPspFramebufferBytes +
+                                             kPspTopTextureBytes +
+                                             kPspTextureWidth * kPspBottomTextureHeight *
+                                                 sizeof(unsigned short)),
+                     kPspGuBufferWidth);
+    sceGuDepthRange(0xc350, 0x2710);
+    sceGuDepthFunc(GU_GEQUAL);
     sceGuOffset(2048 - (kPspScreenWidth / 2),
                 2048 - (kPspScreenHeight / 2));
     sceGuViewport(2048, 2048, kPspScreenWidth, kPspScreenHeight);
@@ -549,9 +561,14 @@ void Graphics::Flip() {
                             frame->w, bottomRows, splitY,
                             static_cast<float>(kPspViewportY + kPspViewportHeight));
     }
+    if (PspOskActive()) {
+        sceGuClearDepth(0);
+        sceGuClear(GU_DEPTH_BUFFER_BIT);  // the OSK depth-tests against this buffer
+    }
     sceGuFinish();
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
     }
+    PspOskPump();  // Sony OSK draws over the finished frame
     {
         BBPerfScope perfSleep(BBP_SLEEP);
         sceDisplayWaitVblankStart();

@@ -9,10 +9,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # goes directly through sceGu; SDL remains for CPU-side surfaces/BMP decoding,
 # timing/events and the SDL_mixer-based audio compatibility layer. The original
 # data/ directory is intentionally not bundled; place assets beside EBOOT.PBP.
-file(GLOB GAME_SRC CONFIGURE_DEPENDS "*.cpp")
-file(GLOB MENU_SRC CONFIGURE_DEPENDS "menus/*.cpp")
+file(GLOB GAME_SRC CONFIGURE_DEPENDS "src/*.cpp")
+file(GLOB MENU_SRC CONFIGURE_DEPENDS "src/menus/*.cpp")
 add_executable(blipblop ${GAME_SRC} ${MENU_SRC})
-target_include_directories(blipblop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/menus")
+target_include_directories(blipblop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src/menus")
 
 find_package(PkgConfig REQUIRED)
 pkg_search_module(SDL2 REQUIRED sdl2)
@@ -36,6 +36,7 @@ if(PSP)
     # psp-fixup-imports pass needs these sections and fails if linker GC drops
     # their metadata, even when the executable itself links successfully.
     target_compile_options(blipblop PRIVATE -O2 -G0)
-    # No icon assets are generated or required for this port.
-    create_pbp_file(TARGET blipblop TITLE "Blip and Blop" VERSION 01.00)
+    # ICON0.png (144x80) is shown in the XMB.
+    create_pbp_file(TARGET blipblop TITLE "Blip and Blop" VERSION 01.00
+                    ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/ICON0.png")
 endif()
