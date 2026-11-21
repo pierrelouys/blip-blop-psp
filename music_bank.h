@@ -16,6 +16,7 @@ class Music {
     virtual void Stop() const = 0;
     virtual void set_volume(int v) = 0;
     virtual bool IsLoaded() const = 0;
+    virtual void Prewarm() const {}
 };
 
 // TODO: ModMusic appears to be unused. Make sure it can safely be removed to
@@ -60,6 +61,7 @@ class Mp3Music : public Music {
         // SDL_mixer uses a global music volume; retain the old per-track no-op.
     }
     bool IsLoaded() const override { return mp3_ != nullptr; }
+    void Prewarm() const override { if (mp3_) BB_FSOUND_Stream_Prewarm(mp3_); }
 
    private:
     FSOUND_STREAM* mp3_;

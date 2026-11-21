@@ -29,5 +29,14 @@ void BB_DiagMemorySnapshot(const char* context);
 
 // On-screen memory counter text (PSP: free heap, e.g. "12.3 MB"). Cached; resamples every 3 s.
 void BB_MemoryCounterText(char* text, unsigned size);
-// One "perf: fps=N mem_free=X MB" log line; call once per second.
-void BB_DiagPerf(int fps);
+// Allocator snapshot taken fresh on every call (no caching). `freeBytes` counts
+// free chunks plus the heap room still available from sbrk, `topBlock` is the
+// largest contiguous block at the top of the heap (top chunk + sbrk room).
+struct BBMemStats {
+    bool valid;
+    unsigned long long freeBytes;
+    unsigned long long topBlock;
+    unsigned long long inUse;
+    unsigned long long arena;
+};
+void BB_MemoryStats(BBMemStats* out);

@@ -27,6 +27,7 @@
 //-----------------------------------------------------------------------------
 
 #include <fcntl.h>
+#include "bb_perf.h"
 #include "ben_debug.h"
 #include "sound.h"
 
@@ -94,6 +95,7 @@ bool Sound::loadFromMem(void * ptr, int taille)
 
 void Sound::play(int flags)
 {
+	BBPerfScope perfSound(BBP_SOUND);
 	if (flags & SOUND_LOOP) {
 		FSOUND_Sample_SetLoopMode(sample, FSOUND_LOOP_NORMAL);
 
@@ -123,6 +125,7 @@ void Sound::setVolume(int v)
 
 void Sound::stop()
 {
+	BBPerfScope perfSound(BBP_SOUND);
 	if (channel != -1) {
 		if (cpt_loop > 0) {
 			if (--cpt_loop == 0) {
@@ -151,6 +154,7 @@ void Sound::close()
 
 void Sound::resetPlayback()
 {
+	BBPerfScope perfSound(BBP_SOUND);
     if (sample)
         BB_FSOUND_Sample_Halt(sample);
     channel = -1;

@@ -797,6 +797,43 @@ int LGXpacker::findColor(Pixel rgb)
 
 
 //-----------------------------------------------------------------------------
+// LGXpaker::keyPixel16()
+//
+// A 16-bit surface stores decoded LGX pixels after they pass through tab_0/tab_1
+// and a round trip through 8-bit components. Version 1 images are 5-5-5, so their
+// green is widened to 6 bits by the table; the key colour (246,205,148) mapped
+// directly to 5-6-5 lands one step away from that and never matches. Building the
+// key through the same path as the pixels makes it match exactly.
+//-----------------------------------------------------------------------------
+
+bool LGXpacker::keyPixel16(SDL_PixelFormat * fmt, Pixel rgb, Uint32 * out)
+{
+	if (fmt == NULL || out == NULL || fmt->BytesPerPixel != 2 ||
+	    tab_0 == NULL || tab_1 == NULL || tableFormat == NULL)
+		return false;
+
+	const int r = rgb & 0xFF;
+	const int g = (rgb >> 8) & 0xFF;
+	const int b = (rgb >> 16) & 0xFF;
+	if (r != 246 || b != 148 || (g != 205 && g != 210))
+		return false;
+
+	unsigned int colour;
+	if (g == 205) {
+		colour = tab_1[((r >> 3) << LGX_RDECAL_1) | ((g >> 3) << LGX_GDECAL_1) |
+		               ((b >> 3) << LGX_BDECAL_1)];
+	} else {
+		colour = tab_0[((r >> 3) << LGX_RDECAL_0) | ((g >> 2) << LGX_GDECAL_0) |
+		               ((b >> 3) << LGX_BDECAL_0)];
+	}
+	Uint8 rr = 0, gg = 0, bb = 0;
+	SDL_GetRGB((Uint32)colour, tableFormat, &rr, &gg, &bb);
+	*out = SDL_MapRGB(fmt, rr, gg, bb);
+	return true;
+}
+
+
+//-----------------------------------------------------------------------------
 // LGXpaker::halfTone()
 //-----------------------------------------------------------------------------
 
@@ -828,22 +865,38 @@ void LGXpacker::halfTone(SDL::Surface * surf, Rect * r)
         // Fast path for PSP RGB565 and desktop 32-bit surfaces. Shading is
         // applied only to the actual text-height region by RPGPlayer, not a
         // tall fixed rectangle every frame.
-        const auto halfChannel = [](Uint32 pixel, Uint32 mask, Uint8 shift) -> Uint32 {
-            if (mask == 0) return 0;
-            const Uint32 channel = (pixel & mask) >> shift;
-            return ((channel >> 1) << shift) & mask;
-        };
+        // Halve every colour channel at once: shifting the whole pixel right by
+        // one moves each channel down a bit, and `keep` selects, per channel,
+        // every bit except its top one (the bit that received the neighbouring
+        // channel's lowest bit). Alpha is passed through. Same result as halving
+        // R, G and B separately, without per-pixel mask/shift work.
+        Uint32 keep = 0;
+        keep |= (fmt->Rmask >> 1) & fmt->Rmask;
+        keep |= (fmt->Gmask >> 1) & fmt->Gmask;
+        keep |= (fmt->Bmask >> 1) & fmt->Bmask;
+        const Uint32 alphaMask = fmt->Amask;
+        const bool aligned = ((reinterpret_cast<uintptr_t>(base) | (uintptr_t)ddsd.lPitch) &
+                              (uintptr_t)(bpp - 1)) == 0;
         for (int y = top; y < bottom; ++y) {
             unsigned char* row = base + y * ddsd.lPitch;
-            for (int x = left; x < right; ++x) {
-                Uint32 pixel = 0;
-                memcpy(&pixel, row + x * bpp, static_cast<size_t>(bpp));
-                const Uint32 shaded =
-                    halfChannel(pixel, fmt->Rmask, fmt->Rshift) |
-                    halfChannel(pixel, fmt->Gmask, fmt->Gshift) |
-                    halfChannel(pixel, fmt->Bmask, fmt->Bshift) |
-                    (pixel & fmt->Amask);
-                memcpy(row + x * bpp, &shaded, static_cast<size_t>(bpp));
+            if (aligned && bpp == 4) {
+                Uint32* p = reinterpret_cast<Uint32*>(row) + left;
+                Uint32* e = reinterpret_cast<Uint32*>(row) + right;
+                for (; p < e; ++p) *p = ((*p >> 1) & keep) | (*p & alphaMask);
+            } else if (aligned && bpp == 2) {
+                Uint16* p = reinterpret_cast<Uint16*>(row) + left;
+                Uint16* e = reinterpret_cast<Uint16*>(row) + right;
+                for (; p < e; ++p) {
+                    const Uint32 pixel = *p;
+                    *p = static_cast<Uint16>(((pixel >> 1) & keep) | (pixel & alphaMask));
+                }
+            } else {
+                for (int x = left; x < right; ++x) {
+                    Uint32 pixel = 0;
+                    memcpy(&pixel, row + x * bpp, static_cast<size_t>(bpp));
+                    const Uint32 shaded = ((pixel >> 1) & keep) | (pixel & alphaMask);
+                    memcpy(row + x * bpp, &shaded, static_cast<size_t>(bpp));
+                }
             }
         }
     } else {

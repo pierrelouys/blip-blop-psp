@@ -1,4 +1,5 @@
 #include "bb_diag.h"
+#include "bb_perf.h"
 /******************************************************************
  *
  *
@@ -533,10 +534,12 @@ bool Game::joueNiveau(const char* nom_niveau, int type) {
     // Boucle principale
     //
     BB_DiagPrintf("[BB-DIAG] gameplay: level loop begin path='%s'\n", nom_niveau);
+    if (logging_to_file) BB_PerfBegin();
     while (!joueurs_morts && !niveau_fini && !skipped && !app_killed) {
         gameLoop();
         updateVictoryAndDefeat();
     }
+    BB_PerfEnd();
 
     if (joueurs_morts) debug << "Players died\n";
     if (niveau_fini) debug << "Level complete\n";
@@ -1135,6 +1138,7 @@ void Game::updateAll() {
     if (lastMemorySampleTicks == 0) {
         lastMemorySampleTicks = nowTicks;
     } else if (nowTicks - lastMemorySampleTicks >= 5000U) {
+        BBPerfScope perfLog(BBP_LOG);
         BB_DiagMemorySnapshot("gameplay checkpoint");
         lastMemorySampleTicks = nowTicks;
     }
@@ -1142,6 +1146,8 @@ void Game::updateAll() {
             if ( scroll_speed < 1)
                     scroll_speed = 1;
     */
+
+    BB_PerfTick();
 
     manageMsg();  // Fucking windaube!!!
 
@@ -1153,7 +1159,10 @@ void Game::updateAll() {
 
     // Met à jour les touches
     //
-    in.update();
+    {
+        BBPerfScope perfInput(BBP_INPUT);
+        in.update();
+    }
 
 #if defined(__PSP__)
     // Select is mapped to F12 on PSP. Toggle only on the press edge so a
@@ -1188,14 +1197,24 @@ void Game::updateAll() {
 
     // Update tout ce qu'il faut
     //
-    if (!no_scroll1 && !no_scroll2) updateScrolling(false);
+    {
+        BBPerfScope perfMove(BBP_MOVE);
+        if (!no_scroll1 && !no_scroll2) updateScrolling(false);
+    }
 
-    updateEvents();
+    {
+        BBPerfScope perfDisp(BBP_DISP);
+        updateEvents();
+    }
 
     // On update le scroll une deuxième fois à cause des Locks
     //
-    if (!no_scroll1 && !no_scroll2) updateScrolling();
+    {
+        BBPerfScope perfMove(BBP_MOVE);
+        if (!no_scroll1 && !no_scroll2) updateScrolling();
+    }
 
+    BBPerfScope perfMoveRest(BBP_MOVE);
     updateCheat();
     updateTremblements();
 
@@ -1230,15 +1249,21 @@ void Game::updateAll() {
     if (type_meteo == METEO_DEFORME && intensite_meteo != 0)
         updateDeformation();
 
-    manageCollisions();
+    {
+        BBPerfScope perfColl(BBP_COLL);
+        manageCollisions();
+    }
 
     // Retire les trucs inutiles des listes
     //
-    cleanLists();
+    {
+        BBPerfScope perfOther(BBP_OTHER);
+        cleanLists();
 
-    updateMenu();
+        updateMenu();
 
-    updateRPG();
+        updateRPG();
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -1266,7 +1291,13 @@ void Game::drawAll(bool flip) {
             backSurface->Blt(&r, videoA, NULL, DDBLT_WAIT, 0);
     }*/
 
-    drawScrolling();
+    {
+    BBPerfScope perfBlit(BBP_BLIT);
+
+    {
+        BBPerfScope perfBg(BBP_BG);
+        drawScrolling();
+    }
     DrawCollection(list_fonds_statiques);
     DrawCollection(list_fonds_animes);
 
@@ -1326,6 +1357,8 @@ void Game::drawAll(bool flip) {
     r.left = 0;
     r.right = 640;
     r.bottom = 480;
+
+    }
 
     if (flip) {
         DDFlip();
@@ -1636,7 +1669,9 @@ void Game::drawDebugInfos() {
     char buffer[40];
 
     if (logging_to_file) {
+        BBPerfScope perfLog(BBP_LOG);
         // FPS: frames drawn per wall-clock second (own counter; fps_count is Windows-timer only).
+        // The detailed per-second cost line is produced by bb_perf.cpp.
         static Uint32 fpsStart = 0;
         static int fpsFrames = 0, fpsShown = 0;
         const Uint32 t = SDL_GetTicks();
@@ -1644,7 +1679,6 @@ void Game::drawDebugInfos() {
         if (fpsStart == 0) fpsStart = t;
         if (t - fpsStart >= 1000) {
             fpsShown = fpsFrames;
-            BB_DiagPerf(fpsShown);
             fpsFrames = 0;
             fpsStart = t;
         }
@@ -1794,17 +1828,26 @@ void Game::updateRPG() {
 
     bool continued = true;
 
-    rpg.startPlay(rpg_to_play);
+    {
+        BBPerfScope perfRpg(BBP_RPG);
+        rpg.startPlay(rpg_to_play);
+    }
 
     while (continued && !app_killed) {
         manageMsg();
         checkRestore();
         drawAll(false);
-        continued = rpg.drawScene(backSurface);
+        {
+            BBPerfScope perfRpg(BBP_RPG);
+            continued = rpg.drawScene(backSurface);
+        }
         DDFlipV();
     }
 
-    rpg.stopPlay();
+    {
+        BBPerfScope perfRpg(BBP_RPG);
+        rpg.stopPlay();
+    }
     in.waitClean();
     rpg_to_play = -1;
     update_regulator_.Skip();

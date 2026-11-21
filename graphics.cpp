@@ -1,5 +1,7 @@
 #include "bb_diag.h"
+#include "bb_perf.h"
 #include "graphics.h"
+#include "lgx_packer.h"
 
 #include "errors.h"
 #include "psp_render_scale.h"
@@ -40,12 +42,14 @@ const int kPspBottomTextureHeight = 16;
 const unsigned int kPspListBytes = 256 * 1024;
 const unsigned int kPspFramebufferBytes =
     kPspGuBufferWidth * kPspScreenHeight * sizeof(unsigned int);
+// The CPU-rendered frame is 16-bit GU_PSM_5650 (see CreateSurface), so the VRAM
+// texture pages are 2 bytes per pixel.
 const unsigned int kPspTopTextureBytes =
-    kPspTextureWidth * kPspTopTextureHeight * sizeof(unsigned int);
+    kPspTextureWidth * kPspTopTextureHeight * sizeof(unsigned short);
 
 unsigned int* g_guList = 0;
-unsigned int* g_guTextureTop = 0;
-unsigned int* g_guTextureBottom = 0;
+unsigned short* g_guTextureTop = 0;
+unsigned short* g_guTextureBottom = 0;
 void* g_guFramebuffer0 = 0;
 void* g_guFramebuffer1 = 0;
 bool g_guInitialized = false;
@@ -65,7 +69,7 @@ static bool InitPspGu() {
     const unsigned int vramRequired = 2 * kPspFramebufferBytes +
                                      kPspTopTextureBytes +
                                      kPspTextureWidth * kPspBottomTextureHeight *
-                                         sizeof(unsigned int);
+                                         sizeof(unsigned short);
     if (sceGeEdramGetSize() < vramRequired) {
         BB_DiagPrintf("[BB-DIAG] GU init failed: EDRAM size=%u, required=%u\n",
                       sceGeEdramGetSize(), vramRequired);
@@ -86,9 +90,9 @@ static bool InitPspGu() {
 
     // Texture pointers use the opposite convention: sceGuTexImage expects the
     // GE-visible address, so keep these as absolute addresses in EDRAM.
-    g_guTextureTop = reinterpret_cast<unsigned int*>(
+    g_guTextureTop = reinterpret_cast<unsigned short*>(
         vram + 2 * kPspFramebufferBytes);
-    g_guTextureBottom = reinterpret_cast<unsigned int*>(
+    g_guTextureBottom = reinterpret_cast<unsigned short*>(
         vram + 2 * kPspFramebufferBytes + kPspTopTextureBytes);
 
     g_guList = static_cast<unsigned int*>(memalign(16, kPspListBytes));
@@ -129,36 +133,36 @@ static bool InitPspGu() {
     return true;
 }
 
-static void CopyTextureRows(unsigned int* texture, int textureHeight,
+static void CopyTextureRows(unsigned short* texture, int textureHeight,
                             const SDL_Surface* frame, int firstSourceRow,
                             int rowCount) {
-    const unsigned int* sourceBase =
-        static_cast<const unsigned int*>(frame->pixels);
-    const int sourceStride = frame->pitch / static_cast<int>(sizeof(unsigned int));
+    const unsigned char* sourceBase =
+        static_cast<const unsigned char*>(frame->pixels);
+    const std::size_t rowBytes =
+        static_cast<std::size_t>(frame->w) * sizeof(unsigned short);
     for (int row = 0; row < rowCount; ++row) {
-        unsigned int* destination = texture + row * kPspTextureWidth;
-        const unsigned int* source =
-            sourceBase + (firstSourceRow + row) * sourceStride;
-        std::memcpy(destination, source,
-                    static_cast<std::size_t>(frame->w) * sizeof(unsigned int));
-        const unsigned int edge = destination[frame->w - 1];
+        unsigned short* destination = texture + row * kPspTextureWidth;
+        const unsigned char* source =
+            sourceBase + static_cast<std::size_t>(firstSourceRow + row) * frame->pitch;
+        std::memcpy(destination, source, rowBytes);
+        const unsigned short edge = destination[frame->w - 1];
         for (int x = frame->w; x < kPspTextureWidth; ++x)
             destination[x] = edge;
     }
     // The bottom tile is only 14 rows in a 16-row texture; duplicate its last
     // source row to keep filtering at the lower edge from sampling stale RAM.
     for (int row = rowCount; row < textureHeight; ++row) {
-        unsigned int* destination = texture + row * kPspTextureWidth;
-        const unsigned int* previous = destination - kPspTextureWidth;
+        unsigned short* destination = texture + row * kPspTextureWidth;
+        const unsigned short* previous = destination - kPspTextureWidth;
         std::memcpy(destination, previous,
-                    kPspTextureWidth * sizeof(unsigned int));
+                    kPspTextureWidth * sizeof(unsigned short));
     }
 }
 
 static void DrawPspTexturedQuad(const void* texture, int textureHeight,
                                 int sourceWidth, int sourceHeight,
                                 float top, float bottom) {
-    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+    sceGuTexMode(GU_PSM_5650, 0, 0, 0);
     sceGuTexImage(0, kPspTextureWidth, textureHeight,
                   kPspTextureWidth, texture);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
@@ -324,29 +328,15 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
     int depth;
 
 #if defined(__PSP__)
-    // Keep the PSP primary/back buffers in 32-bit format for GU texture input.
-    // Decoded/off-screen surfaces can use RGB565 to save RAM.
-    // The primary/back buffers are the surfaces created with flags == 0.
-    if (flags == 0) {
-        depth = 32;
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-        rmask = 0xff000000;
-        gmask = 0x00ff0000;
-        bmask = 0x0000ff00;
-        amask = 0x000000ff;
-#else
-        rmask = 0x000000ff;
-        gmask = 0x0000ff00;
-        bmask = 0x00ff0000;
-        amask = 0xff000000;
-#endif
-    } else {
-        depth = 16;
-        rmask = 0xF800;
-        gmask = 0x07E0;
-        bmask = 0x001F;
-        amask = 0;
-    }
+    // Every PSP surface (back buffer, scroll cache, decoded images) is 16-bit in
+    // the GE's native GU_PSM_5650 layout: red in the low 5 bits, blue in the
+    // high 5. Using one format everywhere makes blits between them plain row
+    // copies and lets the back buffer be uploaded as a 5650 texture unchanged.
+    depth = 16;
+    rmask = 0x001F;
+    gmask = 0x07E0;
+    bmask = 0xF800;
+    amask = 0;
 #else
     depth = 32;
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN
@@ -379,7 +369,7 @@ SDL::Surface* Graphics::CreateSurface(int x, int y, int flags) {
         fflush(stderr);
         return 0;
     }
-    // Zero is opaque black for RGB565 and avoids a 32-bit-only fill literal.
+    // Zero is opaque black in every format.
     tmp->FillRect(0, 0);
     return tmp;
 }
@@ -426,6 +416,15 @@ SDL::Surface* Graphics::LoadBMP(char* file, int flags) {
 }
 
 bool Graphics::SetColorKey(SDL::Surface* surf, Pixel rgb) {
+    {
+        // 16-bit LGX-decoded surfaces need the key built through the decoder's
+        // own colour path, or the 5-5-5 images never match it.
+        Uint32 key16 = 0;
+        if (LGXpaker.keyPixel16(surf->Get()->format, rgb, &key16)) {
+            SDL_SetColorKey(surf->Get(), SDL_TRUE, key16);
+            return true;
+        }
+    }
     SDL_SetColorKey(surf->Get(),
                     SDL_TRUE,
                     SDL_MapRGB(surf->Get()->format,
@@ -451,8 +450,8 @@ void Graphics::Flip() {
     SDL_Surface* frame = backSurface->Get();
     if (!frame->format || !frame->pixels || frame->w <= 0 || frame->h <= 0 ||
         frame->w > kPspTextureWidth || frame->h > 272 ||
-        frame->format->BytesPerPixel != static_cast<int>(sizeof(unsigned int)) ||
-        frame->pitch < frame->w * static_cast<int>(sizeof(unsigned int))) {
+        frame->format->BytesPerPixel != static_cast<int>(sizeof(unsigned short)) ||
+        frame->pitch < frame->w * static_cast<int>(sizeof(unsigned short))) {
         static bool warned = false;
         if (!warned) {
             BB_DiagPrintf("[BB-DIAG] GU flip unsupported frame dimensions/format: %dx%d pitch=%d bpp=%d\n",
@@ -470,22 +469,27 @@ void Graphics::Flip() {
     const int topRows = frame->h < kPspTopTextureHeight
                             ? frame->h : kPspTopTextureHeight;
     const int bottomRows = frame->h - topRows;
-    CopyTextureRows(g_guTextureTop, kPspTopTextureHeight, frame, 0, topRows);
-    if (bottomRows > 0) {
-        if (bottomRows > kPspBottomTextureHeight) {
-            BB_DiagPrintf("[BB-DIAG] GU flip frame too tall for VRAM texture split: h=%d\n",
-                          frame->h);
-            return;
+    {
+        BBPerfScope perfUpload(BBP_UPLOAD);
+        CopyTextureRows(g_guTextureTop, kPspTopTextureHeight, frame, 0, topRows);
+        if (bottomRows > 0) {
+            if (bottomRows > kPspBottomTextureHeight) {
+                BB_DiagPrintf("[BB-DIAG] GU flip frame too tall for VRAM texture split: h=%d\n",
+                              frame->h);
+                return;
+            }
+            CopyTextureRows(g_guTextureBottom, kPspBottomTextureHeight,
+                            frame, topRows, bottomRows);
         }
-        CopyTextureRows(g_guTextureBottom, kPspBottomTextureHeight,
-                        frame, topRows, bottomRows);
+        // The source and destination pages live in EDRAM. Flush CPU writes before
+        // the GE samples them, especially on physical PSP hardware.
+        sceKernelDcacheWritebackAll();
     }
-    // The source and destination pages live in EDRAM. Flush CPU writes before
-    // the GE samples them, especially on physical PSP hardware.
-    sceKernelDcacheWritebackAll();
 
     const float splitY = static_cast<float>(kPspViewportY) +
                          static_cast<float>(kPspViewportHeight) * topRows / frame->h;
+    {
+    BBPerfScope perfDraw(BBP_DRAW);
     sceGuStart(GU_DIRECT, g_guList);
     sceGuDisable(GU_BLEND);
     sceGuDisable(GU_DEPTH_TEST);
@@ -502,12 +506,20 @@ void Graphics::Flip() {
     }
     sceGuFinish();
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
-    sceDisplayWaitVblankStart();
-    sceGuSwapBuffers();
-    if (!g_guDisplayEnabled) {
-        sceGuDisplay(GU_TRUE);
-        g_guDisplayEnabled = true;
     }
+    {
+        BBPerfScope perfSleep(BBP_SLEEP);
+        sceDisplayWaitVblankStart();
+    }
+    {
+        BBPerfScope perfPresent(BBP_PRESENT);
+        sceGuSwapBuffers();
+        if (!g_guDisplayEnabled) {
+            sceGuDisplay(GU_TRUE);
+            g_guDisplayEnabled = true;
+        }
+    }
+    BB_PerfFrame();
 #else
     if (!renderer_ || !backSurface || !backSurface->Get()) {
         static bool warned = false;
@@ -541,7 +553,12 @@ void Graphics::Flip() {
     }
     if (!g_frameTexture) return;
 
-    if (SDL_UpdateTexture(g_frameTexture, NULL, frame->pixels, frame->pitch) != 0) {
+    int updateResult;
+    {
+        BBPerfScope perfUpload(BBP_UPLOAD);
+        updateResult = SDL_UpdateTexture(g_frameTexture, NULL, frame->pixels, frame->pitch);
+    }
+    if (updateResult != 0) {
         static bool warnedUpdate = false;
         if (!warnedUpdate) {
             BB_DiagPrintf("[BB-DIAG] render.update failed: %s\n", SDL_GetError());
@@ -550,8 +567,13 @@ void Graphics::Flip() {
         }
         return;
     }
-    SDL_RenderClear(renderer_.get());
-    if (SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, NULL) != 0) {
+    int copyResult;
+    {
+        BBPerfScope perfDraw(BBP_DRAW);
+        SDL_RenderClear(renderer_.get());
+        copyResult = SDL_RenderCopy(renderer_.get(), g_frameTexture, NULL, NULL);
+    }
+    if (copyResult != 0) {
         static bool warnedCopy = false;
         if (!warnedCopy) {
             BB_DiagPrintf("[BB-DIAG] render.copy failed: %s\n", SDL_GetError());
@@ -560,7 +582,12 @@ void Graphics::Flip() {
         }
         return;
     }
-    SDL_RenderPresent(renderer_.get());
+    {
+        // Presentation is vsynced here, so the wait is part of the present call.
+        BBPerfScope perfPresent(BBP_PRESENT);
+        SDL_RenderPresent(renderer_.get());
+    }
+    BB_PerfFrame();
 #endif
 }
 

@@ -1,4 +1,5 @@
 #include "bb_diag.h"
+#include "bb_perf.h"
 #include "ben_debug.h"
 
 #include <cstdio>
@@ -123,6 +124,7 @@ bool BB_FileLoggingEnabled() {
 }
 
 void BB_DiagVPrintf(const char* format, va_list args) {
+    BBPerfScope perfScope(BBP_LOG);
     char line[1536];
     va_list copyForBuffer;
     va_copy(copyForBuffer, args);
@@ -243,10 +245,21 @@ void BB_AssetEvent(const char* action, const char* type, const char* path,
     debug.flush();
 }
 
-void BB_DiagPerf(int fps) {
-    char mem[24];
-    BB_MemoryCounterText(mem, sizeof(mem));
-    BB_DiagPrintf("[BB-DIAG] perf: fps=%d mem_free=%s", fps, mem);
+void BB_MemoryStats(BBMemStats* out) {
+    if (!out) return;
+    out->valid = false;
+    out->freeBytes = out->topBlock = out->inUse = out->arena = 0;
+#if defined(__PSP__)
+    const struct mallinfo mi = mallinfo();
+    void* brk = sbrk(0);
+    unsigned long long room = 0;
+    if (brk != (void*)-1 && g_heapEnd > (uintptr_t)brk) room = g_heapEnd - (uintptr_t)brk;
+    out->freeBytes = (mi.fordblks > 0 ? (unsigned long long)mi.fordblks : 0ULL) + room;
+    out->topBlock = (mi.keepcost > 0 ? (unsigned long long)mi.keepcost : 0ULL) + room;
+    out->inUse = mi.uordblks > 0 ? (unsigned long long)mi.uordblks : 0ULL;
+    out->arena = mi.arena > 0 ? (unsigned long long)mi.arena : 0ULL;
+    out->valid = true;
+#endif
 }
 
 void BB_MemoryCounterText(char* text, unsigned size) {

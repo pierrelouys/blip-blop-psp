@@ -1,4 +1,5 @@
 #include "bb_diag.h"
+#include "bb_perf.h"
 #include "music_bank.h"
 #include <fcntl.h>
 #include <stdio.h>
@@ -128,6 +129,15 @@ bool MusicBank::open(const char* file, bool loop) {
         fflush(stderr);
     }
 
+    // The first Mix_PlayMusic() of a freshly opened stream can stall for over a
+    // second on the large track. Pay that here, while the level is still
+    // loading, instead of as a mid-level hitch. Set to false to skip.
+    static const bool kPrewarmMusic = true;
+    if (kPrewarmMusic) {
+        for (std::size_t i = 0; i < musics_.size(); ++i)
+            if (musics_[i] && musics_[i]->IsLoaded()) musics_[i]->Prewarm();
+    }
+
     f.close();
     manifest_ = file ? file : "";
     manifestLoop_ = loop;
@@ -140,6 +150,7 @@ bool MusicBank::open(const char* file, bool loop) {
 }
 
 void MusicBank::play(int n) {
+    BBPerfScope perfSound(BBP_SOUND);
     BB_DiagPrintf( "[BB-DIAG] musicbank.play: begin index=%d count=%lu music_on=%d\n",
                  n, static_cast<unsigned long>(musics_.size()), music_on ? 1 : 0);
     fflush(stderr);
@@ -166,6 +177,7 @@ void MusicBank::play(int n) {
 }
 
 void MusicBank::stop(int n) {
+    BBPerfScope perfSound(BBP_SOUND);
     if (!music_on) return;
 
     if (n < 0 || n >= musics_.size()) {

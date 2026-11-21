@@ -119,6 +119,10 @@ public:
 
 	int	findColor(Pixel rgb);
 
+	// 16-bit surfaces: colour-key pixel for one of the two LGX key colours,
+	// computed through the same decode tables the pixels go through.
+	bool keyPixel16(SDL_PixelFormat * fmt, Pixel rgb, Uint32 * out);
+
 	void halfTone(SDL::Surface * surf, Rect * r);
 
 	void closePaker();

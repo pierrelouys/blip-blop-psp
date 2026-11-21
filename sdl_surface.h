@@ -6,6 +6,7 @@
 #include "sdl_pixelformat.h"
 #include "sdl_surfaceinfo.h"
 #include "psp_render_scale.h"
+#include "bb_perf.h"
 
 #ifndef DDLOCK_WAIT // not used by SDL
 #define DDLOCK_SURFACEMEMORYPTR 0x1
@@ -43,6 +44,16 @@ namespace SDL
 		}
 
 		inline SDL_Surface *Get(){ return surface; };
+
+		// Callers pass 32-bit style colours (e.g. 0xFF000000 for opaque black).
+		// SDL_FillRect replicates the value across a 32-bit word on 16-bit
+		// surfaces, so stray high bits would paint the odd pixels with junk.
+		inline Uint32 FitFillColor(Uint32 color) const
+		{
+			if (surface && surface->format && surface->format->BytesPerPixel == 2)
+				return color & 0xFFFFu;
+			return color;
+		}
 		inline void BltFast(int x, int y, SDL::Surface *surf /*This is the Source Surface! Damn, DD!*/, Rect *r, int flags=0)
 		{
                         (void)flags;
@@ -57,6 +68,7 @@ namespace SDL
 			position.y = PSPScaleCoord(y);
 			if (r == 0)
 			{
+				BB_PerfBlit(surf->Get()->w, surf->Get()->h);
 				SDL_BlitSurface(surf->Get(), 0, surface, &position);
 			}
 			else
@@ -65,6 +77,7 @@ namespace SDL
 				rect.y = PSPScaleCoord(r->top);
 				rect.w = PSPScaleCoord(r->right) - rect.x;
 				rect.h = PSPScaleCoord(r->bottom) - rect.y;
+				BB_PerfBlit(rect.w, rect.h);
 				/*SDL_BlitSurface(SDL_Surface*    src,
 				const SDL_Rect* srcrect,
 				SDL_Surface*    dst,
@@ -115,9 +128,9 @@ namespace SDL
 			else
 			{
 				if (pad)
-					SDL_FillRect(surface, rect, pad->dwFillColor);
+					SDL_FillRect(surface, rect, FitFillColor(pad->dwFillColor));
 				else
-					SDL_FillRect(surface, rect, 0x000000);
+					SDL_FillRect(surface, rect, FitFillColor(0x000000));
 			}
 			if (rect)
 				delete rect;
@@ -187,7 +200,7 @@ namespace SDL
 		{
 			if (!r)
 			{
-				SDL_FillRect(surface, 0, color);
+				SDL_FillRect(surface, 0, FitFillColor(color));
 			}
 			else
 			{
@@ -196,7 +209,7 @@ namespace SDL
 				rect.y = PSPScaleCoord(r->top);
 				rect.w = PSPScaleCoord(r->right) - rect.x;
 				rect.h = PSPScaleCoord(r->bottom) - rect.y;
-				SDL_FillRect(surface, &rect, color);
+				SDL_FillRect(surface, &rect, FitFillColor(color));
 			}
 
 		}

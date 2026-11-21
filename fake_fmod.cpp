@@ -1,4 +1,5 @@
 #include "bb_diag.h"
+#include "bb_perf.h"
 #include "fmod.h"
 
 #include <SDL2/SDL_mixer.h>
@@ -268,6 +269,10 @@ static Mix_Chunk* LoadPcmWavFast(const void* memory, int length) {
     return chunk;
 #endif
 }
+
+// Runs on the SDL_mixer audio thread at the end of every callback. It only
+// records the thread id so the frame accounting can read that thread's CPU time.
+void SDLCALL PerfPostMixHook(void*, Uint8*, int) { BB_PerfNoteAudioThread(); }
 }  // namespace
 
 // Small FMOD 3 compatibility layer backed by SDL_mixer. The game only uses a
@@ -315,6 +320,7 @@ FSOUND_SAMPLE* FSOUND_Sample_Load(int, const char* source,
 
 int FSOUND_PlaySound(int channel, FSOUND_SAMPLE* sample) {
     if (!sample || !sample->chunk) return -1;
+    BBPerfScope perfSync(BBP_AUDIO_SYNC);
     return Mix_PlayChannel(channel, sample->chunk, sample->loops);
 }
 
@@ -325,6 +331,7 @@ signed char FSOUND_Sample_SetLoopMode(FSOUND_SAMPLE* sample, unsigned int mode) 
 }
 
 signed char FSOUND_StopSound(int channel) {
+    BBPerfScope perfSync(BBP_AUDIO_SYNC);
     return Mix_HaltChannel(channel) >= 0 ? 1 : 0;
 }
 
@@ -340,6 +347,7 @@ unsigned int BB_FSOUND_Sample_GetDecodedBytes(FSOUND_SAMPLE* sample) {
 
 void BB_FSOUND_Sample_Halt(FSOUND_SAMPLE* sample) {
     if (!sample || !sample->chunk) return;
+    BBPerfScope perfSync(BBP_AUDIO_SYNC);
     const int count = Mix_AllocateChannels(-1);
     for (int i = 0; i < count; ++i) {
         if (Mix_Playing(i) && Mix_GetChunk(i) == sample->chunk) Mix_HaltChannel(i);
@@ -378,16 +386,32 @@ int FSOUND_Stream_Play(int, FSOUND_STREAM* stream) {
     AudioDiag("stream.play: begin stream=%p music=%p loops=%d",
               static_cast<void*>(stream), static_cast<void*>(stream->music),
               stream->loops);
-    const int result = Mix_PlayMusic(stream->music, stream->loops);
+    int result;
+    {
+        BBPerfScope perfSync(BBP_AUDIO_SYNC);
+        result = Mix_PlayMusic(stream->music, stream->loops);
+    }
     AudioDiag("stream.play: end result=%d playing=%d mixer='%s'",
               result, Mix_PlayingMusic(), Mix_GetError());
     return result;
 }
 
+void BB_FSOUND_Stream_Prewarm(FSOUND_STREAM* stream) {
+    if (!stream || !stream->music || Mix_PlayingMusic()) return;
+    const int volume = Mix_VolumeMusic(-1);
+    Mix_VolumeMusic(0);
+    if (Mix_PlayMusic(stream->music, 0) == 0) Mix_HaltMusic();
+    Mix_VolumeMusic(volume);
+}
+
 signed char FSOUND_Stream_Stop(FSOUND_STREAM* stream) {
     AudioDiag("stream.stop: begin stream=%p playing=%d",
               static_cast<void*>(stream), Mix_PlayingMusic());
-    const int result = Mix_HaltMusic();
+    int result;
+    {
+        BBPerfScope perfSync(BBP_AUDIO_SYNC);
+        result = Mix_HaltMusic();
+    }
     AudioDiag("stream.stop: end result=%d playing=%d", result, Mix_PlayingMusic());
     return result == 0 ? 1 : 0;
 }
@@ -433,6 +457,7 @@ signed char FSOUND_Init(int mixrate, int maxsoftwarechannels, unsigned int) {
         AudioDiag("audio.init: allocated channels requested=%d result=%d",
                   maxsoftwarechannels, allocated);
     }
+    Mix_SetPostMix(PerfPostMixHook, nullptr);
     AudioDiag("audio.init: end");
     return 1;
 }

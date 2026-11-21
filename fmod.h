@@ -652,6 +652,8 @@ DLL_API unsigned int	F_API FSOUND_Sample_GetMode(FSOUND_SAMPLE *sptr);
 DLL_API unsigned int F_API BB_FSOUND_Sample_GetDecodedBytes(FSOUND_SAMPLE *sptr);
 // Port-specific: stop every mixer channel currently playing this sample (what freeing the sample did implicitly).
 DLL_API void F_API BB_FSOUND_Sample_Halt(FSOUND_SAMPLE *sptr);
+// Port-specific: start the stream silently and stop it again so one-time decoder start-up cost is paid now, not on first real play.
+DLL_API void F_API BB_FSOUND_Stream_Prewarm(FSOUND_STREAM *stream);
 
 /* ============================ */
 /* Channel control functions.   */
