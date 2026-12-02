@@ -1,8 +1,16 @@
 # Blip & Blop for PSP
 
-A PSP port of **Blip'n Blop 3**, the 2002 freeware side-scrolling shooter by LOADED Studio. You pick Blip or Blop and shoot your way through the levels. It is a port of [benkaraban/blip-blop](https://github.com/benkaraban/blip-blop), the open-sourced SDL2 version of the game.
+A PSP port of **Blip'n Blop**, the 2002 freeware side-scrolling shooter by LOADED Studio. You pick Blip or Blop and shoot your way through the levels. It is a port of [benkaraban/blip-blop](https://github.com/benkaraban/blip-blop), the open-sourced SDL2 version of the game.
 
 It runs on a real PSP-1000.
+
+![Forest level on a real PSP-1000](img/20261202040550.png)
+
+*A forest level, captured on a real PSP-1000. Blip is at the bottom of the screen among the trees, with giant mushrooms floating overhead, a few more enemies on the ground and light rain falling. The score reads 0004850 at the top left, next to the life ring and a counter.*
+
+![Mushroom tower level on a real PSP-1000](img/20261202040649.png)
+
+*Further on, also on a real PSP-1000. A character in a green helmet says "Finally... Here's their base" in the dialogue bar, with the white mushroom-capped tower in view on the right and rain still falling. The score is 0014730.*
 
 ## How it fits on a PSP
 
@@ -67,4 +75,4 @@ MyDX.001              leftover Visual C++ project file from the original code
 
 ## Credits
 
-Original game: Blip'n Blop 3 by LOADED Studio. Source release and SDL2 modernisation: [benkaraban/blip-blop](https://github.com/benkaraban/blip-blop). The game assets belong to their original rights holders and are not distributed in this repository. See `LICENSE`.
+Original game: Blip'n Blop by LOADED Studio. Source release and SDL2 modernisation: [benkaraban/blip-blop](https://github.com/benkaraban/blip-blop). The game assets belong to their original rights holders and are not distributed in this repository. See `LICENSE`.

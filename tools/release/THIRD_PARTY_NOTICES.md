@@ -1,6 +1,6 @@
 # Third-party notices
 
-## Blip'n Blop 3
+## Blip'n Blop
 Original game by LOADED Studio (2002). Source release and SDL2 modernisation:
 benkaraban/blip-blop, https://github.com/benkaraban/blip-blop. The code in this
 build derives from it.

@@ -1,6 +1,6 @@
 # Blip & Blop for PSP
 
-PSP port of Blip'n Blop 3 (LOADED Studio, 2002), based on
+PSP port of Blip'n Blop (LOADED Studio, 2002), based on
 https://github.com/benkaraban/blip-blop.
 
 Copy this folder to `ms0:/PSP/GAME/` on the Memory Stick. Run it from the XMB.

@@ -403,7 +403,7 @@ bool grave(int x, int y, Picture * pic)
 bool checkRestore()
 {
 	if (!active) {
-		debug << "Blip'n Blop 3 has been desactivated\n";
+		debug << "Blip'n Blop has been desactivated\n";
 
 		while (!active && !app_killed)
 			manageMsg();
@@ -412,7 +412,7 @@ bool checkRestore()
 		for (int i = 0; i < 10; i++)
 			manageMsg();
 
-		debug << "Blip'n Blop 3 is active again\n";
+		debug << "Blip'n Blop is active again\n";
 
 		if (primSurface->IsLost()) {
 			debug << "Restoring lost surfaces...";
