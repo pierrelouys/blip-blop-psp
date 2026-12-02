@@ -1,27 +1,18 @@
 # Blip & Blop for PSP
 
-A PlayStation Portable port of **Blip'n Blop 3**, a 2D side-scrolling shooter
-originally made by LOADED Studio in 2002. You play Blip or Blop (one player, or
-two players on the original desktop version) and blast through the levels.
+A PSP port of **Blip'n Blop 3**, the 2002 freeware side-scrolling shooter by LOADED Studio. You pick Blip or Blop and shoot your way through the levels. It is a port of [benkaraban/blip-blop](https://github.com/benkaraban/blip-blop), the open-sourced SDL2 version of the game.
 
-This project is forked from [benkaraban/blip-blop](https://github.com/benkaraban/blip-blop),
-the open-sourced, SDL2-modernised version of the original game. Credit for the
-game and its code goes to the original authors; this fork adapts it to run on
-PSP hardware.
+It runs on a real PSP-1000.
 
-The original game data is **not** included in this repository. You need your
-own copy of the original assets (see [Game data](#game-data)).
+## How it fits on a PSP
 
-## What is different from the desktop version
+The PSP screen is 480x272, so full-size art would be wasted on it, and on a PSP-1000 it would also run the console out of memory. So the original assets are converted ahead of time instead of at run time:
 
-- Rendering goes straight through the PSP's GU. The game still simulates in its
-  historical 640x480 space and presents a 9/16 scaled frame (360x270, 4:3)
-  centred on the 480x272 screen.
-- Graphics are converted ahead of time to 9/16-size indexed images (`.gfx`).
-- Music is decoded by the PSP's Media Engine through `sceMp3`, so music files
-  must be 44.1 kHz MP3.
-- High-score names are typed with the Sony on-screen keyboard.
-- The HOME button exits cleanly and saves the configuration and high scores.
+- Graphics are downscaled to 9/16 with a Lanczos filter and stored as 8-bit indexed images. The game still simulates in its original 640x480 space and draws a 360x270 (4:3) frame centred on the screen.
+- Music is re-encoded to 44.1 kHz, 128 kb/s MP3 and decoded by the PSP's Media Engine through `sceMp3`, so the main CPU is not spent on it.
+- Sound effects, fonts, levels and the rest are copied unchanged.
+
+Other changes from the desktop version: rendering goes straight through the GU instead of SDL's renderer, the CPU runs at a fixed 222/222/111 MHz, high-score names are typed on the Sony on-screen keyboard, and HOME exits cleanly after saving the configuration and high scores.
 
 ## Controls
 
@@ -30,101 +21,50 @@ own copy of the original assets (see [Game data](#game-data)).
 | D-pad / analog stick | Move | Navigate |
 | Cross | Jump | Confirm |
 | Square | Shoot | |
-| Circle | Cow bomb (special attack) | |
-| Triangle | | Back / cancel |
-| Start | Pause menu, skip cutscenes | |
-| HOME | Exit the game (saves first) | |
+| Circle | Cow bomb | |
+| Triangle | | Back |
+| Start | Pause menu | |
+| HOME | Exit (saves first) | |
 
-Entering a high score opens the on-screen keyboard: type up to three letters
-and confirm.
+## Logging
 
-## Building
-
-You need a Linux environment with the [PSPDEV](https://pspdev.github.io/)
-toolchain (`psp-cmake`) and the PSP builds of SDL2 and SDL2_mixer. On Windows,
-use WSL2. The `pspdev/pspdev` Docker image has everything, and it is what the
-CI workflow in `.github/workflows/psp.yml` uses.
-
-```sh
-tools/build.sh
-```
-
-This configures CMake with `psp-cmake` on the first run, builds with every
-available core, and produces `build/EBOOT.PBP`, which already contains
-`ICON0.png`. Without the wrapper:
-
-```sh
-psp-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j"$(nproc)"
-```
+File logging is an option in the game's options menu and is off by default. When it is on, the game writes `BlipBlop.log` with timings and memory use, shows an FPS and memory counter in game, and Select toggles a god mode.
 
 ## Game data
 
-The game reads its assets from a `data/` folder next to the executable. Create
-it from the original files:
+The game does not run without a `data/` folder next to `EBOOT.PBP`. To make `data/`:
 
-1. Put the original assets in `data_orig/` at the root of the repository
-   (`.gfx`, `.lft`, `.sfx`, `.mbk`, `.zik`, `.mp3`, `.lvl`, `.rpg`, `.cin`,
-   `.scr`, `.lst`, `.cfg`, `uk.dat`, ...).
-2. Run the asset converter:
+Run `tools/convert_assets.sh` (or just `./build.sh release`, which runs it when `data/` is missing). It builds the converter (`tools/assetconv/assetconv.cpp`) with `g++` on first use and writes `data/`. `data_orig/` is never modified; an existing `data/` is replaced. It uses `ffmpeg` from your `PATH` if that has `libmp3lame`, and otherwise downloads a static build once.
 
-   ```sh
-   tools/convert_assets.sh
-   ```
+## Building
 
-   It writes `data/` at the repository root (the old contents are deleted
-   first; `data_orig/` is never modified):
+Needs the [pspdev](https://pspdev.github.io/) toolchain.
 
-   - `.gfx` banks are downscaled to 9/16 with a Lanczos filter and stored as
-     indexed P8I images,
-   - `.zik` and `.mp3` music is re-encoded to 44.1 kHz / 128 kb/s MP3, keeping
-     the file names,
-   - everything else (fonts, sound-effect banks, levels, ...) is copied as is.
-
-   The converter is a single C++ file (`tools/assetconv/assetconv.cpp`) that the
-   script builds with `g++` the first time. It uses `ffmpeg` from your `PATH`
-   if it has `libmp3lame`, and otherwise downloads a static build once
-   (this needs `curl` and `xz-utils`).
-
-## Installing on a PSP
-
-Copy these to the Memory Stick, for example in `ms0:/PSP/GAME/BlipBlop/`:
-
-```
-EBOOT.PBP
-data/
+```sh
+./build.sh            # EBOOT.PBP -> build/EBOOT.PBP
+./build.sh release    # EBOOT.PBP and the release folder BLIP_BLOP_PSP_YYYYMMDD/
+./build.sh all        # release, then the PSPLink PRX, staged and run through PSPLink
+./build.sh psplink    # build and stage the PSPLink folder without launching
+./build.sh clean
 ```
 
-The game needs custom firmware (or an emulator such as PPSSPP) to run
-homebrew.
+The release folder sits at the repository root and holds `EBOOT.PBP`, `data/`, this project's README, LICENSE and THIRD_PARTY_NOTICES.md. If `data/` is missing, `release`, `all` and `psplink` run the asset converter on `data_orig/` first and package the result. Copy it to `ms0:/PSP/GAME/`.
 
-## Running through PSPLink (development)
-
-`tools/psplink/run.sh` builds the game as a PRX, serves the staged folder over
-USB with `usbhostfs_pc`, and starts it with PSPLink. On WSL2 it attaches the
-PSP through `usbipd-win`. Use `--build-only` to build and stage without
-launching.
+The PRX is for PSPLink only. It is staged in `BLIP_BLOP_PSP_PSPLINK_YYYYMMDD/` at the repository root (older dated ones are deleted, names never exceed 31 characters), next to a copy of `data/` and the unstripped ELF, and is never part of the release. It is linked from the same objects as the EBOOT, so `all` compiles once. PSPLink scripts and the WSL2 `usbipd` helper live in `tools/psplink/`; the game reads `data/` and writes its log relative to the folder it was launched from, which under PSPLink is `BLIP_BLOP_PSP_PSPLINK_YYYYMMDD/`.
 
 ## Repository layout
 
 ```
+build.sh              build and release script
 CMakeLists.txt        PSP build (EBOOT.PBP with icon)
-ICON0.png             XMB icon (144x80)
-src/                  game sources (.cpp, .h), key tables, menus/
-tools/build.sh        build wrapper
-tools/convert_assets.sh   data_orig/ -> data/
-tools/assetconv/      asset converter source
-tools/psplink/        PSPLink run/debug scripts
-tools/normalize_sfx.py    experimental sound-bank normaliser, not part of the normal flow
-.github/workflows/    CI build
+src/                  game sources, menus/
+tools/convert_assets.sh, tools/assetconv/   asset converter
+tools/psplink/        PSPLink scripts
+tools/release/        README and notices that go into the release folder
+tools/normalize_sfx.py  experimental sound-bank normaliser, not part of the normal flow
 MyDX.001              leftover Visual C++ project file from the original code
 ```
 
-## Credits and license
+## Credits
 
-- Original game: Blip'n Blop 3 by LOADED Studio.
-- Source release and SDL2 modernisation:
-  [benkaraban/blip-blop](https://github.com/benkaraban/blip-blop). Check that
-  repository for the license terms that apply to the code.
-- The game assets belong to their original rights holders and are not
-  distributed here.
+Original game: Blip'n Blop 3 by LOADED Studio. Source release and SDL2 modernisation: [benkaraban/blip-blop](https://github.com/benkaraban/blip-blop). The game assets belong to their original rights holders and are not distributed in this repository. See `LICENSE`.

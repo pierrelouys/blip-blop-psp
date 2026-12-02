@@ -1,0 +1,11 @@
+Blip & Blop PSP
+
+Blip'n Blop 3 was created by LOADED Studio (2002). The source release and SDL2
+modernisation this port is built on is benkaraban/blip-blop:
+https://github.com/benkaraban/blip-blop
+
+The original game code and assets belong to their respective authors and rights
+holders. This repository carries no licence text of its own; the code is used on
+the terms of the upstream project. The PSP-specific changes (GU renderer, sceMp3
+music, PSP input, on-screen keyboard, asset converter, build scripts) are
+distributed under those same terms.

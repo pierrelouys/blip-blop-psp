@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build Blip'n Blop as an unencrypted PRX and run it through PSPLink:
-# usbhostfs_pc serves dist/psplink as host0:/ and pspsh issues
+# Stage the PRX built by build.sh and run it through PSPLink:
+# usbhostfs_pc serves BLIP_BLOP_PSP_PSPLINK_YYYYMMDD as host0:/ and pspsh issues
 # `ldstart host0:/blipblop.prx`. The game reads data/ relative to host0:/ and
 # writes BlipBlop.log next to it (see bb_diag.cpp).
 #
-#   tools/psplink/run.sh               build, stage, launch, follow BlipBlop.log
-#   tools/psplink/run.sh --build-only  build and stage only
-#   PSPLINK_PORT=10000  JOBS=N  USBHOSTFS_SUDO=auto|0|1  (environment overrides; JOBS defaults to nproc)
+#   tools/psplink/run.sh               launch, follow BlipBlop.log
+#   tools/psplink/run.sh --build-only  stage only (no launch)
+#   PSPLINK_PORT=10000  USBHOSTFS_SUDO=auto|0|1  (environment overrides)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,8 +14,8 @@ ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 APP="blipblop"
 MODE="${1:---push}"
 PORT="${PSPLINK_PORT:-10000}"
-HOST_DIR="$ROOT/dist/psplink"
-APP_LOG="$HOST_DIR/BlipBlop.log"
+HOST_DIR=""
+APP_LOG=""
 
 say() { printf '\033[1;34m[psplink]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -54,27 +54,16 @@ else
   die "Could not find PSPDEV. Looked for \$HOME/pspdev, /home/\$USER/pspdev, /usr/local/pspdev and /opt/pspdev. Set PSPDEV explicitly if it is installed elsewhere."
 fi
 
-for tool in cmake make psp-gcc psp-cmake psp-prxgen psp-fixup-imports; do
-  command -v "$tool" >/dev/null 2>&1 || die "$tool not found. Check PSPDEV=$PSPDEV and PATH."
-done
-say "Building $APP as a PSPLink PRX (CMake, -DBUILD_PRX=ON)"
-BUILD_DIR="$ROOT/build-psplink"
-psp-cmake -S "$ROOT" -B "$BUILD_DIR" -DBUILD_PRX=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build "$BUILD_DIR" -j"${JOBS:-$(nproc)}"
-
-BUILT_PRX="$BUILD_DIR/$APP.prx"
-BUILT_ELF="$BUILD_DIR/$APP"
-[[ -s "$BUILT_PRX" ]] || die "$BUILT_PRX was not produced. Inspect the build output above."
-
-# Replace only the build artifacts; logs and data/ from earlier runs stay in
-# place.
-mkdir -p "$HOST_DIR"
-cp "$BUILT_PRX" "$HOST_DIR/$APP.prx"
-# Unstripped ELF next to the PRX for symbolizing crash addresses.
-if [[ -s "$BUILT_ELF" ]]; then cp "$BUILT_ELF" "$HOST_DIR/$APP.elf"; fi
-if [[ ! -d "$HOST_DIR/data" ]]; then
-  warn "No $HOST_DIR/data. Copy the converted PSP data/ folder there (see PSP_ASSET_CONVERSION.md); the game loads it relative to host0:/."
+# BB_SKIP_BUILD=1 (set by build.sh): build.sh already built and staged the PSPLink folder.
+if [[ "${BB_SKIP_BUILD:-0}" != 1 ]]; then
+  "$ROOT/build.sh" psplink
 fi
+# build.sh stages one dated folder, BLIP_BLOP_PSP_PSPLINK_YYYYMMDD, at the repo root.
+HOST_DIR="$(ls -d "$ROOT"/BLIP_BLOP_PSP_PSPLINK_[0-9]* 2>/dev/null | sort | tail -n 1)"
+[[ -n "$HOST_DIR" ]] || die "No PSPLink folder found. Run ./build.sh psplink."
+APP_LOG="$HOST_DIR/BlipBlop.log"
+[[ -s "$HOST_DIR/$APP.prx" ]] || die "$HOST_DIR/$APP.prx is missing. Run ./build.sh psplink."
+[[ -d "$HOST_DIR/data" ]] || die "$HOST_DIR/data is missing. Run ./build.sh psplink."
 
 say "Staged $HOST_DIR:"
 ls -lh "$HOST_DIR"

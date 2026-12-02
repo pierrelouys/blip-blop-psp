@@ -1,0 +1,5 @@
+build/
+BLIP_BLOP_PSP_PSPLINK_[0-9]*/
+BLIP_BLOP_PSP_[0-9]*/
+data_orig/
+tools/assetconv/bin/
